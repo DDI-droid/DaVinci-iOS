@@ -3,11 +3,6 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Canvas">
-<meta name="application-name" content="Canvas">
 <meta name="format-detection" content="telephone=no, email=no, address=no">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f8f6f1">
@@ -15,8 +10,6 @@
 <meta name="canvas-key" content="%%K%%">
 <title>Canvas</title>
 <link rel="icon" type="image/svg+xml" href="icon.svg?k=%%K%%">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?k=%%K%%">
-<link rel="manifest" href="manifest.webmanifest?k=%%K%%" crossorigin="use-credentials">
 <link rel="stylesheet" href="vendor/katex/katex.min.css?k=%%K%%">
 <link rel="stylesheet" href="app.css?k=%%K%%">
 <link rel="modulepreload" href="board.js">
@@ -37,7 +30,7 @@
   <div id="hover" class="hover-ring" aria-hidden="true"></div>
 
   <div id="hint" class="hint gone" aria-hidden="true">
-    <span>Draw with Pencil</span><i></i><span>Tap the mic to talk</span><i></i><span>Send to share with Claude</span>
+    <span>Draw with Pencil</span><i></i><span>Tap Live to talk with Claude</span>
   </div>
 
   <!-- lasso selection -->
@@ -64,7 +57,6 @@
     <button class="zoom-btn" id="btnZoom" aria-label="Zoom — tap to reset or fit" title="Tap: 100% / fit"><span id="zoomLabel">100%</span></button>
     <button class="icon-btn" id="btnLayer" data-icon="sparkle" aria-label="Menu: boards and status" aria-haspopup="dialog" title="Menu"></button>
     <button class="icon-btn" id="btnAdd" data-icon="plus" aria-label="Add an image, video or 3D model" title="Add an image, video or 3D model"></button>
-    <button class="icon-btn" id="btnFullscreen" data-icon="expand" aria-label="Full screen" aria-pressed="false" title="Full screen" hidden></button>
     <input type="file" id="fileInput" accept="image/*,video/*,.glb,.gltf,.obj,.stl" multiple hidden>
   </div>
 
@@ -117,16 +109,9 @@
   </nav>
   <div class="pop palette-pop glass" id="palettePop" hidden role="dialog" aria-label="Colours"><div class="palette-grid" id="paletteGrid"></div></div>
 
-  <!-- bottom-left: talk + send -->
+  <!-- bottom-left: live conversation (its captions show in the bubble above) -->
   <div class="talk" id="talk">
     <div class="caption glass" id="caption" aria-live="polite"><span class="caption-text" id="captionText"></span></div>
-    <button class="mic-fab" id="btnMic" aria-label="Start listening" aria-pressed="false" title="Talk">
-      <span class="mic-glow" aria-hidden="true"></span>
-      <span class="mic-ring" aria-hidden="true"></span>
-      <span class="mic-ico" data-icon="mic"></span>
-      <span class="mic-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-    </button>
-    <button class="send-fab" id="btnSend" aria-label="Send to Claude" title="Send to Claude (⌘↩)"><span data-icon="send"></span><span class="send-spin" aria-hidden="true"></span></button>
     <button class="live-fab" id="btnLive" data-state="off" aria-label="Live conversation with Claude" aria-pressed="false" title="Live conversation">
       <span class="live-orb" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
       <span class="live-text"><b id="liveState">Live</b><small id="liveSub"></small></span>
@@ -177,13 +162,12 @@
         <div class="menu-sec">
           <div class="menu-label">Voice</div>
           <div class="voice-opts" id="voiceOpts" role="radiogroup" aria-label="Voice" data-scroll></div>
-          <p class="voice-hint" id="voiceHint">Tap a voice to hear it. Safari only offers Apple’s basic voices; the Canvas app can use the Premium ones you download.</p>
+          <p class="voice-hint" id="voiceHint">Tap a voice to hear it. Every voice you download (Settings › Accessibility › Read &amp; Speak › Voices) shows up here.</p>
         </div>
         <div class="menu-sec" id="menuApp" hidden>
           <div class="menu-label">App</div>
           <button class="menu-row" id="btnReload" hidden>Reload</button>
           <button class="menu-row" id="btnServerLink" hidden>Server link…</button>
-          <button class="menu-row" id="btnOpenApp" hidden>Open in Canvas app</button>
         </div>
       </div>
     </header>
@@ -191,15 +175,14 @@
       <div class="chat-empty" id="chatEmpty">
         <div class="empty-mark" data-icon="sparkle"></div>
         <p class="empty-title">Think out loud</p>
-        <p class="empty-sub">Sketch and talk. When you send, Claude sees your board — new ink highlighted — along with what you said.</p>
+        <p class="empty-sub">Sketch, then talk with Live or type here. When you send, Claude sees your board, new ink highlighted.</p>
       </div>
       <div class="messages" id="messages" aria-live="polite"></div>
       <div class="typing" id="typing" aria-live="polite"><span class="typing-dots"><i></i><i></i><i></i></span><span class="shimmer"><span id="typingText">Claude is thinking</span><span class="sh-band" id="typingBand" data-text="Claude is thinking" aria-hidden="true"></span></span></div>
     </div>
     <button class="jump-new glass" id="jumpNew" aria-label="Jump to newest"><span data-icon="arrowDown"></span>New</button>
     <footer class="composer">
-      <div class="interim" id="interim" aria-live="polite"></div>
-      <textarea id="draft" rows="1" placeholder="Talk or type — then send to Claude" autocomplete="off" autocapitalize="sentences" spellcheck="true" aria-label="Message draft"></textarea>
+      <textarea id="draft" rows="1" placeholder="Type to Claude" autocomplete="off" autocapitalize="sentences" spellcheck="true" aria-label="Message draft"></textarea>
       <div class="composer-row">
         <div class="seg" id="modeSeg" role="group" aria-label="Snapshot area">
           <button data-mode="view" class="on" aria-pressed="true" title="Send what you see"><span data-icon="view"></span>View</button>

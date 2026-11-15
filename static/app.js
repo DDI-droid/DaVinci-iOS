@@ -1,8 +1,7 @@
-// Canvas — app wiring: board + Claude layer + chat overlay + voice + server sync.
+// Canvas — app wiring: board + Claude layer + chat overlay + live voice + server sync.
 import { Board } from './board.js';
 import { ClaudeLayer } from './claude-layer.js';
 import { ChatPanel } from './chat.js';
-import { Voice, voiceSupported } from './voice.js';
 import { Live, rankVoices } from './live.js';
 import { Viewer } from './viewer.js';
 import { Cards } from './cards.js';
@@ -11,7 +10,7 @@ import { BAR, BrowserStream, PageLink, pageFrame, revealOnLoad } from './livecar
 import { buildSnapshot, buildTimeline, makeThumb } from './snapshot.js';
 import { api, EventStream, KEY, SESSION, sessionKey, setSession, switchSession, withKey } from './api.js';
 import { COLORS, inkColor } from './palette.js';
-import { hydrateIcons, icon } from './icons.js';
+import { hydrateIcons } from './icons.js';
 import { confirmSheet, hud, lightbox, popover, toast } from './ui.js';
 import { $, $$, debounce, rectsIntersect, store, uid } from './util.js';
 import { cacheStats } from './inkcache.js';
@@ -99,7 +98,6 @@ if (new URLSearchParams(location.search).has('debug')) window.__canvas = { board
 // the "Draw with Pencil · …" hint is for an empty board only
 layer.addEventListener('change', () => { if (layer.count) hideHint(); });
 const chat = new ChatPanel();
-const voice = new Voice(prefs.lang);
 const events = new EventStream('/api/events');
 
 let lastSendAt = store.get(sessionKey('lastSendAt'), 0);
@@ -603,116 +601,15 @@ function hideHint() {
   $('#hint').classList.add('gone');
 }
 
-// ------------------------------------------------------------------ voice
-
-const micBtn = $('#btnMic');
-let level = 0;
-let lastHeard = 0;
-let levelRaf = 0;
-const bars = $$('.mic-bars i', micBtn);
-
-function setMicIcon(name) {
-  const holder = micBtn.querySelector('.mic-ico');
-  holder.innerHTML = icon(name);
-}
-
-function levelLoop() {
-  levelRaf = 0;
-  const listening = micBtn.dataset.state === 'listening';
-  level = Math.max(0, level * 0.9 - 0.004);
-  micBtn.style.setProperty('--level', level.toFixed(3));
-  const hearing = listening && performance.now() - lastHeard < 1100;
-  micBtn.classList.toggle('hearing', hearing);
-  if (hearing) {
-    const t = performance.now() / 1000;
-    bars.forEach((b, i) => {
-      const k = [0.45, 0.75, 1, 0.7, 0.4][i];
-      const wobble = 0.55 + 0.45 * Math.abs(Math.sin(t * (5.2 + i * 1.7) + i));
-      b.style.transform = `scaleY(${(0.22 + Math.min(1, level + 0.25) * k * wobble).toFixed(3)})`;
-    });
-  }
-  if (listening || level > 0.01) levelRaf = requestAnimationFrame(levelLoop);
-}
-function kickLevel(v) {
-  level = Math.max(level, v * (0.78 + Math.random() * 0.22));
-  if (!levelRaf) levelRaf = requestAnimationFrame(levelLoop);
-}
-
-voice.addEventListener('state', (e) => {
-  const { state, message } = e.detail;
-  micBtn.dataset.state = state === 'off' ? '' : state;
-  const on = state === 'listening' || state === 'starting';
-  micBtn.setAttribute('aria-pressed', String(on));
-  micBtn.setAttribute('aria-label', on ? 'Stop listening' : 'Start listening');
-  setMicIcon(state === 'error' ? 'micOff' : 'mic');
-  chat.setListening(on);
-  if (state === 'error' && message) toast(message, { tone: 'error', ms: 5200 });
-  if (on && !levelRaf) levelRaf = requestAnimationFrame(levelLoop);
-  updateCaption();
-});
-voice.addEventListener('interim', (e) => {
-  chat.setInterim(e.detail);
-  if (e.detail) {
-    lastHeard = performance.now();
-    hideHint();
-  }
-  updateCaption();
-  updateSendReady();
-});
-voice.addEventListener('final', (e) => {
-  chat.appendDraft(e.detail.text);
-  lastHeard = performance.now();
-  updateCaption();
-  updateSendReady();
-});
-voice.addEventListener('level', (e) => {
-  if (e.detail >= 1) lastHeard = performance.now();
-  kickLevel(e.detail);
-});
-
-if (!voiceSupported) {
-  micBtn.dataset.state = 'unsupported';
-  setMicIcon('micOff');
-  micBtn.setAttribute('aria-label', 'Voice input unavailable');
-}
-micBtn.addEventListener('click', () => {
-  if (!voiceSupported) {
-    toast('Speech recognition isn’t available here. Tap the text box and use the keyboard’s dictation key instead.', { ms: 5200 });
-    if (chat.geo.collapsed) chat.setCollapsed(false);
-    setTimeout(() => $('#draft').focus(), 250);
-    return;
-  }
-  hideHint();
-  voice.toggle();
-});
-
-// ------------------------------------------------------------------ caption + send readiness
-
-function updateCaption() {
-  if ($('#talk').classList.contains('live-on')) return; // live mode owns the caption
-  const cap = $('#caption');
-  const showWhen = chat.geo.collapsed;
-  const interim = voice.interim;
-  const draft = chat.getDraft().trim();
-  let html = '';
-  if (draft) {
-    const tail = draft.length > 160 ? '…' + draft.slice(-160) : draft;
-    html = escapeText(tail);
-  }
-  if (interim) html += (html ? ' ' : '') + `<em>${escapeText(interim)}</em>`;
-  $('#captionText').innerHTML = html;
-  cap.classList.toggle('show', !!(showWhen && html));
-}
-const escapeText = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+// ------------------------------------------------------------------ send readiness
 
 function hasSomethingToSend() {
-  return !!(chat.getDraft().trim() || voice.interim || board.strokesSince(lastSendAt).length);
+  return !!(chat.getDraft().trim() || board.strokesSince(lastSendAt).length);
 }
 function updateSendReady() {
   const ready = hasSomethingToSend() && !sending;
-  $('#btnSend').classList.toggle('ready', ready);
   $('#btnSendInline').classList.toggle('ready', ready);
-  $('#btnClearDraft').disabled = !(chat.getDraft() || voice.interim);
+  $('#btnClearDraft').disabled = !chat.getDraft();
 }
 
 // ------------------------------------------------------------------ sending
@@ -724,19 +621,13 @@ async function send(opts = {}) {
     return;
   }
   const own = typeof opts.text === 'string';
-  const segments = own ? [] : voice.take();
   const text = own ? opts.text.trim() : chat.getDraft().trim();
   const freshCount = board.strokesSince(lastSendAt).length;
-  if (!text && !freshCount && !segments.length) {
-    const b = $('#btnSend');
-    b.classList.remove('shake');
-    void b.offsetWidth;
-    b.classList.add('shake');
+  if (!text && !freshCount) {
     hud('Nothing new to send');
     return;
   }
   sending = true;
-  $('#btnSend').classList.add('sending');
   updateSendReady();
   const cid = uid('m');
   const clientTs = Date.now();
@@ -747,33 +638,23 @@ async function send(opts = {}) {
     console.error(err);
     toast('Couldn’t capture the board.', { tone: 'error' });
     sending = false;
-    $('#btnSend').classList.remove('sending');
     updateSendReady();
     return;
   }
-  const timeline = buildTimeline(snap, segments);
+  const timeline = buildTimeline(snap);
   const thumb = await makeThumb(snap.dataUrl);
   chat.add({ cid, role: 'user', text, ts: clientTs, thumb, full: snap.dataUrl, mode: snap.mode,
     width: snap.width, height: snap.height, state: 'sending', local: true });
-  if (!own) {
-    chat.setDraft('');
-    chat.setInterim('');
-  }
+  if (!own) chat.setDraft('');
   lastSendAt = clientTs;
   store.set(sessionKey('lastSendAt'), lastSendAt);
   updateInkChip();
-  updateCaption();
   chat.setStatus('sending');
   outbox.set(cid, { text, image: snap.dataUrl, timeline, board_image_mode: snap.mode, cid, client_ts: clientTs,
     width: snap.width, height: snap.height });
   saveOutbox();
   await deliver(cid);
   sending = false;
-  const sb = $('#btnSend');
-  sb.classList.remove('sending');
-  sb.classList.remove('pop-ok');
-  void sb.offsetWidth;
-  sb.classList.add('pop-ok');
   updateSendReady();
 }
 
@@ -794,7 +675,6 @@ async function deliver(cid) {
   }
 }
 
-$('#btnSend').addEventListener('click', () => send());
 chat.addEventListener('send', () => send());
 chat.addEventListener('retry', (e) => deliver(e.detail));
 
@@ -812,9 +692,6 @@ async function resendOutbox() {
 }
 chat.addEventListener('cleardraft', () => {
   chat.setDraft('');
-  voice.discardSegments();
-  chat.setInterim('');
-  updateCaption();
   updateSendReady();
 });
 chat.addEventListener('mode', (e) => {
@@ -825,7 +702,6 @@ chat.addEventListener('mode', (e) => {
 chat.addEventListener('image', (e) => lightbox(e.detail));
 chat.addEventListener('draft', () => {
   if (chat.getDraft()) hideHint();
-  updateCaption();
   updateSendReady();
 });
 function layoutHint() {
@@ -836,7 +712,6 @@ function layoutHint() {
 chat.addEventListener('layout', () => {
   board.rightInset = chat.dockedWidth;
   layoutHint();
-  updateCaption();
 });
 chat.addEventListener('ghost', (e) => hud(e.detail ? 'Pass-through on — draw under the panel' : 'Pass-through off', 'ghost'));
 
@@ -881,8 +756,7 @@ $('#optFinger').addEventListener('change', (e) => {
 });
 $('#optLang').addEventListener('change', (e) => {
   prefs.lang = e.target.value;
-  savePrefs();
-  voice.setLang(prefs.lang);
+  savePrefs(); // live voice uses it from its next start
 });
 function setLayerVisible(on) {
   prefs.layer = !!on;
@@ -892,151 +766,6 @@ function setLayerVisible(on) {
 }
 // (Showing and hiding Claude's drawings is in Settings; the double-star button opens the menu.)
 $('#optLayer').addEventListener('change', (e) => setLayerVisible(e.target.checked));
-// Full screen (iPadOS Safari supports the Fullscreen API on elements; iPhone does not).
-//
-// Why swipes exit: in element full screen, WebKit adds its own one-finger swipe-down
-// gesture over the whole page that means "exit full screen" (WKFullScreenWindowControllerIOS:
-// a UISwipeGestureRecognizer, direction down, 1 touch, cancelsTouchesInView, plus a pan
-// that commits the exit). It runs in UIKit, outside the page, so preventDefault /
-// touch-action can't stop it. Two-finger gestures and upward swipes never trigger it.
-// So, in full screen:
-//   - the chat also scrolls with two fingers (and the board already pans with two);
-//   - when a swipe knocks us out (Safari cancels the page's touch first), the next tap
-//     anywhere goes straight back into full screen;
-//   - the first couple of times, a tip explains the two-finger rule.
-{
-  const root = document.documentElement;
-  const req = root.requestFullscreen || root.webkitRequestFullscreen;
-  const exit = document.exitFullscreen || document.webkitExitFullscreen;
-  const current = () => document.fullscreenElement || document.webkitFullscreenElement;
-  const btn = $('#btnFullscreen');
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  if (req && !standalone) {
-    btn.hidden = false;
-    let wasOn = false;
-    let userExit = false;   // our own button asked to leave
-    let lastCancel = -1e9;  // when Safari last cancelled a touch / pen contact in the page
-    let restoreTries = 0;   // >0 while "tap anywhere to go back" is armed
-    const enter = () => {
-      try { return Promise.resolve(req.call(root)).catch(() => {}); } catch { return Promise.resolve(); }
-    };
-    const onCancel = () => { lastCancel = performance.now(); };
-    document.addEventListener('touchcancel', onCancel, { capture: true, passive: true });
-    document.addEventListener('pointercancel', onCancel, { capture: true, passive: true });
-    const restoreOnTap = (e) => {
-      if (!restoreTries || current()) return;
-      if (e.target instanceof Element && e.target.closest('#btnFullscreen')) return;
-      restoreTries -= 1;
-      enter();
-    };
-    // touchend and click both count as a user gesture; whichever Safari accepts wins.
-    document.addEventListener('touchend', restoreOnTap, { capture: true, passive: true });
-    document.addEventListener('click', restoreOnTap, true);
-
-    const TIP_KEY = 'canvas.fsTipCount';
-    const sync = () => {
-      const on = !!current();
-      document.documentElement.classList.toggle('is-fs', on);
-      btn.setAttribute('aria-pressed', String(on));
-      btn.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
-      btn.title = on ? 'Exit full screen' : 'Full screen';
-      btn.innerHTML = icon(on ? 'shrink' : 'expand');
-      if (on && !wasOn) {
-        restoreTries = 0;
-        let n = 0;
-        try { n = Number(localStorage.getItem(TIP_KEY) || 0); } catch {}
-        if (n < 2) {
-          try { localStorage.setItem(TIP_KEY, String(n + 1)); } catch {}
-          toast('In full screen, scroll the chat and move the board with two fingers. A one-finger swipe down is Safari’s exit gesture.', { ms: 6000 });
-        }
-      } else if (!on && wasOn) {
-        const swiped = !userExit && performance.now() - lastCancel < 2500;
-        if (swiped) {
-          restoreTries = 3;
-          toast('Swiped out of full screen. Tap anywhere to go back. Use two fingers to scroll.', { ms: 5200 });
-        }
-      }
-      userExit = false;
-      wasOn = on;
-    };
-    btn.addEventListener('click', async () => {
-      try {
-        if (current()) {
-          userExit = true;
-          await exit.call(document);
-        } else {
-          await req.call(root);
-        }
-      } catch {
-        userExit = false;
-        toast('Full screen isn’t available here. Use Share → Add to Home Screen instead.');
-      }
-    });
-    document.addEventListener('fullscreenchange', sync);
-    document.addEventListener('webkitfullscreenchange', sync);
-  }
-
-  // While in full screen, scroll the chat from JS so it works with one OR two fingers
-  // (two-finger scrolling is the safe way, see above). touch-action:none is set on it
-  // under html.is-fs in app.css.
-  const manualScroll = (el) => {
-    if (!el) return;
-    let active = false, lastY = 0, lastT = 0, vel = 0, raf = 0, count = 0;
-    const inFs = () => !!current();
-    const avgY = (ts) => {
-      let s = 0;
-      for (const t of ts) s += t.clientY;
-      return s / ts.length;
-    };
-    const rebase = (e) => {
-      lastY = avgY(e.targetTouches);
-      lastT = performance.now();
-      count = e.targetTouches.length;
-    };
-    el.addEventListener('touchstart', (e) => {
-      if (!inFs()) return;
-      cancelAnimationFrame(raf);
-      if (!active) vel = 0;
-      active = true;
-      rebase(e);
-    }, { passive: true });
-    el.addEventListener('touchmove', (e) => {
-      if (!active || !e.targetTouches.length) return;
-      e.preventDefault();
-      if (e.targetTouches.length !== count) {
-        rebase(e);
-        return;
-      }
-      const y = avgY(e.targetTouches);
-      const t = performance.now();
-      const dy = lastY - y;
-      el.scrollTop += dy;
-      vel = 0.8 * vel + 0.2 * (dy / Math.max(1, t - lastT)) * 16;
-      lastY = y;
-      lastT = t;
-    }, { passive: false });
-    const end = (e) => {
-      if (!active) return;
-      if (e.targetTouches && e.targetTouches.length) {
-        rebase(e); // one finger lifted, the other keeps scrolling
-        return;
-      }
-      active = false;
-      const step = () => {
-        if (Math.abs(vel) < 0.25) return;
-        const before = el.scrollTop;
-        el.scrollTop += vel;
-        if (el.scrollTop === before) return; // hit an edge
-        vel *= 0.95;
-        raf = requestAnimationFrame(step);
-      };
-      raf = requestAnimationFrame(step);
-    };
-    el.addEventListener('touchend', end, { passive: true });
-    el.addEventListener('touchcancel', end, { passive: true });
-  };
-  document.querySelectorAll('[data-scroll]').forEach(manualScroll);
-}
 $('#btnFit').addEventListener('click', () => {
   settings.close();
   board.fitContent(layer.bounds());
@@ -1088,7 +817,7 @@ window.addEventListener('keydown', (e) => {
   if (mod || e.altKey) return;
   const tools = { p: 'pen', h: 'hl', e: 'eraser', l: 'lasso', v: 'lasso' };
   if (tools[k]) return setTool(tools[k]);
-  if (k === 'm') return micBtn.click();
+  if (k === 'm') return $('#btnLive').click(); // live conversation on / off
   if (k === '0') return board.resetZoom();
   if (k === 'f') return board.fitContent(layer.bounds());
   if (k === '[' || k === ']') {
@@ -1116,7 +845,7 @@ document.addEventListener('touchmove', (e) => {
 }, { passive: false });
 document.addEventListener('dblclick', (e) => e.preventDefault());
 
-// The drawing toolbar is centred, but never over the mic and send buttons at the bottom left:
+// The drawing toolbar is centred, but never over the Live button at the bottom left:
 // on a narrow screen (an iPad upright) it moves right, or up above them if there's no room beside.
 function placeToolbar() {
   const root = document.documentElement.style;
@@ -1236,9 +965,8 @@ async function boardForTalker() {
   return c.toDataURL('image/jpeg', 0.82);
 }
 
-// Live voice runs its own recogniser (live.js); the dictation mic above is stopped first.
+// Live voice conversation (live.js): Apple's recogniser and voices, through the app.
 const live = new Live({
-  voiceSupported,
   snapshot: boardForTalker,
   viewRect: () => board.viewRect(),
   settleInk: () => ink.settle(800),
@@ -1304,7 +1032,7 @@ for (const t of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'input']) {
 function idleEnoughToUpdate() {
   const typing = document.activeElement && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName);
   const quiet = Date.now() - lastInput;
-  return quiet > 4000 && !(typing && quiet < 30000) && !board.busy && !cards.drag && !live.on && !voice.on
+  return quiet > 4000 && !(typing && quiet < 30000) && !board.busy && !cards.drag && !live.on
     && !sending && !viewer.isOpen && !viewer.busy && !document.querySelector('.modal:not([hidden])');
 }
 events.addEventListener('build', (e) => {
@@ -1322,7 +1050,7 @@ function updateWhenIdle() {
   if (document.hidden || idleEnoughToUpdate()) return applyUpdate();
   // voice keeps the page from reloading under you: after a while, say an update is waiting
   if (!updateWaitSince) updateWaitSince = Date.now();
-  if (!updateNoticeShown && Date.now() - updateWaitSince > 20000 && (live.on || voice.on)) {
+  if (!updateNoticeShown && Date.now() - updateWaitSince > 20000 && live.on) {
     updateNoticeShown = true;
     toast('A canvas update is ready (it waits while voice is on).', { action: 'Reload', onAction: () => applyUpdate(), ms: 24 * 3600 * 1000 });
   }
@@ -1350,14 +1078,14 @@ function restoreCarried() {
   hud('Canvas updated');
 }
 
-// The iPad app's own code (not this page) changes only with an install from SideStore: when
-// the PC has a newer build than the one running, say so once per version.
+// The iPad app's own code (not this page) changes only when the app is updated: when the PC
+// has a newer build than the one running, say so once per version.
 events.addEventListener('app', (e) => {
   const latest = e.detail && e.detail.version;
   const mine = window.__canvasNative && window.__canvasNative.version;
   if (!latest || !mine || !newerVersion(latest, mine) || store.get('appNoticeFor', '') === latest) return;
   store.set('appNoticeFor', latest);
-  toast(`Canvas ${latest} is ready: update the app in SideStore.`, { ms: 9000 });
+  toast(`Canvas ${latest} is ready: update the app.`, { ms: 9000 });
 });
 function newerVersion(a, b) {
   const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
@@ -1614,24 +1342,20 @@ events.addEventListener('sessions', () => renderHome());
 events.addEventListener('state', () => { if (!home.hidden) renderHomeStatus(); });
 
 // ---- inside the iPad app (canvas/ios). It injects window.__canvasNative and runs speech on
-// Apple's native engines (every installed voice, including Premium ones Safari hides).
+// Apple's native engines (every installed voice, including the Premium ones).
 const native = window.__canvasNative || null;
 if (native) {
-  $('#btnFullscreen').hidden = true;
   $('#menuApp').hidden = false;
   $('#btnServerLink').hidden = false;
   $('#btnServerLink').addEventListener('click', () => native.post('settings'));
   $('#btnReload').hidden = false; // also in the app's menu bar: Canvas › Reload (⌘R)
   $('#btnReload').addEventListener('click', () => location.reload());
-  $('#voiceHint').textContent = 'Tap a voice to hear it. Every voice you download (Settings › Accessibility › Read & Speak › Voices) shows up here.';
   // Apple Pencil Pro squeeze: voice mode on / off
   window.addEventListener('canvas:pencil-squeeze', () => {
     if (live.on) {
       live.stop();
     } else {
       hideHint();
-      if (voice.on) voice.stop();
-      chat.setInterim('');
       live.start(prefs.lang);
     }
   });
@@ -1644,14 +1368,6 @@ if (native) {
       beforeEraser = board.tool;
       setTool('eraser');
     }
-  });
-} else if (navigator.maxTouchPoints > 1 && /iPad|iPhone|Macintosh/.test(navigator.userAgent)) {
-  // Safari on the iPad: hand this canvas (with its key) to the app
-  $('#menuApp').hidden = false;
-  $('#btnOpenApp').hidden = false;
-  $('#btnOpenApp').addEventListener('click', () => {
-    const link = `${location.origin}/?k=${encodeURIComponent(KEY)}`;
-    location.href = `canvasapp://open?url=${encodeURIComponent(link)}`;
   });
 }
 
@@ -1675,7 +1391,7 @@ live.addEventListener('state', (e) => {
   const cap = $('#caption');
   if (state === 'off') {
     cap.classList.remove('show', 'live-cap');
-    updateCaption();
+    $('#captionText').textContent = '';
     return;
   }
   cap.classList.add('live-cap');
@@ -1689,8 +1405,6 @@ liveBtn.addEventListener('click', (e) => {
   }
   if (!live.on) {
     hideHint();
-    if (voice.on) voice.stop();
-    chat.setInterim('');
     live.start(prefs.lang);
   } else {
     live.tap();

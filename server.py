@@ -105,7 +105,7 @@ STATIC_ROOT = os.path.normcase(os.path.realpath(STATIC_DIR))
 # changes, so a launch or reload needs no round trip for code, and a change re-downloads only the
 # files it touched. Imports inside the modules stay plain ("./board.js"): the page's import map
 # (<script type="importmap">) points each one at its current versioned URL. So old and new code
-# can never mix within one page (Safari keeps modules in its memory cache and once ran a fresh
+# can never mix within one page (WebKit keeps modules in its memory cache and once ran a fresh
 # app.js against a stale board.js: "board.setPaper is not a function" -> blank canvas), and a
 # module that changes doesn't change the URL of every module that imports it.
 IMPORT_RE = re.compile(r"""((?:\bfrom|\bimport)\s*\(?\s*)(['"])(\.{1,2}/[^'"?#]+?\.m?js)\2""")
@@ -352,7 +352,6 @@ MIME = {
     ".mjs": "text/javascript; charset=utf-8",
     ".css": "text/css; charset=utf-8",
     ".json": "application/json; charset=utf-8",
-    ".webmanifest": "application/manifest+json; charset=utf-8",
     ".svg": "image/svg+xml",
     ".png": "image/png",
     ".jpg": "image/jpeg",
@@ -380,7 +379,7 @@ CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
     # api.github.com: the page reads the gist that says where the server moved (supervisor.py)
     "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://api.github.com; "
-    "media-src 'self' blob:; manifest-src 'self'; worker-src 'none'; object-src 'none'; "
+    "media-src 'self' blob:; worker-src 'none'; object-src 'none'; "
     "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 

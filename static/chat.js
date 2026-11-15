@@ -26,7 +26,6 @@ export class ChatPanel extends EventTarget {
     this.pillStatus = $('#pillStatus');
     this.conn = $('#conn');
     this.draft = $('#draft');
-    this.interimEl = $('#interim');
     this.inkChip = $('#inkChip');
     this.modeSeg = $('#modeSeg');
     this.btnGhost = $('#btnGhost');
@@ -330,27 +329,6 @@ export class ChatPanel extends EventTarget {
     this._grow();
   }
 
-  appendDraft(text) {
-    const t = text.trim();
-    if (!t) return;
-    const cur = this.draft.value;
-    const sep = !cur ? '' : /[\s\n]$/.test(cur) ? '' : ' ';
-    this.draft.value = cur + sep + t;
-    this._grow();
-    this.draft.scrollTop = this.draft.scrollHeight;
-  }
-
-  setInterim(text) {
-    this.interimEl.textContent = text || '';
-    this.interimEl.classList.toggle('show', !!text);
-    this._emitDraft();
-  }
-
-  setListening(on) {
-    this.el.classList.toggle('listening', !!on);
-    this.draft.placeholder = on ? 'Listening… speak while you draw' : 'Talk or type — then send to Claude';
-  }
-
   setMode(mode) {
     for (const b of this.modeSeg.querySelectorAll('button')) {
       const on = b.dataset.mode === mode;
@@ -366,7 +344,7 @@ export class ChatPanel extends EventTarget {
   }
 
   _emitDraft() {
-    this.dispatchEvent(new CustomEvent('draft', { detail: { text: this.draft.value, interim: this.interimEl.textContent } }));
+    this.dispatchEvent(new CustomEvent('draft', { detail: { text: this.draft.value } }));
   }
 
   // ------------------------------------------------------------------ messages

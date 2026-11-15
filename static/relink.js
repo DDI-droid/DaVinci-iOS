@@ -4,10 +4,9 @@
 // tunnel restarts. supervisor.py publishes every new address to a secret GitHub gist (the
 // address only, never the key), and each poll tells the page where that gist is. When the
 // server stops answering for a few seconds, the page reads the gist; if the canvas moved, it
-// follows. Inside the iPad app, the app loads the new address (it keeps this page's settings
-// in its own storage). In Safari, the page moves itself and carries its settings and unsent
-// ink along in the URL fragment, because the browser keeps storage per address.
-import { snapshotStore, store } from './util.js';
+// follows: the iPad app loads the new address (it keeps this page's settings in its own
+// storage, see util.js store).
+import { store } from './util.js';
 
 const KEY = 'registry';
 const FILE = 'canvas-link.json';
@@ -49,16 +48,8 @@ export async function followIfMoved() {
   lastTry = Date.now();
   const origin = await lookup();
   if (!origin || origin === location.origin) return false; // same place: the PC itself is down
+  if (!window.__canvasNative) return false; // outside the app (a test browser): stay
   store.keepAll(); // unsent ink goes to the app's storage too, before we leave
-  if (window.__canvasNative) {
-    window.__canvasNative.post('relink', { origin });
-    return true;
-  }
-  let hash = '';
-  try {
-    const packed = btoa(unescape(encodeURIComponent(JSON.stringify(snapshotStore()))));
-    if (packed.length < 1500000) hash = `#carry=${packed}`;
-  } catch { /* too big or odd characters: settings start fresh, ink is on the server */ }
-  location.replace(origin + location.pathname + location.search + hash);
+  window.__canvasNative.post('relink', { origin });
   return true;
 }

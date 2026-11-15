@@ -1,20 +1,15 @@
 # Canvas
 
-An iPad-first infinite canvas for thinking with Claude. Draw with Apple Pencil, talk through the
-mic while you draw, and **Send**: Claude Code (running on this machine) gets a PNG snapshot of the
-board (new ink at full strength, older ink faded), a timeline of what you said and drew, and the
-text. Claude's replies appear in a translucent chat overlay, and Claude can place SVG drawings on
-the board ("Claude layer").
+An iPad app for thinking with Claude. Draw with Apple Pencil and talk with Claude in a live
+voice conversation, or type in the chat panel: Claude Code (running on this machine) gets a PNG
+snapshot of the board (new ink at full strength, older ink faded), a timeline of what you drew,
+and the text. Claude's replies appear in a translucent chat overlay, and Claude can place SVG
+drawings on the board ("Claude layer").
 
-There are **two ways to use it**, and both use the same page and server:
-
-1. **In Safari** (any iPad, no install). Open the canvas link, which ends in `?k=…`. Safari only
-   offers Apple's basic voices.
-2. **The Canvas iPad app** (`ios/`). It wraps the same page with Apple's native speech
-   recognition, every installed voice (including the Premium ones Safari hides), no browser bar,
-   and Apple Pencil double-tap and squeeze. GitHub Actions builds it (`.github/workflows/build.yml`),
-   SideStore installs it, and you re-sign it every 7 days. The server offers the build at
-   `/app/Canvas.ipa` and a SideStore source at `/app/source.json`.
+**The Canvas iPad app** (`ios/`) shows the page that this server serves (`static/`), with Apple's
+native speech recognition, every installed voice (including the Premium ones), no browser bar,
+and Apple Pencil double-tap and squeeze. GitHub Actions builds it (`.github/workflows/build.yml`).
+The server offers the build at `/app/Canvas.ipa` and an install source at `/app/source.json`.
 
 ## Get it on another computer
 
@@ -114,9 +109,7 @@ Canvas server running
 ```
 
 Open the URL locally, or expose `127.0.0.1:8765` through an HTTPS tunnel and open
-`https://<tunnel-host>/?k=<token>` on the iPad. HTTPS is required for the microphone. To install
-it, use Safari's **Share › Add to Home Screen** *from that URL* – the key stays in the start URL
-(Home Screen apps have their own cookie/localStorage jar).
+`https://<tunnel-host>/?k=<token>` in the Canvas app (paste it on the app's first screen).
 
 ### Auth
 
@@ -301,19 +294,11 @@ in world units; `color` is a palette key (`ink, blue, red, green, orange, purple
 
 ## Known limitations
 
-- **Web Speech on iPad Safari** is Apple's dictation service: needs HTTPS, mic + speech permission and
-  *Siri & Dictation* enabled; it stops on silence / after ~1 min, so the app auto-restarts it while the
-  mic is on (a brief gap can drop a word). iOS may re-ask for mic permission per page load, and some
-  versions refuse restarts that are not triggered by a tap – the mic then shows an error and one tap
-  resumes. In Home Screen (standalone) mode speech recognition has historically been flaky or
-  unavailable; if so, use Safari or the keyboard's dictation key in the composer (the fallback when the
-  API is missing). The level meter is synthetic (driven by recognition events) because opening a second
-  audio capture conflicts with recognition on iOS.
-- **Home Screen mode**: separate storage from Safari (add it from the `?k=` URL); after the app is
-  backgrounded the SSE connection is re-established and state re-synced automatically.
-- Apple Pencil double-tap / squeeze and the Pencil Pro barrel roll are not exposed to web pages.
-- `getCoalescedEvents` / `getPredictedEvents` are used when the browser supports them (Chrome, recent
-  Safari); otherwise one point per pointer event.
+- After the app is backgrounded, the event stream reconnects and the state re-syncs automatically.
+- Apple Pencil double-tap (eraser and back) and squeeze (live voice on / off) reach the page through
+  the app.
+- `getCoalescedEvents` / `getPredictedEvents` are used when WebKit supports them; otherwise one point
+  per pointer event.
 - Multiple devices: chat and Claude layer sync live; ink syncs last-writer-wins (no merging).
 - Ink is persisted as a whole on every change (debounced); very large boards (tens of thousands of
   strokes) will make saves slow.
@@ -341,23 +326,19 @@ DOMPurify 3.4.17 (Apache-2.0 / MPL-2.0, used under Apache-2.0), KaTeX 0.19.1 (MI
 - **Ink as changes:**
   - `POST /api/ink {client, ops}`, where ops are `{op: "put", s: stroke, after: id|null}` or `{op: "del", id}`. Returns `{rev}`, and every page gets an `ink` event `{rev, client, ops}`.
   - `GET /api/ink?since=REV&id=BOARD` returns `{id, rev, batches}`, or `{id, rev, strokes}` when the page is too far behind or holds a copy of another board. Pages keep a copy of the board on the device (IndexedDB), so opening is instant.
-- **Automatic updates:** each poll carries `build`. Pages reload by themselves once idle and keep their undo history and draft. Polls also carry `app.version`, so the iPad app says when a new build is ready in SideStore.
+- **Automatic updates:** each poll carries `build`. Pages reload by themselves once idle and keep their undo history and draft. Polls also carry `app.version`, so the iPad app says when a new build is ready.
   - Changes go to `strokes.ops.jsonl` at once, and `strokes.json` (`{rev, strokes}`) is rewritten every 5 s.
 - **Light state:** `GET /api/state?conv=N&strokes=0` returns the latest N chat entries (`conversation_more`), no ink, plus `ink_rev`. Older entries come from `GET /api/conversation?before=ID&limit=N`.
 - **Media:** `POST /api/media` also takes the image itself (`Content-Type: image/…`). `GET /api/media/<hash>.preview.jpg` is a 1280 px copy, made on first request (Pillow).
 - **Messages:** `POST /api/message` with a `cid` the server already has returns the existing id (`duplicate: true`) and delivers nothing new.
 - **Cards:** `POST /api/draw/move {id, x, y, width?, height?}` moves or resizes a Claude-layer item and broadcasts `draw_move` (pages reposition it without re-rendering). `GET /api/state` also returns `events: {epoch, seq}`, the cursor the page resumes its event stream from.
 - **Erasing the user's ink:** `python canvas/ink.py --list | --erase-ids ID… | --erase-box X0 Y0 X1 Y1 | --erase-px X0 Y0 X1 Y1 --timeline <timeline.txt>`, with `[--mode inside|center] [--dry-run]`. It saves the filtered stroke list with `PUT /api/strokes` (client `"claude"`), and the page reloads it.
-- **Full screen:** the top-bar button uses the Fullscreen API on iPadOS Safari.
-  - Safari adds its own one-finger swipe-down gesture that exits full screen, and pages can't block it.
-  - So in full screen, `[data-scroll]` panels also scroll with two fingers.
-  - An accidental swipe-exit (a touch cancelled by Safari just before the exit) is undone by the next tap anywhere.
 - **☰ menu (Claude panel header):** `#btnMenu` opens `#menuPop`. It holds:
   - Paper: Dots, Grid, Lines or Plain. Stored in `prefs.paper` and applied with `board.setPaper()`. The patterns are in `app.css` under `.paper[data-paper=…]`.
   - Appearance: Light, Dark or Auto. Stored in `prefs.theme`, where `null` means Auto.
   - Both are saved per device in localStorage. Snapshots sent to Claude are unaffected, because they are always rendered on plain light paper.
   - The "Dark appearance" switch was removed from the top-left settings popover.
-- **Live voice conversation:** the orb next to Send turns on hands-free mode, and `static/live.js` drives the page side:
+- **Live voice conversation:** the Live button (bottom left; key M) turns on hands-free mode, and `static/live.js` drives the page side:
   - It detects the end of your turn, speaks replies with `speechSynthesis`, stops when you talk over it, and filters out its own echo.
   - The server's `talker.py` keeps one Claude Haiku session open through Claude Code headless (`claude -p --input-format stream-json --output-format stream-json`), on the user's subscription with no API key.
   - Endpoints:

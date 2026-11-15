@@ -15,8 +15,7 @@ export function uid(prefix = '') {
 //
 // The browser keeps localStorage per address, and the canvas's address can change (relink.js).
 // So inside the iPad app every value is also kept by the app: it hands each page load a copy
-// (window.__canvasNativeStore), and a key missing here is read from that copy. In Safari, the
-// page carries its values to the new address itself (#carry=, below).
+// (window.__canvasNativeStore), and a key missing here is read from that copy.
 const NS = 'canvas.';
 const LAZY = /^(pending(Strokes|Ink)|outbox)/; // short-lived, written often: given to the app only when it matters
 const toApp = (key, raw) => {
@@ -60,35 +59,21 @@ export const store = {
     } catch { /* ignore */ }
   },
   keepAll() {
-    for (const k of Object.keys(snapshotStore())) if (LAZY.test(k)) this.keep(k);
+    for (const k of canvasKeys()) if (LAZY.test(k)) this.keep(k);
   },
 };
 
-// Every canvas value on this page, raw (Safari carries these to the new address).
-export function snapshotStore() {
-  const out = {};
+// The names of every canvas value on this page.
+function canvasKeys() {
+  const out = [];
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && k.startsWith(NS)) out[k.slice(NS.length)] = localStorage.getItem(k);
+      if (k && k.startsWith(NS)) out.push(k.slice(NS.length));
     }
   } catch { /* storage unavailable */ }
   return out;
 }
-
-// Arriving from the canvas's old address (relink.js, Safari): take its values over, keeping any
-// this address already has, then drop the fragment from the address bar.
-(function importCarried() {
-  try {
-    const m = /#carry=([A-Za-z0-9+/=]+)/.exec(location.hash);
-    if (!m) return;
-    const data = JSON.parse(decodeURIComponent(escape(atob(m[1]))));
-    for (const [k, v] of Object.entries(data)) {
-      if (typeof v === 'string' && localStorage.getItem(NS + k) == null) localStorage.setItem(NS + k, v);
-    }
-    history.replaceState(null, '', location.pathname + location.search);
-  } catch { /* ignore */ }
-})();
 
 export function debounce(fn, ms) {
   let t = 0;
@@ -149,9 +134,3 @@ export function unionRect(a, b) {
   if (!b) return a.slice();
   return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
 }
-
-export const isIOS = /iP(ad|hone|od)/.test(navigator.platform) ||
-  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-
-export const isStandalone = () =>
-  window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;

@@ -5,7 +5,7 @@ import WebKit
 /// - Loads the canvas link (saved once; set by pasting it or via canvasapp://open?url=…).
 /// - Injects NativeScripts.bootstrap so the page's Web Speech code runs on Apple's native
 ///   recogniser (SpeechBridge) and speaks with every installed voice (SpeechSynth),
-///   including the Premium voices Safari hides.
+///   including the Premium voices.
 /// - Forwards Apple Pencil double-tap / squeeze to the page as DOM events.
 final class CanvasViewController: UIViewController {
     private var webView: WKWebView!

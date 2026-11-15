@@ -88,7 +88,7 @@ final class SetupView: UIView, UITextFieldDelegate {
 
         let title = makeLabel("Connect your canvas", size: 28, weight: .bold, color: .label)
         let body = makeLabel(
-            "Paste the canvas link Claude sent you. It ends in ?k=…\n\nOr open that link in Safari and choose ☰ → Open in Canvas app.",
+            "Paste the canvas link Claude sent you. It ends in ?k=…",
             size: 16, weight: .regular, color: .secondaryLabel)
 
         field.placeholder = "https://….trycloudflare.com/?k=…"
@@ -194,8 +194,8 @@ final class ErrorView: UIView {
         detail.text = """
         \(message)
 
-        Is the canvas server running on your PC? If Claude restarted the tunnel, the link has changed: \
-        open the new link in Safari and choose ☰ → Open in Canvas app.
+        Is the canvas server running on your PC? If the link has changed and the app didn’t find \
+        the new one by itself, tap Change link and paste it.
         """
         isHidden = false
     }

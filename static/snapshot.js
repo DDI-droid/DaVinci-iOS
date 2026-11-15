@@ -132,9 +132,8 @@ export async function buildSnapshot({ board, layer, mode, since }) {
 }
 
 // speech: [{start, end, text}] in epoch ms; ink groups from buildSnapshot (epoch ms)
-export function buildTimeline(snap, speech) {
+export function buildTimeline(snap) {
   const evs = [];
-  for (const s of speech) evs.push({ type: 'speech', t0: s.start, t1: s.end, text: s.text });
   for (const g of snap.ink) {
     evs.push({ type: 'ink', t0: g.t0, t1: g.t1, bbox: g.bbox, color: g.color, tool: g.tool, strokes: g.strokes, visible: g.visible });
   }

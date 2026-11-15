@@ -1,7 +1,7 @@
 name: build-ipa
 
 # Builds the iPad app (ios/) as an unsigned IPA. SideStore signs it with the user's Apple ID
-# when it installs it. The web app (Safari) needs no build: server.py serves static/ as is.
+# when it installs it. The page the app shows needs no build: server.py serves static/ as is.
 on:
   push:
     branches: [main]

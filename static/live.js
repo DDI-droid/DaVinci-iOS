@@ -1,7 +1,7 @@
-// Live voice conversation (the orb next to Send). Built from one design: see the
+// Live voice conversation (the Live button at the bottom left). Built from one design: see the
 // "Live voice, redesigned" diagram on the board and the canvas skill.
 //
-//   Ears   Apple's recogniser (Safari Web Speech). One continuous session that survives iOS
+//   Ears   Apple's recogniser (the app's native speech, behind the Web Speech API). One continuous session that survives iOS
 //          ending it, so your words build up across pauses into one draft. It only starts
 //          afresh after Haiku answered, after Claude's voice spoke (to drop its echo), or when
 //          the draft is dismissed or expires.
@@ -69,7 +69,7 @@ const newTurnId = () => 't-' + Math.random().toString(36).slice(2, 12);
 
 // The device's English voices, most natural first. Apple's "Premium" and "Enhanced" voices
 // (Settings › Accessibility › Read & Speak › Voices) sound far better than the defaults.
-// Siri's own voices aren't available to web pages.
+// Siri's own voices aren't available to apps.
 export function rankVoices() {
   const all = (window.speechSynthesis?.getVoices() || []).filter((v) => /^en(-|_|$)/i.test(v.lang));
   return all.map((v) => {
@@ -195,7 +195,7 @@ class Ears extends EventTarget {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         this.on = false;
         this.kill();
-        this.fail('The microphone or speech recognition is blocked. Allow it for this site in Safari, and make sure Dictation is on in Settings.');
+        this.fail('The microphone or speech recognition is blocked. Allow both for Canvas in Settings › Apps › Canvas.');
       } else if (e.error === 'language-not-supported') {
         this.on = false;
         this.kill();
@@ -337,9 +337,9 @@ class Mouth extends EventTarget {
 
 // -------------------------------------------------------------------- the conversation
 export class Live extends EventTarget {
-  constructor({ voiceSupported, snapshot, settleInk, viewRect, sendToMain, toast }) {
+  constructor({ snapshot, settleInk, viewRect, sendToMain, toast }) {
     super();
-    this.supported = !!(voiceSupported && SR);
+    this.supported = !!SR;
     this.snapshot = snapshot;     // async () => JPEG data URL of the current view (only if the PC can't draw it)
     this.settleInk = settleInk || (async () => true); // send the ink still waiting; resolves when the PC has it
     this.viewRect = viewRect || (() => null); // [x0, y0, x1, y1] in world units: where notes go

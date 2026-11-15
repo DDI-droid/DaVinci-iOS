@@ -2,17 +2,17 @@ import Foundation
 
 /// JavaScript injected at document start (main frame only).
 ///
-/// 1. `window.__canvasNative` tells the page it runs inside the app (the page hides its
-///    full-screen button, adds "Server link…" to the ☰ menu and listens for the Pencil).
+/// 1. `window.__canvasNative` tells the page it runs inside the app (the page adds "Server
+///    link…" and "Reload" to the ☰ menu and listens for the Pencil).
 /// 2. A Web Speech recognition shim (`SpeechRecognition` / `webkitSpeechRecognition`) backed
 ///    by SpeechBridge: the page's voice code runs unchanged on Apple's native recogniser.
 ///    Native sends the cumulative transcript; the shim turns each "pause" into a final result.
 /// 3. A `speechSynthesis` / `SpeechSynthesisUtterance` shim backed by SpeechSynth, so the
-///    page can use every installed voice, including Premium ones (Safari hides those).
+///    page can use every installed voice, including the Premium ones.
 enum NativeScripts {
     static func bootstrap(voicesJSON: String) -> String {
         // the app's real version (project.yml MARKETING_VERSION): the page compares it with the
-        // newest build on the PC and says once when an update is ready in SideStore
+        // newest build on the PC and says once when an update is ready
         let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0"
         return script.replacingOccurrences(of: "__CANVAS_VOICES__", with: voicesJSON)
             .replacingOccurrences(of: "__CANVAS_APP_VERSION__", with: version)

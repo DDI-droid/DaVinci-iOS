@@ -96,7 +96,7 @@ app's page.
 3. Do the available PyAV wheels include the GPU encoders?
 4. WKWebView: it has `RTCPeerConnection` and hardware H.264 (force H.264, not VP8). Use
    `<video playsinline muted autoplay>`. Check how its jitter buffer behaves (`jitterBufferTarget`
-   only exists from iPadOS 27; the playout-delay header extension is unverified on Safari).
+   only exists from iPadOS 27; the playout-delay header extension is unverified on WebKit).
 5. Connectivity: Windows Firewall must allow inbound UDP for the process on the host. Off the
    home Wi-Fi it needs TURN (Cloudflare's works over TCP/TLS on port 443).
 
