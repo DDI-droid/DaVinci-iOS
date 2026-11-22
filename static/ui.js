@@ -1,4 +1,4 @@
-// Small UI primitives: toasts/HUD, confirm sheet, lightbox, popovers.
+// Small UI primitives: toasts/HUD, confirm sheet, popovers.
 import { icon } from './icons.js';
 import { $ } from './util.js';
 
@@ -85,20 +85,6 @@ export function confirmSheet({ title, message = '', confirm = 'OK', cancel = 'Ca
     modal.addEventListener('pointerdown', back);
     document.addEventListener('keydown', key);
   });
-}
-
-export function lightbox(src) {
-  const lb = $('#lightbox');
-  const img = lb.querySelector('img');
-  img.src = src;
-  lb.hidden = false;
-  requestAnimationFrame(() => lb.classList.add('show'));
-  const close = () => {
-    lb.classList.remove('show');
-    setTimeout(() => { lb.hidden = true; img.removeAttribute('src'); }, 220);
-    lb.removeEventListener('click', close);
-  };
-  lb.addEventListener('click', close);
 }
 
 // Toggleable popover anchored to a button; closes on outside press / Escape.

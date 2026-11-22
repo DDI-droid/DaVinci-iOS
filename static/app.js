@@ -1,17 +1,19 @@
-// Canvas — app wiring: board + Claude layer + chat overlay + live voice + server sync.
+// Canvas — app wiring: board + Claude layer + live voice + server sync.
+// The voice is how you talk to Claude here: what it hands to the main agent goes to the server as
+// a message (with a picture of the board), and the main agent's replies come back to the voice.
+// There is no chat panel: the main agent's written replies stay in Claude Code.
 import { Board } from './board.js';
 import { ClaudeLayer } from './claude-layer.js';
-import { ChatPanel } from './chat.js';
 import { Live, rankVoices } from './live.js';
 import { Viewer } from './viewer.js';
 import { Cards } from './cards.js';
 import { InkSync } from './inksync.js';
 import { BAR, BrowserStream, PageLink, pageFrame, revealOnLoad } from './livecards.js';
-import { buildSnapshot, buildTimeline, makeThumb } from './snapshot.js';
+import { buildSnapshot, buildTimeline } from './snapshot.js';
 import { api, EventStream, KEY, SESSION, sessionKey, setSession, switchSession, withKey } from './api.js';
 import { COLORS, inkColor } from './palette.js';
 import { hydrateIcons } from './icons.js';
-import { confirmSheet, hud, lightbox, popover, toast } from './ui.js';
+import { confirmSheet, hud, popover, toast } from './ui.js';
 import { $, $$, debounce, rectsIntersect, store, uid } from './util.js';
 import { cacheStats } from './inkcache.js';
 
@@ -20,7 +22,7 @@ const CLIENT_ID = uid('c');
 const THEME_COLOR = { light: '#f8f6f1', dark: '#1a1a1c' };
 
 const prefs = Object.assign(
-  { theme: null, paper: 'dots', voiceName: '', fingerDraw: false, lang: 'en-US', layer: true, mode: 'view', tool: 'pen',
+  { theme: null, paper: 'dots', voiceName: '', fingerDraw: false, lang: 'en-US', layer: true, tool: 'pen',
     color: { pen: 'ink', hl: 'yellow' }, width: { pen: 1, hl: 1, eraser: 1 } },
   store.get('prefs', {}),
 );
@@ -97,13 +99,12 @@ board.cardHooks = cards;
 if (new URLSearchParams(location.search).has('debug')) window.__canvas = { board, layer, cards };
 // the "Draw with Pencil · …" hint is for an empty board only
 layer.addEventListener('change', () => { if (layer.count) hideHint(); });
-const chat = new ChatPanel();
 const events = new EventStream('/api/events');
 
 let lastSendAt = store.get(sessionKey('lastSendAt'), 0);
 let sending = false;
-// Messages not yet delivered are kept in storage until the server has them, so a reload (or
-// the app moving to a new address) doesn't lose what you sent while the link was down. The
+// Hand-offs not yet delivered are kept in storage until the server has them, so a reload (or
+// the app moving to a new address) doesn't lose what the voice sent while the link was down. The
 // server ignores a message it already has (same cid), so re-sending is always safe.
 const outbox = new Map(Object.entries(store.get(sessionKey('outbox'), {}) || {}));
 function saveOutbox() {
@@ -298,8 +299,6 @@ board.addEventListener('change', (e) => {
     ink.local(); // send just what changed
     hideHint();
   }
-  updateInkChip();
-  updateSendReady();
 });
 board.addEventListener('fingerdraw', () => {
   prefs.fingerDraw = false;
@@ -560,10 +559,6 @@ board.onLongPress = ({ wx, wy }) => {
   return 'card';
 };
 
-function updateInkChip() {
-  chat.setNewInk(board.strokesSince(lastSendAt).length);
-}
-
 // ------------------------------------------------------------------ persistence of ink
 
 // Ink goes to the server as changes (inksync.js): a stroke is a few KB, not the whole board.
@@ -600,127 +595,79 @@ function hideHint() {
   hintShown = false;
   $('#hint').classList.add('gone');
 }
-
-// ------------------------------------------------------------------ send readiness
-
-function hasSomethingToSend() {
-  return !!(chat.getDraft().trim() || board.strokesSince(lastSendAt).length);
-}
-function updateSendReady() {
-  const ready = hasSomethingToSend() && !sending;
-  $('#btnSendInline').classList.toggle('ready', ready);
-  $('#btnClearDraft').disabled = !chat.getDraft();
+// on a narrow screen (an iPad upright) the hint's two parts stack
+function layoutHint() {
+  $('#hint').classList.toggle('stack', window.innerWidth < 640);
 }
 
-// ------------------------------------------------------------------ sending
+// ------------------------------------------------------------------ hand-offs to the main agent
 
-// send() posts the draft; send({text}) posts the given text instead (voice hand-offs) and leaves the draft alone.
-async function send(opts = {}) {
+// The voice's hand-off, send({text}): posted to the server as a message with a picture of what
+// you see (new ink highlighted since the last one). One the server didn't get stays in the
+// outbox and is tried again: a little later each time, when the link comes back, after a reload.
+async function send({ text } = {}) {
+  text = typeof text === 'string' ? text.trim() : '';
+  if (!text) return;
   if (sending) {
-    if (opts.text) setTimeout(() => send(opts), 400); // a hand-off must not be dropped
-    return;
-  }
-  const own = typeof opts.text === 'string';
-  const text = own ? opts.text.trim() : chat.getDraft().trim();
-  const freshCount = board.strokesSince(lastSendAt).length;
-  if (!text && !freshCount) {
-    hud('Nothing new to send');
+    setTimeout(() => send({ text }), 400); // a hand-off must not be dropped
     return;
   }
   sending = true;
-  updateSendReady();
   const cid = uid('m');
   const clientTs = Date.now();
-  let snap;
+  let snap = null;
   try {
-    snap = await buildSnapshot({ board, layer, mode: prefs.mode, since: lastSendAt });
+    snap = await buildSnapshot({ board, layer, mode: 'view', since: lastSendAt });
   } catch (err) {
-    console.error(err);
-    toast('Couldn’t capture the board.', { tone: 'error' });
-    sending = false;
-    updateSendReady();
-    return;
+    console.error(err); // the words without a picture, rather than not at all
   }
-  const timeline = buildTimeline(snap);
-  const thumb = await makeThumb(snap.dataUrl);
-  chat.add({ cid, role: 'user', text, ts: clientTs, thumb, full: snap.dataUrl, mode: snap.mode,
-    width: snap.width, height: snap.height, state: 'sending', local: true });
-  if (!own) chat.setDraft('');
   lastSendAt = clientTs;
   store.set(sessionKey('lastSendAt'), lastSendAt);
-  updateInkChip();
-  chat.setStatus('sending');
-  outbox.set(cid, { text, image: snap.dataUrl, timeline, board_image_mode: snap.mode, cid, client_ts: clientTs,
-    width: snap.width, height: snap.height });
+  outbox.set(cid, {
+    text, cid, client_ts: clientTs,
+    image: snap ? snap.dataUrl : null, timeline: snap ? buildTimeline(snap) : {},
+    board_image_mode: snap ? snap.mode : 'view', width: snap ? snap.width : 0, height: snap ? snap.height : 0,
+  });
   saveOutbox();
   await deliver(cid);
   sending = false;
-  updateSendReady();
 }
 
+let retryTimer = 0, retryMs = 3000, troubleShown = false;
 async function deliver(cid) {
   const payload = outbox.get(cid);
   if (!payload) return;
-  chat.update(cid, { state: 'sending' });
   try {
-    const res = await api.post('/api/message', payload, { timeout: 90000 });
+    await api.post('/api/message', payload, { timeout: 90000 });
     outbox.delete(cid);
     saveOutbox();
-    chat.update(cid, { id: res.id, state: 'sent', local: false, image: `/api/inbox/${res.id}/snapshot.png` });
-    if (chat.status === 'sending' || chat.status === 'idle') chat.setStatus('sent');
+    retryMs = 3000;
+    troubleShown = false;
   } catch (err) {
-    chat.update(cid, { state: 'failed' });
-    chat.setStatus('idle');
-    toast(err.status === 401 ? 'The server rejected this link’s key.' : 'Message not delivered — tap Retry in the chat.', { tone: 'error' });
-  }
-}
-
-chat.addEventListener('send', () => send());
-chat.addEventListener('retry', (e) => deliver(e.detail));
-
-// After a reload: show the undelivered messages again and send them (the server skips any it
-// already has, so nothing arrives twice).
-async function resendOutbox() {
-  for (const [cid, p] of [...outbox]) {
-    if (!chat.byCid.has(cid)) {
-      const thumb = p.image ? await makeThumb(p.image).catch(() => null) : null;
-      chat.add({ cid, role: 'user', text: p.text, ts: p.client_ts, thumb, full: p.image, mode: p.board_image_mode,
-        width: p.width, height: p.height, state: 'sending', local: true });
+    if (!troubleShown) {
+      troubleShown = true;
+      toast(err.status === 401 ? 'The server rejected this link’s key.' : 'Couldn’t reach your PC. Trying again…', { tone: 'error' });
     }
-    deliver(cid);
+    scheduleRetry();
   }
 }
-chat.addEventListener('cleardraft', () => {
-  chat.setDraft('');
-  updateSendReady();
-});
-chat.addEventListener('mode', (e) => {
-  prefs.mode = e.detail === 'board' ? 'board' : 'view';
-  chat.setMode(prefs.mode);
-  savePrefs();
-});
-chat.addEventListener('image', (e) => lightbox(e.detail));
-chat.addEventListener('draft', () => {
-  if (chat.getDraft()) hideHint();
-  updateSendReady();
-});
-function layoutHint() {
-  const free = window.innerWidth - chat.dockedWidth;
-  document.documentElement.style.setProperty('--chat-inset', `${chat.dockedWidth}px`);
-  $('#hint').classList.toggle('stack', free < 640);
+function scheduleRetry() {
+  if (retryTimer) return;
+  retryTimer = setTimeout(() => {
+    retryTimer = 0;
+    retryMs = Math.min(retryMs * 2, 30000);
+    resendOutbox();
+  }, retryMs);
 }
-chat.addEventListener('layout', () => {
-  board.rightInset = chat.dockedWidth;
-  layoutHint();
-});
-chat.addEventListener('ghost', (e) => hud(e.detail ? 'Pass-through on — draw under the panel' : 'Pass-through off', 'ghost'));
+// everything still in the outbox (the server skips any it already has: nothing arrives twice)
+function resendOutbox() {
+  for (const cid of [...outbox.keys()]) deliver(cid);
+}
 
 // ------------------------------------------------------------------ settings
 
+// Settings (top left): drawing options, paper, appearance, the voice, and the board's actions.
 const settings = popover($('#settingsPop'), $('#btnSettings'));
-
-// ☰ menu in the Claude panel header: paper style + appearance.
-const menu = popover($('#menuPop'), $('#btnMenu'));
 function syncMenu() {
   const theme = prefs.theme || 'auto';
   for (const b of document.querySelectorAll('#themeOpts [data-theme-opt]')) {
@@ -797,11 +744,6 @@ window.addEventListener('keydown', (e) => {
   const t = e.target;
   const typing = t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable);
   const mod = e.metaKey || e.ctrlKey;
-  if (mod && e.key === 'Enter') {
-    e.preventDefault();
-    send();
-    return;
-  }
   if (typing) return;
   const k = e.key.toLowerCase();
   if (mod && k === 'z') {
@@ -839,7 +781,7 @@ document.addEventListener('touchmove', (e) => {
     return;
   }
   const t = e.target;
-  if (!(t instanceof Element) || !t.closest('[data-scroll], textarea, input[type="range"], .settings-pop, .md pre, .md .math-block, .md table')) {
+  if (!(t instanceof Element) || !t.closest('[data-scroll], textarea, input[type="range"], .settings-pop')) {
     e.preventDefault();
   }
 }, { passive: false });
@@ -876,7 +818,7 @@ function onResize() {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => document.documentElement.classList.remove('resizing'), 260);
   board.resize();
-  chat.onViewportChange();
+  layoutHint();
   placeToolbar();
   requestAnimationFrame(moveToolIndicator);
 }
@@ -909,42 +851,34 @@ function deriveLastSend(conversation) {
   return ts;
 }
 
-// The chat's latest page, Claude's layer and the status (ink comes separately, as changes).
-const CHAT_PAGE = 80;
-chat.addEventListener('loadEarlier', async (e) => {
-  try {
-    const res = await api.get(`/api/conversation?before=${encodeURIComponent(e.detail.before)}&limit=60`);
-    chat.prependOlder(res.conversation || [], !!res.more);
-  } catch {
-    chat.earlierFailed();
-  }
-});
+// Claude's layer, plus the latest messages (only to know when you last handed something over:
+// the new ink in the next picture is what came after). Ink comes separately, as changes.
+const CONV_PAGE = 30;
 async function resync() {
   const session = SESSION;
-  const st = await api.get(`/api/state?conv=${CHAT_PAGE}&strokes=0`);
+  const st = await api.get(`/api/state?conv=${CONV_PAGE}&strokes=0`);
   // another board was opened while this was on its way: it isn't this board's state
   if (session !== SESSION) throw Object.assign(new Error('another board is open now'), { stale: true });
   applyState(st);
   return st;
 }
 function applyState(st) {
-  chat.setConversation(st.conversation || [], { more: !!st.conversation_more });
   layer.setAll(st.claude_layer || []);
-  chat.setStatus(st.status || 'idle');
   if (!outbox.size) {
-    // the page only has the latest chat entries: never move "last sent" backwards
+    // only the latest messages are here: never move "last sent" backwards
     lastSendAt = Math.max(deriveLastSend(st.conversation), store.get(sessionKey('lastSendAt'), 0) || 0);
     store.set(sessionKey('lastSendAt'), lastSendAt);
   }
-  updateInkChip();
-  updateSendReady();
 }
 
+// the link to the PC: shown in Settings and the menu; back up = send what's waiting
+let connState = 'connecting';
 events.addEventListener('state', (e) => {
-  chat.setConnection(e.detail);
+  connState = e.detail;
   const labels = { open: 'Connected to your Claude Code session', connecting: 'Connecting…', reconnecting: 'Reconnecting…' };
   $('#connInfo').textContent = labels[e.detail] || 'Offline';
   $('#connDot').dataset.state = e.detail === 'open' ? 'ok' : 'wait';
+  if (e.detail === 'open' && outbox.size) resendOutbox();
 });
 // ------------------------------------------------------------------ live conversation (voice talker)
 
@@ -975,7 +909,7 @@ const live = new Live({
 });
 live.setVoiceName(prefs.voiceName);
 
-// ☰ menu › Voice: the device's English voices, most natural first. Tap = choose + hear it.
+// Settings › Voice: the device's English voices, most natural first. Tap = choose + hear it.
 function renderVoices() {
   const box = $('#voiceOpts');
   const list = rankVoices().slice(0, 12);
@@ -1003,7 +937,7 @@ function renderVoices() {
     box.append(b);
   }
 }
-$('#btnMenu').addEventListener('click', renderVoices);
+$('#btnSettings').addEventListener('click', renderVoices);
 window.speechSynthesis?.addEventListener?.('voiceschanged', renderVoices);
 $('#voiceOpts').addEventListener('click', (e) => {
   const b = e.target.closest('[data-voice]');
@@ -1019,7 +953,7 @@ $('#voiceOpts').addEventListener('click', (e) => {
 // <meta name="canvas-build">), the page reloads the moment you're idle: not drawing, moving a
 // card, typing, talking (Live), sending, or looking at something full screen; at once if the
 // app is in the background. It carries over what a reload would lose (undo / redo history,
-// the draft, the camera), so it feels like nothing happened but "Canvas updated". If a reload
+// the camera), so it feels like nothing happened but "Canvas updated". If a reload
 // somehow still runs old code, it doesn't loop: it offers a Reload button instead.
 // (The iPad app's own native code is the one part that needs an install: see appVersion below.)
 const PAGE_BUILD = document.querySelector('meta[name="canvas-build"]')?.content || null;
@@ -1060,7 +994,7 @@ async function applyUpdate() {
   try {
     sessionStorage.setItem('canvas.updatedTo', updateTo);
     sessionStorage.setItem(CARRY, JSON.stringify({
-      session: SESSION, at: Date.now(), history: board.exportHistory(), draft: chat.getDraft(),
+      session: SESSION, at: Date.now(), history: board.exportHistory(),
     }));
   } catch { /* too big to carry: the update still happens */ }
   saveCam.flush();
@@ -1074,7 +1008,6 @@ function restoreCarried() {
   try { c = JSON.parse(sessionStorage.getItem(CARRY) || 'null'); sessionStorage.removeItem(CARRY); } catch { /* none */ }
   if (!c || c.session !== SESSION || Date.now() - (c.at || 0) > 120000) return;
   board.importHistory(c.history);
-  if (c.draft && !chat.getDraft()) chat.setDraft(c.draft);
   hud('Canvas updated');
 }
 
@@ -1110,11 +1043,6 @@ markSeen(SESSION, Date.now());
 const connectLink = (id) => `${location.origin}/agent?k=${encodeURIComponent(KEY)}&s=${encodeURIComponent(id)}`;
 const connectText = (id) => `Connect to my canvas as session "${id}". Follow the instructions at ${connectLink(id)}`;
 
-function updateSessionTitle() {
-  const cur = sessionList.find((x) => x.id === SESSION);
-  $('#sessionName').textContent = cur ? cur.title : SESSION;
-}
-
 function onSessions(list) {
   if (!Array.isArray(list)) return;
   let changed = false;
@@ -1131,7 +1059,6 @@ function onSessions(list) {
   }
   if (changed) store.set('sessionSeen', seen);
   sessionList = list;
-  updateSessionTitle();
 }
 events.addEventListener('sessions', (e) => onSessions(e.detail));
 api.get('/api/sessions').then((r) => onSessions(r && r.sessions)).catch(() => {});
@@ -1164,14 +1091,13 @@ async function openBoard(id) {
     await ink.switchTo(id);
     setSession(id);
     events.reset();
-    const stateP = api.get(`/api/state?conv=${CHAT_PAGE}&strokes=0`);
+    const stateP = api.get(`/api/state?conv=${CONV_PAGE}&strokes=0`);
     stateP.catch(() => {});
     // this board's own things on this device
     outbox.clear();
     for (const [k, v] of Object.entries(store.get(sessionKey('outbox'), {}) || {})) outbox.set(k, v);
     lastSendAt = store.get(sessionKey('lastSendAt'), 0) || 0;
     markSeen(id, Date.now());
-    updateSessionTitle();
     await faded;
     // behind the fade: the new board's view, ink and drawings (the chat swaps when its
     // messages are here, so it never shows empty in between)
@@ -1185,9 +1111,8 @@ async function openBoard(id) {
     const stateReady = stateP.then((s) => {
       if (SESSION !== id) return;
       st = s;
-      chat.reset();
       applyState(s);
-    }).catch(() => { if (SESSION === id) chat.reset(); });
+    }).catch(() => {});
     await Promise.race([Promise.all([inkReady, stateReady]), new Promise((r) => setTimeout(r, 1200))]);
     if (SESSION !== id) return;
     el.classList.remove('board-out');
@@ -1231,10 +1156,9 @@ function ago(ts) {
   return d === 1 ? 'yesterday' : `${d} days ago`;
 }
 function renderHomeStatus() {
-  const conn = $('#conn');
-  const ok = conn.dataset.state === 'ok';
+  const ok = connState === 'open';
   $('#homePcDot').dataset.state = ok ? 'ok' : 'wait';
-  $('#homePc').textContent = ok ? 'Connected' : (conn.title || 'Connecting…');
+  $('#homePc').textContent = ok ? 'Connected' : ($('#connInfo').textContent || 'Connecting…');
   $('#homePcSub').textContent = ok && homeInfo.rtt != null ? `${Math.max(1, Math.round(homeInfo.rtt))} ms away` : '';
   $('#homeVoice').textContent = prefs.voiceName || 'System voice';
   $('#homeVoiceSub').textContent = live.on ? 'hands-free on' : 'hands-free off';
@@ -1376,7 +1300,6 @@ const LIVE_LABEL = {
   off: 'Live', listening: 'Listening', hearing: 'Hearing you', thinking: 'Thinking',
   looking: 'Looking at the board', speaking: 'Speaking',
 };
-const fmtSecs = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 live.addEventListener('state', (e) => {
   const { state, caption, working } = e.detail;
   liveBtn.dataset.state = state;
@@ -1384,8 +1307,7 @@ live.addEventListener('state', (e) => {
   liveBtn.classList.toggle('working', !!working);
   liveBtn.setAttribute('aria-pressed', String(state !== 'off'));
   $('#liveState').textContent = LIVE_LABEL[state] || 'Live';
-  let sub = caption || '';
-  if (!sub && working) sub = `Main agent working · ${fmtSecs(working.secs)}`;
+  const sub = caption || '';
   $('#talk').classList.toggle('live-on', state !== 'off');
   // captions go in the bubble above the controls
   const cap = $('#caption');
@@ -1419,23 +1341,16 @@ events.addEventListener('hello', () => {
 });
 events.addEventListener('message', (e) => {
   const m = e.detail;
-  if (!m) return;
-  chat.add(m, { animate: true });
-  if (m.client_ts) {
-    lastSendAt = Math.max(lastSendAt, m.client_ts);
-    updateInkChip();
-  }
+  if (!m || !m.client_ts) return;
+  lastSendAt = Math.max(lastSendAt, m.client_ts);
 });
 events.addEventListener('reply', (e) => {
   if (!e.detail) return;
-  chat.add(e.detail, { animate: true });
   markSeen(SESSION, e.detail.ts);
   // a main-agent reply while live: the talker says the gist out loud
   if (live.on && e.detail.source !== 'talker') live.onMainReply(e.detail.text);
 });
 events.addEventListener('talk', (e) => live.onTalkEvent(e.detail));
-events.addEventListener('progress', (e) => { if (e.detail) chat.add(e.detail, { animate: true }); });
-events.addEventListener('status', (e) => chat.setStatus(e.detail || 'idle'));
 events.addEventListener('draw', (e) => {
   const item = e.detail;
   const rec = layer.upsert(item, { animate: true });
@@ -1488,7 +1403,6 @@ function restorePrefs() {
   syncMenu();
   $('#optFinger').checked = !!prefs.fingerDraw;
   $('#optLang').value = prefs.lang;
-  chat.setMode(prefs.mode);
   setLayerVisible(prefs.layer !== false);
   const cam = store.get(sessionKey('cam'), null);
   if (cam && Number.isFinite(cam.x) && Number.isFinite(cam.z)) board.setCamera(cam.x, cam.y, cam.z, { silent: true });
@@ -1529,7 +1443,6 @@ async function boot() {
   applyTheme(initialTheme());
   restorePrefs();
   refreshToolbar();
-  board.rightInset = chat.dockedWidth;
   layoutHint();
   if (!KEY) {
     $('#lockedMsg').textContent = 'Open the link that includes ?k=<key> (printed by server.py).';
@@ -1587,5 +1500,5 @@ async function boot() {
   reportBoot(t);
 }
 
-if (window.__canvas) Object.assign(window.__canvas, { resync, events, chat }); // tests (?debug)
+if (window.__canvas) Object.assign(window.__canvas, { resync, events }); // tests (?debug)
 boot();
