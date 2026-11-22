@@ -196,7 +196,7 @@ class Ears extends EventTarget {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         this.on = false;
         this.kill();
-        this.fail('The microphone or speech recognition is blocked. Allow both for Canvas in Settings › Apps › Canvas.');
+        this.fail('The microphone or speech recognition is blocked. Allow both for DaVinci in Settings › Apps › DaVinci.');
       } else if (e.error === 'language-not-supported') {
         this.on = false;
         this.kill();

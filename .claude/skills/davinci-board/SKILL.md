@@ -1,13 +1,13 @@
 ---
-name: canvas-board
+name: davinci-board
 description: Use whenever you're attached to the user's iPad canvas (a canvas session: canvas_agent.py wait/say, 🎙 messages, board snapshots). How to talk through the board, not just the chat, and how you and the voice assistant share the work.
 ---
 
 # Talking through the canvas
 
-The user works on an iPad canvas: an infinite board they draw on with Apple Pencil, a chat panel,
-and a hands-free voice assistant (Haiku). When a canvas session is active, **the board is the main
-medium and the chat is secondary.** The user asked for this.
+The user works on an iPad canvas: an infinite board they draw on with Apple Pencil, and a
+hands-free voice assistant (Haiku). There's no chat panel on the iPad; when a canvas session is
+active, **the board is the main medium and a Claude Code reply is secondary.** The user asked for this.
 
 ## When the user puts something on the board, answer on the board too
 

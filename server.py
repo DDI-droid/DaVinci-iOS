@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Canvas server - iPad-first drawing + voice + chat bridge to a local Claude Code session.
+"""DaVinci server - iPad-first drawing + voice + chat bridge to a local Claude Code session.
 
     python canvas/server.py [--port 8765] [--quiet]
 
@@ -252,10 +252,10 @@ CONTROL_RE = re.compile(r"[\x00-\x08\x0e-\x1f\x7f]")
 # Served at /agent: how any Claude session attaches ({ORIGIN}, {KEY}, {SESSION} filled in per request).
 AGENT_DOC = r"""# Attach to the user's iPad canvas (session `{SESSION}`)
 
-The user works on an iPad canvas: an infinite board they draw on with Apple Pencil, a chat panel,
-and hands-free voice. It is served from their PC, and every Claude session gets its own canvas
-*session*, meaning its own board and chat. You are attaching as session **`{SESSION}`**. This works
-the same from a local session, a session on another machine, or a cloud session.
+The user works on an iPad canvas: an infinite board they draw on with Apple Pencil, and hands-free
+voice. It is served from their PC, and every Claude session gets its own canvas *session*, meaning
+its own board. You are attaching as session **`{SESSION}`**. This works the same from a local
+session, a session on another machine, or a cloud session.
 
 ## 1. Get the client (one file: Python 3, standard library only)
 
@@ -1684,9 +1684,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         body = (
             "<!DOCTYPE html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
-            "<title>Canvas</title><body style=\"font:16px -apple-system,system-ui,sans-serif;"
+            "<title>DaVinci</title><body style=\"font:16px -apple-system,system-ui,sans-serif;"
             "display:grid;place-items:center;height:100vh;margin:0;background:#f7f5f0;color:#1d1d1f\">"
-            "<div style='text-align:center'><h2 style='letter-spacing:-.02em'>Canvas is locked</h2>"
+            "<div style='text-align:center'><h2 style='letter-spacing:-.02em'>DaVinci is locked</h2>"
             "<p style='color:#6e6e73'>Open the link that includes <code>?k=&lt;key&gt;</code>.</p></div>"
         ).encode("utf-8")
         self._send(401, body, MIME[".html"])
@@ -1895,10 +1895,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             k = urllib.parse.quote(self.token, safe="")
             st = os.stat(ipa)
             source = {
-                "name": "Canvas",
+                "name": "DaVinci",
                 "identifier": "com.canvasboard.source",
                 "apps": [{
-                    "name": "Canvas",
+                    "name": "DaVinci",
                     "bundleIdentifier": "com.canvasboard.canvas",
                     "developerName": "Claude",
                     "subtitle": "Pencil canvas + voice for Claude Code",
@@ -1916,8 +1916,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         "minOSVersion": "17.0",
                     }],
                     "appPermissions": {"entitlements": [], "privacy": {
-                        "NSMicrophoneUsageDescription": "Canvas listens while you talk, so Claude can hear what you say.",
-                        "NSSpeechRecognitionUsageDescription": "Canvas turns what you say into text for Claude.",
+                        "NSMicrophoneUsageDescription": "DaVinci listens while you talk, so Claude can hear what you say.",
+                        "NSSpeechRecognitionUsageDescription": "DaVinci turns what you say into text for Claude.",
                     }},
                 }],
                 "news": [],
@@ -3333,7 +3333,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return "…" + text[-700:] if len(text) > 700 else text
 
     def _log_voice(self, kind: str, heard: str, res: dict, test: bool = False) -> None:
-        """Voice turns go to data/voice.log, not the chat: the chat panel is the main agent's."""
+        """Voice turns go to data/voice.log, not Claude Code: the main agent's own replies live there."""
         rec = {"ts": datetime.now().isoformat(timespec="seconds"), "kind": kind, "heard": heard, "test": test,
                **{k: res.get(k) for k in ("mode", "via", "finish", "muted", "task", "text", "looked", "notes", "first_ms", "ms", "pics")}}
         with open(os.path.join(DATA_DIR, "voice.log"), "a", encoding="utf-8") as f:
@@ -3523,7 +3523,7 @@ class CanvasServer(http.server.ThreadingHTTPServer):
 
 def main(argv=None) -> int:
     global QUIET
-    ap = argparse.ArgumentParser(description="Canvas server (binds 127.0.0.1 only)")
+    ap = argparse.ArgumentParser(description="DaVinci server (binds 127.0.0.1 only)")
     ap.add_argument("--port", type=int, default=int(os.environ.get("CANVAS_PORT", "8765")))
     ap.add_argument("--quiet", action="store_true", help="only print the startup banner")
     args = ap.parse_args(argv)
@@ -3560,7 +3560,7 @@ def main(argv=None) -> int:
                                     "started": datetime.now().isoformat(timespec="seconds")},
                       pretty=True)
     url = f"http://{HOST}:{args.port}/?k={urllib.parse.quote(token, safe='')}"
-    print("Canvas server running", flush=True)
+    print("DaVinci server running", flush=True)
     print(f"  URL:    {url}", flush=True)
     print(f"  Token:  {token}", flush=True)
     print(f"  Sessions: {', '.join(x.id for x in Handler.sessions.all())} (data/sessions/<id>/events.log)",
@@ -3592,7 +3592,7 @@ def main(argv=None) -> int:
         for sess in Handler.sessions.all():
             sess.hub.close_all()
         httpd.server_close()
-        print("Canvas server stopped", flush=True)
+        print("DaVinci server stopped", flush=True)
     return 0
 
 

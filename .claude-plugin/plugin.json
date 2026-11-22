@@ -1,11 +1,11 @@
 {
-  "name": "canvas",
-  "description": "Your iPad canvas for Claude Code: a Pencil board and hands-free voice. /canvas:connect gives this session its own board on the iPad.",
-  "version": "1.1.27",
+  "name": "davinci",
+  "description": "Your iPad canvas for Claude Code: a Pencil board and hands-free voice. /davinci:connect gives this session its own board on the iPad.",
+  "version": "1.1.28",
   "author": {
     "name": "DDI-droid"
   },
-  "repository": "https://github.com/DDI-droid/canvas-ios",
+  "repository": "https://github.com/DDI-droid/DaVinci",
   "keywords": [
     "ipad",
     "canvas",

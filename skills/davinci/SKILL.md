@@ -1,11 +1,11 @@
 ---
-name: canvas
-description: Work with the user's iPad canvas once this session is connected (after /canvas:connect). Use when a message arrives from it (the background `canvas_agent.py wait` prints "MSG <id> | session <board>"), or when the user mentions the canvas, the iPad, the board, drawing on it, or putting something there.
+name: davinci
+description: Work with the user's iPad canvas once this session is connected (after /davinci:connect). Use when a message arrives from it (the background `canvas_agent.py wait` prints "MSG <id> | session <board>"), or when the user mentions the canvas, the iPad, the board, drawing on it, or putting something there.
 ---
 
 # Working with the canvas
 
-The user has an iPad canvas: an infinite board they draw on with Apple Pencil, a chat panel, and hands-free voice. This session has its own board on it (its id is the `-s` value from `/canvas:connect`). The tool is `python "${CLAUDE_PLUGIN_ROOT}/canvas_agent.py"` (or `python3`), called `canvas_agent.py` below. Always pass `-s <board>`; other boards belong to other Claude sessions.
+The user has an iPad canvas: an infinite board they draw on with Apple Pencil, and hands-free voice. This session has its own board on it (its id is the `-s` value from `/davinci:connect`). The tool is `python "${CLAUDE_PLUGIN_ROOT}/canvas_agent.py"` (or `python3`), called `canvas_agent.py` below. Always pass `-s <board>`; other boards belong to other Claude sessions.
 
 ## The iPad is an input device
 

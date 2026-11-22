@@ -1,14 +1,14 @@
 {
-  "name": "ddi-canvas",
+  "name": "ddi-davinci",
   "description": "The iPad canvas for Claude Code (this repo is both the plugin and its iPad app).",
   "owner": {
     "name": "DDI-droid"
   },
   "plugins": [
     {
-      "name": "canvas",
+      "name": "davinci",
       "source": "./",
-      "description": "Your iPad canvas for Claude Code: a Pencil board, chat and hands-free voice. /canvas:connect gives this session its own board on the iPad."
+      "description": "Your iPad canvas for Claude Code: a Pencil board and hands-free voice. /davinci:connect gives this session its own board on the iPad."
     }
   ]
 }

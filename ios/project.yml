@@ -29,7 +29,7 @@ targets:
     info:
       path: Support/Info.plist
       properties:
-        CFBundleDisplayName: Canvas
+        CFBundleDisplayName: DaVinci
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
@@ -43,8 +43,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        NSMicrophoneUsageDescription: Canvas listens while you talk, so Claude can hear what you say.
-        NSSpeechRecognitionUsageDescription: Canvas turns what you say into text for Claude.
+        NSMicrophoneUsageDescription: DaVinci listens while you talk, so Claude can hear what you say.
+        NSSpeechRecognitionUsageDescription: DaVinci turns what you say into text for Claude.
         CFBundleURLTypes:
           - CFBundleURLName: com.canvasboard.canvas
             CFBundleURLSchemes:

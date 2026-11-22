@@ -1,4 +1,4 @@
-// Canvas — app wiring: board + Claude layer + live voice + server sync.
+// DaVinci — app wiring: board + Claude layer + live voice + server sync.
 // The voice is how you talk to Claude here: what it hands to the main agent goes to the server as
 // a message (with a picture of the board), and the main agent's replies come back to the voice.
 // There is no chat panel: the main agent's written replies stay in Claude Code.
@@ -953,7 +953,7 @@ $('#voiceOpts').addEventListener('click', (e) => {
 // <meta name="canvas-build">), the page reloads the moment you're idle: not drawing, moving a
 // card, typing, talking (Live), sending, or looking at something full screen; at once if the
 // app is in the background. It carries over what a reload would lose (undo / redo history,
-// the camera), so it feels like nothing happened but "Canvas updated". If a reload
+// the camera), so it feels like nothing happened but "DaVinci updated". If a reload
 // somehow still runs old code, it doesn't loop: it offers a Reload button instead.
 // (The iPad app's own native code is the one part that needs an install: see appVersion below.)
 const PAGE_BUILD = document.querySelector('meta[name="canvas-build"]')?.content || null;
@@ -973,7 +973,7 @@ events.addEventListener('build', (e) => {
   if (!PAGE_BUILD || !e.detail || e.detail === PAGE_BUILD || updateTo) return;
   if (sessionStorage.getItem('canvas.updatedTo') === e.detail) { // reloaded for it already: no loop
     updateTo = e.detail;
-    toast('Canvas was updated.', { action: 'Reload', onAction: () => location.reload(), ms: 24 * 3600 * 1000 });
+    toast('DaVinci was updated.', { action: 'Reload', onAction: () => location.reload(), ms: 24 * 3600 * 1000 });
     return;
   }
   updateTo = e.detail;
@@ -1008,7 +1008,7 @@ function restoreCarried() {
   try { c = JSON.parse(sessionStorage.getItem(CARRY) || 'null'); sessionStorage.removeItem(CARRY); } catch { /* none */ }
   if (!c || c.session !== SESSION || Date.now() - (c.at || 0) > 120000) return;
   board.importHistory(c.history);
-  hud('Canvas updated');
+  hud('DaVinci updated');
 }
 
 // The iPad app's own code (not this page) changes only when the app is updated: when the PC
@@ -1018,7 +1018,7 @@ events.addEventListener('app', (e) => {
   const mine = window.__canvasNative && window.__canvasNative.version;
   if (!latest || !mine || !newerVersion(latest, mine) || store.get('appNoticeFor', '') === latest) return;
   store.set('appNoticeFor', latest);
-  toast(`Canvas ${latest} is ready: update the app.`, { ms: 9000 });
+  toast(`DaVinci ${latest} is ready: update the app.`, { ms: 9000 });
 });
 function newerVersion(a, b) {
   const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
@@ -1051,7 +1051,7 @@ function onSessions(list) {
     if (seen[s.id] === undefined) {
       seen[s.id] = s.last_reply || 0; // existing = read
       changed = true;
-      // a Claude session just ran /canvas:connect: offer its board (one tap; no switching under you)
+      // a Claude session just ran /davinci:connect: offer its board (one tap; no switching under you)
       if (!firstRun && s.id !== SESSION && s.agent && Date.now() - (s.created || 0) < 10 * 60 * 1000) {
         toast(`New board “${s.title || s.id}” from Claude.`, { action: 'Open', onAction: () => openBoard(s.id), ms: 15000 });
       }
@@ -1069,7 +1069,7 @@ async function copyConnect(id) {
     await navigator.clipboard.writeText(connectText(id));
     toast('Copied. Paste it into any Claude Code session to attach it to this board.');
   } catch {
-    toast(`Couldn’t copy. In Claude Code, run /canvas:connect ${id}`, { ms: 8000 });
+    toast(`Couldn’t copy. In Claude Code, run /davinci:connect ${id}`, { ms: 8000 });
   }
 }
 
@@ -1123,7 +1123,7 @@ async function openBoard(id) {
     if (SESSION !== id) return;
     if (st) events.resume(st.events);
     else {
-      toast('Can’t reach the Canvas server — retrying…', { tone: 'error' });
+      toast('Can’t reach the DaVinci server — retrying…', { tone: 'error' });
       setTimeout(() => resync().then((s) => { events.resume(s.events); events.kick(); }).catch(() => {}), 3000);
     }
     events.connect();
@@ -1256,7 +1256,7 @@ $('#homeNewForm').addEventListener('submit', async (e) => {
     closeHome();
     await openBoard(s.id);
     // no Claude on it yet: how to attach one
-    toast(`Board “${s.title || s.id}” is ready. To attach Claude, run /canvas:connect ${s.id} in Claude Code.`,
+    toast(`Board “${s.title || s.id}” is ready. To attach Claude, run /davinci:connect ${s.id} in Claude Code.`,
       { action: 'Copy', onAction: () => copyConnect(s.id), ms: 15000 });
   } catch (err) {
     toast(`Couldn’t create the board: ${err.message}`, { tone: 'error' });
@@ -1272,7 +1272,7 @@ if (native) {
   $('#menuApp').hidden = false;
   $('#btnServerLink').hidden = false;
   $('#btnServerLink').addEventListener('click', () => native.post('settings'));
-  $('#btnReload').hidden = false; // also in the app's menu bar: Canvas › Reload (⌘R)
+  $('#btnReload').hidden = false; // also in the app's menu bar: DaVinci › Reload (⌘R)
   $('#btnReload').addEventListener('click', () => location.reload());
   // Apple Pencil Pro squeeze: voice mode on / off
   window.addEventListener('canvas:pencil-squeeze', () => {
@@ -1490,7 +1490,7 @@ async function boot() {
       $('#lockedMsg').textContent = 'This link’s key was rejected. Open the URL printed by server.py.';
       $('#locked').hidden = false;
     } else {
-      toast('Can’t reach the Canvas server — retrying…', { tone: 'error' });
+      toast('Can’t reach the DaVinci server — retrying…', { tone: 'error' });
       inkReady.then(() => ink.showUnsent()); // this device's copy, or at least what was drawn here
       setTimeout(() => resync().catch(() => {}), 3000);
     }

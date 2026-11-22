@@ -1,7 +1,7 @@
-# Canvas: handoff (2026-11-13)
+# DaVinci: handoff (2026-11-13)
 
 For a Claude Code session picking up the canvas work on another machine. Read this first, then
-`README.md` (how the canvas works) and `skills/canvas/SKILL.md` (working with a board).
+`README.md` (how the canvas works) and `skills/davinci/SKILL.md` (working with a board).
 
 ## 1. Set up a new machine
 
@@ -13,10 +13,10 @@ winget install -e --id Git.Git
 winget install -e --id Python.Python.3.12
 irm https://claude.ai/install.ps1 | iex              # Claude Code
 # open a NEW PowerShell window, so git, python and claude are on the PATH
-git clone https://github.com/DDI-droid/canvas-ios.git canvas
+git clone https://github.com/DDI-droid/DaVinci.git canvas
 cd canvas
-claude plugin marketplace add DDI-droid/canvas-ios   # the canvas plugin (this repo, public)
-claude plugin install canvas@ddi-canvas
+claude plugin marketplace add DDI-droid/DaVinci      # the davinci plugin (this repo, public)
+claude plugin install davinci@ddi-davinci
 claude                                               # first run signs you in, in the browser
 ```
 
@@ -25,21 +25,21 @@ claude                                               # first run signs you in, i
 ```bash
 python3 --version
 curl -fsSL https://claude.ai/install.sh | bash
-git clone https://github.com/DDI-droid/canvas-ios.git canvas && cd canvas
-claude plugin marketplace add DDI-droid/canvas-ios
-claude plugin install canvas@ddi-canvas
+git clone https://github.com/DDI-droid/DaVinci.git canvas && cd canvas
+claude plugin marketplace add DDI-droid/DaVinci
+claude plugin install davinci@ddi-davinci
 claude                                               # without a browser: open the link it prints elsewhere, paste the code back
 ```
 
-Inside Claude: `/canvas:connect <name>`. It asks for the canvas link. The user gets it with
-`/canvas:link` on the host, or in the iPad app under ☰ › App › Server link, and pastes it in.
+Inside Claude: `/davinci:connect <name>`. It asks for the canvas link. The user gets it with
+`/davinci:link` on the host, or in the iPad app under ☰ › App › Server link, and pastes it in.
 The machine remembers the link and follows the canvas when its address changes.
 
 ## 2. Where things run
 
 - **The host is the user's Windows laptop.** `supervisor.py` keeps `server.py --port 8765` and
   a Cloudflare quick tunnel running. Runtime state (key, chats, boards, logs) is in `data/` there.
-- **The iPad** (the Canvas app, `ios/`) is only an input and display device.
+- **The iPad** (the DaVinci app, `ios/`) is only an input and display device.
 - **This machine:** edit, commit, push to `main`. The host runs the code from its own clone.
   - Server or voice changes: on the host, `git pull`, then stop the `server.py` process (the
     supervisor starts it again within a second).
@@ -124,13 +124,13 @@ app's page.
   repo is public.**
 - **The iPad is input and display only:** never ask the user to install, sign in to or set up
   anything on it. All networking is set up on the host. The one exception is updating the
-  Canvas app in SideStore, and only with an IPA that `ios/fetch_build.py` has checked.
+  DaVinci app in SideStore, and only with an IPA that `ios/fetch_build.py` has checked.
 - **Voice:** Apple's recognizer and voices only. No speech models on the PC.
 - **Prove fixes on the real stack,** with logged inputs and numbers. Mocked tests don't count.
 - **Canvas fixes:** do them end to end and quickly. Repeated friction means redesign the system
   rather than patch it.
 - **After every push:** bump `version` in `.claude-plugin/plugin.json`, push, then run
-  `claude plugin marketplace update ddi-canvas` and `claude plugin update canvas@ddi-canvas`.
+  `claude plugin marketplace update ddi-davinci` and `claude plugin update davinci@ddi-davinci`.
 - **Voice prompt changes** (`talker.py`, `voice_mcp.py`) go live only after the host's server
   restarts.
 - **Talking to the user:**

@@ -560,7 +560,7 @@ def cmd_browse(args) -> None:
 
 
 def cmd_setup(args) -> None:
-    """Can this machine reach a canvas? One line for the /canvas:connect skill:
+    """Can this machine reach a canvas? One line for the /davinci:connect skill:
        CANVAS ok <origin>       a canvas is configured and answering
        CANVAS down <origin>     configured, but not answering (the PC hosting it is off?)
        CANVAS none              nothing configured: ask the user for their canvas link
@@ -618,8 +618,8 @@ def host_here() -> None:
 
 
 def cmd_link(args) -> None:
-    """The link to paste into a new iPad (Canvas › Server link…) or a Claude session on another
-    machine (/canvas:connect asks for it). It contains the canvas's secret key: share it only
+    """The link to paste into a new iPad (DaVinci › Server link…) or a Claude session on another
+    machine (/davinci:connect asks for it). It contains the canvas's secret key: share it only
     with your own devices."""
     cfg = load_config()
     info = call(cfg, None, "GET", "/api/link") or {}

@@ -1,12 +1,12 @@
-# Canvas
+# DaVinci
 
 An iPad app for thinking with Claude. Draw with Apple Pencil and talk with Claude in a live
-voice conversation, or type in the chat panel: Claude Code (running on this machine) gets a PNG
-snapshot of the board (new ink at full strength, older ink faded), a timeline of what you drew,
-and the text. Claude's replies appear in a translucent chat overlay, and Claude can place SVG
-drawings on the board ("Claude layer").
+voice conversation: Claude Code (running on this machine) gets a PNG snapshot of the board (new
+ink at full strength, older ink faded), a timeline of what you drew, and the text. Claude's
+replies stay in Claude Code (the voice speaks the gist), and Claude can place SVG drawings on the
+board ("Claude layer").
 
-**The Canvas iPad app** (`ios/`) shows the page that this server serves (`static/`), with Apple's
+**The DaVinci iPad app** (`ios/`) shows the page that this server serves (`static/`), with Apple's
 native speech recognition, every installed voice (including the Premium ones), no browser bar,
 and Apple Pencil double-tap and squeeze. GitHub Actions builds it (`.github/workflows/build.yml`).
 The server offers the build at `/app/Canvas.ipa` and an install source at `/app/source.json`.
@@ -20,14 +20,14 @@ the Claude Code plugin, then connect a Claude session to a board. On Windows, in
 winget install -e --id Git.Git
 winget install -e --id Python.Python.3.12
 irm https://claude.ai/install.ps1 | iex              # Claude Code; then open a new PowerShell window
-git clone https://github.com/DDI-droid/canvas-ios.git canvas
+git clone https://github.com/DDI-droid/DaVinci.git canvas
 cd canvas
-claude plugin marketplace add DDI-droid/canvas-ios
-claude plugin install canvas@ddi-canvas
-claude                                               # sign in, then: /canvas:connect <board name>
+claude plugin marketplace add DDI-droid/DaVinci
+claude plugin install davinci@ddi-davinci
+claude                                               # sign in, then: /davinci:connect <board name>
 ```
 
-`/canvas:connect` asks for the canvas link. Get it with `/canvas:link` on the host. Linux and
+`/davinci:connect` asks for the canvas link. Get it with `/davinci:link` on the host. Linux and
 macOS steps, the state of the work and what's next are in `HANDOFF.md`.
 
 ## The Claude Code plugin (one repo, two installs)
@@ -36,28 +36,28 @@ This repo is also a Claude Code plugin. On every machine where you run Claude Co
 computer, a cloud server you log into), install it once:
 
 ```
-/plugin marketplace add https://github.com/DDI-droid/canvas-ios.git
-/plugin install canvas@ddi-canvas
+/plugin marketplace add https://github.com/DDI-droid/DaVinci.git
+/plugin install davinci@ddi-davinci
 ```
 
 The repo is public, so installing needs no GitHub sign-in. (Pushing does: on the PC that hosts
 the canvas, git signs in through the repo's own credential helper.) To pick up a new version
-later, run `claude plugin marketplace update ddi-canvas`. Setting up a new machine and the state
+later, run `claude plugin marketplace update ddi-davinci`. Setting up a new machine and the state
 of the work: `HANDOFF.md`.
 
 Then, in any session:
 
 1. `/remote-control`, to follow the session from the Claude app too. Or turn it on for every
    session once, in `/config`.
-2. `/canvas:connect [board name]`. Claude gives the session its own board, named after the project
+2. `/davinci:connect [board name]`. Claude gives the session its own board, named after the project
    folder (with `-2`, `-3`… if another session is already listening on it), and starts listening.
    The iPad shows a "New board from Claude · Open" note.
    - The first time on a machine that doesn't host the canvas, it asks for your canvas link. Get it with
-     `/canvas:link` on the PC that hosts it, or in the app under ☰ › App › Server link. After that the
+     `/davinci:link` on the PC that hosts it, or in the app under ☰ › App › Server link. After that the
      machine remembers it, and follows the canvas when its address changes (the secret gist).
    - On a machine that should host the canvas itself, Claude can start one there
      (`canvas_agent.py setup --host`, with data in `~/.canvas`).
-3. `/canvas:link` prints the link for a new iPad, or for Claude on another machine.
+3. `/davinci:link` prints the link for a new iPad, or for Claude on another machine.
 
 Claude answers where you write: canvas messages on the canvas (marked "📱 From the canvas" in the
 Claude Code chat), typed prompts in Claude Code. Ask it to "copy our chat to the canvas" to also
@@ -102,14 +102,14 @@ python canvas/server.py --quiet      # only print the startup banner
 On first run a secret token is generated into `data/token.txt`. Startup prints:
 
 ```
-Canvas server running
+DaVinci server running
   URL:    http://127.0.0.1:8765/?k=<token>
   Token:  <token>
   Events: C:\...\canvas\data\events.log
 ```
 
 Open the URL locally, or expose `127.0.0.1:8765` through an HTTPS tunnel and open
-`https://<tunnel-host>/?k=<token>` in the Canvas app (paste it on the app's first screen).
+`https://<tunnel-host>/?k=<token>` in the DaVinci app (paste it on the app's first screen).
 
 ### Auth
 
@@ -347,4 +347,4 @@ DOMPurify 3.4.17 (Apache-2.0 / MPL-2.0, used under Apache-2.0), KaTeX 0.19.1 (MI
     - `POST /api/talk/reset` restarts the talker.
   - Hand-offs go to the main agent as normal `/api/message` posts with text `🎙 <task>`. When the main agent replies, the talker speaks the gist.
   - The talker starts and warms up with the server. Typical latency is about 0.8–1 s from the end of your turn to the first spoken words, plus 0.42–0.65 s of silence detection.
-- **Operating guide for Claude:** `.claude/skills/canvas/SKILL.md`.
+- **Operating guide for Claude:** `.claude/skills/davinci-board/SKILL.md`.

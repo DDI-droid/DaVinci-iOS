@@ -69,7 +69,7 @@ def ensure_gist() -> dict:
         return info
     owner = run([gh_exe(), "api", "user", "--jq", ".login"])
     out = run([gh_exe(), "gist", "create", "--filename", "source.json",
-               "--desc", "Canvas iPad app: SideStore source (no secrets)", "-"], stdin='{"name": "Canvas", "apps": []}')
+               "--desc", "DaVinci iPad app: SideStore source (no secrets)", "-"], stdin='{"name": "DaVinci", "apps": []}')
     m = re.search(r"([0-9a-f]{20,64})\s*$", out)
     if not m:
         sys.exit(f"unexpected gh output: {out}")
@@ -82,10 +82,10 @@ def ensure_gist() -> dict:
 
 def listing(build: dict, size: int, ipa_url: str, icon_url: str) -> dict:
     return {
-        "name": "Canvas",
+        "name": "DaVinci",
         "identifier": "com.canvasboard.source",
         "apps": [{
-            "name": "Canvas",
+            "name": "DaVinci",
             "bundleIdentifier": "com.canvasboard.canvas",
             "developerName": "Claude",
             "subtitle": "Pencil canvas + voice for Claude Code",
@@ -103,8 +103,8 @@ def listing(build: dict, size: int, ipa_url: str, icon_url: str) -> dict:
                 "minOSVersion": "17.0",
             }],
             "appPermissions": {"entitlements": [], "privacy": {
-                "NSMicrophoneUsageDescription": "Canvas listens while you talk, so Claude can hear what you say.",
-                "NSSpeechRecognitionUsageDescription": "Canvas turns what you say into text for Claude.",
+                "NSMicrophoneUsageDescription": "DaVinci listens while you talk, so Claude can hear what you say.",
+                "NSSpeechRecognitionUsageDescription": "DaVinci turns what you say into text for Claude.",
             }},
         }],
         "news": [],
