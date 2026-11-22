@@ -13,7 +13,6 @@
 <link rel="stylesheet" href="vendor/katex/katex.min.css?k=%%K%%">
 <link rel="stylesheet" href="app.css?k=%%K%%">
 <link rel="modulepreload" href="board.js">
-<link rel="modulepreload" href="chat.js">
 <script src="guard.js?k=%%K%%"></script>
 <script type="module" src="app.js?k=%%K%%"></script>
 </head>
@@ -82,10 +81,37 @@
         </span>
       </label>
     </div>
+    <div class="menu-sec">
+      <div class="menu-label">Paper</div>
+      <div class="paper-opts" id="paperOpts" role="radiogroup" aria-label="Paper">
+        <button class="paper-opt" data-paper="dots" role="radio" aria-checked="false"><span class="pv pv-dots"></span>Dots</button>
+        <button class="paper-opt" data-paper="grid" role="radio" aria-checked="false"><span class="pv pv-grid"></span>Grid</button>
+        <button class="paper-opt" data-paper="lines" role="radio" aria-checked="false"><span class="pv pv-lines"></span>Lines</button>
+        <button class="paper-opt" data-paper="plain" role="radio" aria-checked="false"><span class="pv"></span>Plain</button>
+      </div>
+    </div>
+    <div class="menu-sec">
+      <div class="menu-label">Appearance</div>
+      <div class="theme-opts" id="themeOpts" role="radiogroup" aria-label="Appearance">
+        <button data-theme-opt="light" role="radio" aria-checked="false"><span data-icon="sun"></span>Light</button>
+        <button data-theme-opt="dark" role="radio" aria-checked="false"><span data-icon="moon"></span>Dark</button>
+        <button data-theme-opt="auto" role="radio" aria-checked="false"><span data-icon="auto"></span>Auto</button>
+      </div>
+    </div>
+    <div class="menu-sec">
+      <div class="menu-label">Voice</div>
+      <div class="voice-opts" id="voiceOpts" role="radiogroup" aria-label="Voice" data-scroll></div>
+      <p class="voice-hint" id="voiceHint">Tap a voice to hear it. Every voice you download (Settings › Accessibility › Read &amp; Speak › Voices) shows up here.</p>
+    </div>
     <div class="group actions">
       <button class="row-btn" id="btnFit"><span data-icon="fit"></span>Fit to content</button>
       <button class="row-btn" id="btnClearClaude"><span data-icon="sparkleOff"></span>Clear Claude’s drawings</button>
       <button class="row-btn danger" id="btnClearBoard"><span data-icon="trash"></span>Clear board…</button>
+    </div>
+    <div class="menu-sec" id="menuApp" hidden>
+      <div class="menu-label">App</div>
+      <button class="menu-row" id="btnReload" hidden>Reload</button>
+      <button class="menu-row" id="btnServerLink" hidden>Server link…</button>
     </div>
     <div class="pop-foot"><span class="dot" id="connDot"></span><span id="connInfo">Connecting…</span></div>
   </div>
@@ -118,91 +144,6 @@
       <span class="live-x" id="liveStop" role="button" aria-label="End live conversation" data-icon="close"></span>
     </button>
   </div>
-
-  <!-- chat overlay -->
-  <section class="chat glass docked" id="chat" aria-label="Conversation with Claude">
-    <header class="chat-head" id="chatHead">
-      <div class="chat-title">
-        <button class="icon-btn sm" id="btnMenu" data-icon="menu" aria-label="Menu" aria-haspopup="true" aria-expanded="false" title="Menu"></button>
-        <span class="session-btn" id="btnSession" title="This board (switch boards from the menu: the double-star button)">
-          <span class="name">Claude</span><span class="session-name" id="sessionName"></span>
-        </span>
-        <span class="conn" id="conn" data-state="wait" role="status" aria-label="Connecting"></span>
-        <span class="conn-label" id="connLabel"></span>
-      </div>
-      <div class="chat-actions">
-        <button class="icon-btn sm" id="btnGhost" data-icon="ghost" aria-label="Pass-through: draw under the panel" aria-pressed="false" title="Pass-through"></button>
-        <button class="icon-btn sm" id="btnOpacity" data-icon="opacity" aria-label="Panel opacity" title="Opacity"></button>
-        <button class="icon-btn sm" id="btnWidthPreset" data-icon="widths" aria-label="Panel width" title="Width"></button>
-        <button class="icon-btn sm" id="btnDock" data-icon="dock" aria-label="Dock panel" title="Dock" hidden></button>
-        <button class="icon-btn sm" id="btnCollapse" data-icon="minimize" aria-label="Collapse panel" title="Collapse"></button>
-      </div>
-      <div class="pop opacity-pop glass" id="opacityPop" hidden>
-        <span data-icon="opacity"></span>
-        <input type="range" id="opacityRange" min="20" max="100" step="1" value="100" aria-label="Panel opacity">
-      </div>
-      <div class="pop menu-pop glass" id="menuPop" hidden role="dialog" aria-label="Menu">
-        <div class="menu-sec">
-          <div class="menu-label">Paper</div>
-          <div class="paper-opts" id="paperOpts" role="radiogroup" aria-label="Paper">
-            <button class="paper-opt" data-paper="dots" role="radio" aria-checked="false"><span class="pv pv-dots"></span>Dots</button>
-            <button class="paper-opt" data-paper="grid" role="radio" aria-checked="false"><span class="pv pv-grid"></span>Grid</button>
-            <button class="paper-opt" data-paper="lines" role="radio" aria-checked="false"><span class="pv pv-lines"></span>Lines</button>
-            <button class="paper-opt" data-paper="plain" role="radio" aria-checked="false"><span class="pv"></span>Plain</button>
-          </div>
-        </div>
-        <div class="menu-sec">
-          <div class="menu-label">Appearance</div>
-          <div class="theme-opts" id="themeOpts" role="radiogroup" aria-label="Appearance">
-            <button data-theme-opt="light" role="radio" aria-checked="false"><span data-icon="sun"></span>Light</button>
-            <button data-theme-opt="dark" role="radio" aria-checked="false"><span data-icon="moon"></span>Dark</button>
-            <button data-theme-opt="auto" role="radio" aria-checked="false"><span data-icon="auto"></span>Auto</button>
-          </div>
-        </div>
-        <div class="menu-sec">
-          <div class="menu-label">Voice</div>
-          <div class="voice-opts" id="voiceOpts" role="radiogroup" aria-label="Voice" data-scroll></div>
-          <p class="voice-hint" id="voiceHint">Tap a voice to hear it. Every voice you download (Settings › Accessibility › Read &amp; Speak › Voices) shows up here.</p>
-        </div>
-        <div class="menu-sec" id="menuApp" hidden>
-          <div class="menu-label">App</div>
-          <button class="menu-row" id="btnReload" hidden>Reload</button>
-          <button class="menu-row" id="btnServerLink" hidden>Server link…</button>
-        </div>
-      </div>
-    </header>
-    <div class="chat-scroll" id="chatScroll" data-scroll>
-      <div class="chat-empty" id="chatEmpty">
-        <div class="empty-mark" data-icon="sparkle"></div>
-        <p class="empty-title">Think out loud</p>
-        <p class="empty-sub">Sketch, then talk with Live or type here. When you send, Claude sees your board, new ink highlighted.</p>
-      </div>
-      <div class="messages" id="messages" aria-live="polite"></div>
-      <div class="typing" id="typing" aria-live="polite"><span class="typing-dots"><i></i><i></i><i></i></span><span class="shimmer"><span id="typingText">Claude is thinking</span><span class="sh-band" id="typingBand" data-text="Claude is thinking" aria-hidden="true"></span></span></div>
-    </div>
-    <button class="jump-new glass" id="jumpNew" aria-label="Jump to newest"><span data-icon="arrowDown"></span>New</button>
-    <footer class="composer">
-      <textarea id="draft" rows="1" placeholder="Type to Claude" autocomplete="off" autocapitalize="sentences" spellcheck="true" aria-label="Message draft"></textarea>
-      <div class="composer-row">
-        <div class="seg" id="modeSeg" role="group" aria-label="Snapshot area">
-          <button data-mode="view" class="on" aria-pressed="true" title="Send what you see"><span data-icon="view"></span>View</button>
-          <button data-mode="board" aria-pressed="false" title="Send the whole board"><span data-icon="board"></span>Board</button>
-        </div>
-        <span class="ink-chip" id="inkChip">No new ink</span>
-        <span class="grow"></span>
-        <button class="text-btn" id="btnClearDraft" title="Clear draft">Clear</button>
-        <button class="send-mini" id="btnSendInline" data-icon="send" aria-label="Send to Claude"></button>
-      </div>
-    </footer>
-    <div class="chat-grip" id="chatGrip" aria-hidden="true"></div>
-  </section>
-
-  <button class="chat-pill glass" id="chatPill" aria-label="Open conversation">
-    <span class="claude-mark" data-icon="claude"></span>
-    <span class="pill-name">Claude</span>
-    <span class="pill-status" id="pillStatus"><i></i><i></i><i></i></span>
-    <span class="badge" id="pillBadge">0</span>
-  </button>
 
   <!-- the menu: opens when the app starts, and from the double-star button in the toolbar -->
   <div class="home" id="home" hidden>
@@ -254,7 +195,6 @@
       </div>
     </div>
   </div>
-  <div class="lightbox" id="lightbox" hidden><img alt="Snapshot"></div>
   <div class="locked" id="locked" hidden>
     <div class="sheet glass"><h2>Can’t reach Canvas</h2><p id="lockedMsg">The server didn’t accept this link.</p></div>
   </div>

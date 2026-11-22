@@ -12,9 +12,10 @@
 //          Tapping the orb sends the draft now and tells Haiku you're done.
 //   Mouth  Apple voices (speechSynthesis), sentence by sentence as they stream. Talking over
 //          it (3+ words it didn't say) stops it at once; your words become the next draft.
-//   Main   hand_off sends a 🎙 message to the main agent; its chat reply comes back here and
+//   Main   hand_off sends a 🎙 message to the main agent; its reply comes back here and
 //          Haiku speaks the gist when you're quiet.
-// The chat panel is the main agent's: voice turns aren't added to it (server: data/voice.log).
+// The main agent's written replies stay in Claude Code; there's no chat panel here (voice turns
+// are logged separately: server data/voice.log).
 import { api } from './api.js';
 
 const PAUSE_MS = 700;             // a pause this long sends the draft
