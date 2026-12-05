@@ -31,7 +31,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild \
-            -project Canvas.xcodeproj -scheme Canvas -configuration Release \
+            -project DaVinci.xcodeproj -scheme DaVinci -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
@@ -40,19 +40,19 @@ jobs:
           # the line above never fails the step by itself (grep finding nothing would): check that
           # the build succeeded and the app has its program, or a broken IPA gets published
           grep -q "BUILD SUCCEEDED" build.log
-          test -f build/Build/Products/Release-iphoneos/Canvas.app/Canvas
+          test -f build/Build/Products/Release-iphoneos/DaVinci.app/DaVinci
 
       - name: Package IPA
         run: |
           mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/Canvas.app Payload/
-          zip -qry Canvas.ipa Payload
-          ls -la Canvas.ipa
+          cp -R build/Build/Products/Release-iphoneos/DaVinci.app Payload/
+          zip -qry DaVinci.ipa Payload
+          ls -la DaVinci.ipa
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Canvas-ipa
-          path: ios/Canvas.ipa
+          name: DaVinci-ipa
+          path: ios/DaVinci.ipa
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4

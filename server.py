@@ -1871,17 +1871,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     # ---- the iPad app (canvas/ios), built by GitHub Actions and installed with SideStore
     def _serve_app(self, path: str):
-        """/app/Canvas.ipa: the build. /app/source.json: a SideStore/AltStore source, so the
+        """/app/DaVinci.ipa: the build. /app/source.json: a SideStore/AltStore source, so the
         app shows updates. Both need the key (?k=), since SideStore sends no cookies."""
         app_dir = os.path.join(DATA_DIR, "app")
-        ipa = os.path.join(app_dir, "Canvas.ipa")
-        if path == "/app/Canvas.ipa":
+        ipa = os.path.join(app_dir, "DaVinci.ipa")
+        if path == "/app/DaVinci.ipa":
             if not os.path.isfile(ipa):
                 raise HttpError(404, "the app hasn't been built yet")
             with open(ipa, "rb") as f:
                 body = f.read()
             return self._send(200, body, "application/octet-stream",
-                              {"Content-Disposition": 'attachment; filename="Canvas.ipa"'})
+                              {"Content-Disposition": 'attachment; filename="DaVinci.ipa"'})
         if path == "/app/source.json":
             if not os.path.isfile(ipa):
                 raise HttpError(404, "the app hasn't been built yet")
@@ -1899,7 +1899,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 "identifier": "com.canvasboard.source",
                 "apps": [{
                     "name": "DaVinci",
-                    "bundleIdentifier": "com.canvasboard.canvas",
+                    "bundleIdentifier": "com.canvasboard.davinci",
                     "developerName": "Claude",
                     "subtitle": "Pencil canvas + voice for Claude Code",
                     "localizedDescription": "Your canvas as an iPad app: Apple Pencil, Apple's own speech "
@@ -1911,7 +1911,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         "buildVersion": str(info.get("build") or int(st.st_mtime)),
                         "date": datetime.fromtimestamp(st.st_mtime).astimezone().isoformat(timespec="seconds"),
                         "localizedDescription": str(info.get("notes") or "Latest build."),
-                        "downloadURL": f"{origin}/app/Canvas.ipa?k={k}",
+                        "downloadURL": f"{origin}/app/DaVinci.ipa?k={k}",
                         "size": st.st_size,
                         "minOSVersion": "17.0",
                     }],

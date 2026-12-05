@@ -1,8 +1,9 @@
 import UIKit
 import WebKit
+import MetalKit
 
 /// Full-screen shell around the canvas web page.
-/// - Loads the canvas link (saved once; set by pasting it or via canvasapp://open?url=…).
+/// - Loads the canvas link (saved once; set by pasting it or via davinciapp://open?url=…).
 /// - Injects NativeScripts.bootstrap so the page's Web Speech code runs on Apple's native
 ///   recogniser (SpeechBridge) and speaks with every installed voice (SpeechSynth),
 ///   including the Premium voices.
@@ -13,6 +14,10 @@ final class CanvasViewController: UIViewController {
     private let synth = SpeechSynth()
     private let setupView = SetupView()
     private let errorView = ErrorView()
+    // §11 phase 1 test surface — not wired to replace inkCtx yet (see InkMetalView's
+    // own doc comment). Hidden by default; reachable via Canvas ▸ Native Ink (Test) so
+    // it can actually be drawn on, on a real iPad, without touching the shipped path.
+    private let nativeInkTestView = InkMetalView(frame: .zero, device: MTLCreateSystemDefaultDevice())
     private var loadedURL: URL?
     private var contentController: WKUserContentController!
     private var bootstrap = ""
@@ -80,7 +85,7 @@ final class CanvasViewController: UIViewController {
 
         let root = UIView()
         root.backgroundColor = paper
-        for sub in [web, errorView, setupView] as [UIView] {
+        for sub in [web, nativeInkTestView, errorView, setupView] as [UIView] {
             sub.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(sub)
             NSLayoutConstraint.activate([
@@ -92,6 +97,7 @@ final class CanvasViewController: UIViewController {
         }
         errorView.isHidden = true
         setupView.isHidden = true
+        nativeInkTestView.isHidden = true
         view = root
     }
 
@@ -165,9 +171,9 @@ final class CanvasViewController: UIViewController {
         reload()
     }
 
-    /// canvasapp://open?url=<percent-encoded https link with ?k=…>
+    /// davinciapp://open?url=<percent-encoded https link with ?k=…>
     func handleOpenURL(_ url: URL) {
-        guard url.scheme == "canvasapp",
+        guard url.scheme == "davinciapp",
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
               let raw = items.first(where: { $0.name == "url" })?.value,
               let link = LinkValidator.canvasLink(from: raw) else { return }
@@ -179,6 +185,12 @@ final class CanvasViewController: UIViewController {
     func reloadPage() { reload(fresh: true) }
 
     func showServerLink() { showSetup(cancellable: savedLink != nil) }
+
+    /// Canvas ▸ Native Ink (Test) — §11 phase 1's renderer, standalone, over the real page.
+    func toggleNativeInkTest() {
+        nativeInkTestView.isHidden.toggle()
+        if !nativeInkTestView.isHidden { view.bringSubviewToFront(nativeInkTestView) }
+    }
 
     func evaluate(_ source: String) { js(source) }
 
@@ -246,7 +258,7 @@ extension CanvasViewController: WKNavigationDelegate, WKUIDelegate {
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url else { return decisionHandler(.cancel) }
         let scheme = url.scheme?.lowercased() ?? ""
-        if scheme == "canvasapp" {
+        if scheme == "davinciapp" {
             handleOpenURL(url)
             return decisionHandler(.cancel)
         }
