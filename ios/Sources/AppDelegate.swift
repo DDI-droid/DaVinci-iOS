@@ -19,7 +19,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         super.buildMenu(with: builder)
         guard builder.system == .main else { return }
         builder.remove(menu: .format)
-        let canvas = UIMenu(title: "Canvas", identifier: UIMenu.Identifier("com.canvasboard.canvas.menu"), children: [
+        let canvas = UIMenu(title: "DaVinci", identifier: UIMenu.Identifier("com.canvasboard.davinci.menu"), children: [
             UIKeyCommand(title: "Reload", action: #selector(menuReload), input: "r", modifierFlags: .command),
             UIKeyCommand(title: "Sessions…", action: #selector(menuSessions), input: "k", modifierFlags: .command),
             UIKeyCommand(title: "Voice Mode", action: #selector(menuVoice), input: "v", modifierFlags: [.command, .shift]),
@@ -75,7 +75,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
     }
 
-    // canvasapp://open?url=<percent-encoded canvas link>
+    // davinciapp://open?url=<percent-encoded canvas link>
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         if let url = URLContexts.first?.url {
             canvas.handleOpenURL(url)

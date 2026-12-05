@@ -3,7 +3,7 @@ import WebKit
 import MetalKit
 
 /// Full-screen shell around the canvas web page.
-/// - Loads the canvas link (saved once; set by pasting it or via canvasapp://open?url=…).
+/// - Loads the canvas link (saved once; set by pasting it or via davinciapp://open?url=…).
 /// - Injects NativeScripts.bootstrap so the page's Web Speech code runs on Apple's native
 ///   recogniser (SpeechBridge) and speaks with every installed voice (SpeechSynth),
 ///   including the Premium voices.
@@ -171,9 +171,9 @@ final class CanvasViewController: UIViewController {
         reload()
     }
 
-    /// canvasapp://open?url=<percent-encoded https link with ?k=…>
+    /// davinciapp://open?url=<percent-encoded https link with ?k=…>
     func handleOpenURL(_ url: URL) {
-        guard url.scheme == "canvasapp",
+        guard url.scheme == "davinciapp",
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
               let raw = items.first(where: { $0.name == "url" })?.value,
               let link = LinkValidator.canvasLink(from: raw) else { return }
@@ -258,7 +258,7 @@ extension CanvasViewController: WKNavigationDelegate, WKUIDelegate {
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url else { return decisionHandler(.cancel) }
         let scheme = url.scheme?.lowercased() ?? ""
-        if scheme == "canvasapp" {
+        if scheme == "davinciapp" {
             handleOpenURL(url)
             return decisionHandler(.cancel)
         }

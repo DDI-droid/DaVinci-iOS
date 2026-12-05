@@ -10,7 +10,7 @@ its icon and the listing, no key):
 Each publish pins the download to that exact upload (a revision URL), so SideStore never gets a
 stale copy. fetch_build.py runs this after every download.
 
-    python canvas/ios/publish_app.py           # publish data/app/Canvas.ipa + build.json
+    python canvas/ios/publish_app.py           # publish data/app/DaVinci.ipa + build.json
     python canvas/ios/publish_app.py --url     # print the source address
 """
 from __future__ import annotations
@@ -86,7 +86,7 @@ def listing(build: dict, size: int, ipa_url: str, icon_url: str) -> dict:
         "identifier": "com.canvasboard.source",
         "apps": [{
             "name": "DaVinci",
-            "bundleIdentifier": "com.canvasboard.canvas",
+            "bundleIdentifier": "com.canvasboard.davinci",
             "developerName": "Claude",
             "subtitle": "Pencil canvas + voice for Claude Code",
             "localizedDescription": "Your canvas as an iPad app: Apple Pencil, Apple's own speech recognition, "
@@ -112,9 +112,9 @@ def listing(build: dict, size: int, ipa_url: str, icon_url: str) -> dict:
 
 
 def publish() -> str:
-    ipa = os.path.join(APP_DIR, "Canvas.ipa")
+    ipa = os.path.join(APP_DIR, "DaVinci.ipa")
     if not os.path.isfile(ipa):
-        sys.exit("no data/app/Canvas.ipa yet: run fetch_build.py first")
+        sys.exit("no data/app/DaVinci.ipa yet: run fetch_build.py first")
     try:
         with open(os.path.join(APP_DIR, "build.json"), encoding="utf-8") as f:
             build = json.load(f)
@@ -128,14 +128,14 @@ def publish() -> str:
         git("config", "user.name", info["owner"], cwd=repo)
         git("config", "user.email", f"{info['owner']}@users.noreply.github.com", cwd=repo)
         # 1) the app and its icon, so the listing can point at this exact revision
-        shutil.copyfile(ipa, os.path.join(repo, "Canvas.ipa"))
+        shutil.copyfile(ipa, os.path.join(repo, "DaVinci.ipa"))
         shutil.copyfile(ICON, os.path.join(repo, "icon.png"))
-        git("add", "Canvas.ipa", "icon.png", cwd=repo)
+        git("add", "DaVinci.ipa", "icon.png", cwd=repo)
         if git("status", "--porcelain", cwd=repo):
-            git("commit", "--quiet", "-m", f"Canvas {build.get('version')} (build {build.get('build')})", cwd=repo)
+            git("commit", "--quiet", "-m", f"DaVinci {build.get('version')} (build {build.get('build')})", cwd=repo)
         sha = git("rev-parse", "HEAD", cwd=repo)
         # 2) the listing
-        src = listing(build, os.path.getsize(ipa), f"{raw}/{sha}/Canvas.ipa", f"{raw}/{sha}/icon.png")
+        src = listing(build, os.path.getsize(ipa), f"{raw}/{sha}/DaVinci.ipa", f"{raw}/{sha}/icon.png")
         with open(os.path.join(repo, "source.json"), "w", encoding="utf-8", newline="\n") as f:
             json.dump(src, f, indent=1)
         git("add", "source.json", cwd=repo)
@@ -143,7 +143,7 @@ def publish() -> str:
             git("commit", "--quiet", "-m", "listing", cwd=repo)
         git("push", "--quiet", "origin", "HEAD", cwd=repo)
     url = source_url(info)
-    print(f"published Canvas {build.get('version')} (build {build.get('build')}) -> {url}")
+    print(f"published DaVinci {build.get('version')} (build {build.get('build')}) -> {url}")
     return url
 
 

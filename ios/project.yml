@@ -1,4 +1,4 @@
-name: Canvas
+name: DaVinci
 options:
   bundleIdPrefix: com.canvasboard
   deploymentTarget:
@@ -13,7 +13,7 @@ settings:
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGN_IDENTITY: ""
 targets:
-  Canvas:
+  DaVinci:
     type: application
     platform: iOS
     sources:
@@ -22,8 +22,8 @@ targets:
     scheme: {}
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.canvasboard.canvas
-        PRODUCT_NAME: Canvas
+        PRODUCT_BUNDLE_IDENTIFIER: com.canvasboard.davinci
+        PRODUCT_NAME: DaVinci
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_FILE: Support/Info.plist
     info:
@@ -46,9 +46,9 @@ targets:
         NSMicrophoneUsageDescription: DaVinci listens while you talk, so Claude can hear what you say.
         NSSpeechRecognitionUsageDescription: DaVinci turns what you say into text for Claude.
         CFBundleURLTypes:
-          - CFBundleURLName: com.canvasboard.canvas
+          - CFBundleURLName: com.canvasboard.davinci
             CFBundleURLSchemes:
-              - canvasapp
+              - davinciapp
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
           UISceneConfigurations:

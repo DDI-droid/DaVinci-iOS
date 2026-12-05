@@ -1,6 +1,6 @@
 """Fetch the latest iPad app build from GitHub Actions into canvas/data/app/.
 
-The canvas server then offers it at /app/Canvas.ipa, with a SideStore source at
+The canvas server then offers it at /app/DaVinci.ipa, with a SideStore source at
 /app/source.json (both need the ?k= key). In SideStore the app shows an update.
 
     python canvas/ios/fetch_build.py            # latest successful build
@@ -51,20 +51,20 @@ def main() -> None:
     run = ok[0]
 
     with tempfile.TemporaryDirectory() as tmp:
-        gh("run", "download", str(run["databaseId"]), "--name", "Canvas-ipa", "--dir", tmp)
-        src = os.path.join(tmp, "Canvas.ipa")
+        gh("run", "download", str(run["databaseId"]), "--name", "DaVinci-ipa", "--dir", tmp)
+        src = os.path.join(tmp, "DaVinci.ipa")
         if not os.path.isfile(src):
-            sys.exit("the build artifact has no Canvas.ipa")
+            sys.exit("the build artifact has no DaVinci.ipa")
         # a failed build can still produce an IPA with an empty app (builds 5 and 6 did, while
         # CI ignored the failure): never copy or publish one without the app's program in it
         import zipfile
         with zipfile.ZipFile(src) as z:
             names = set(z.namelist())
-        if not {"Payload/Canvas.app/Canvas", "Payload/Canvas.app/Info.plist"} <= names:
+        if not {"Payload/DaVinci.app/DaVinci", "Payload/DaVinci.app/Info.plist"} <= names:
             sys.exit(f"build {run['number']} is broken (its IPA has no app inside): not copied or published")
         os.makedirs(APP_DIR, exist_ok=True)
-        shutil.copyfile(src, os.path.join(APP_DIR, "Canvas.ipa.tmp"))
-        os.replace(os.path.join(APP_DIR, "Canvas.ipa.tmp"), os.path.join(APP_DIR, "Canvas.ipa"))
+        shutil.copyfile(src, os.path.join(APP_DIR, "DaVinci.ipa.tmp"))
+        os.replace(os.path.join(APP_DIR, "DaVinci.ipa.tmp"), os.path.join(APP_DIR, "DaVinci.ipa"))
 
     version = "1.0"
     try:
@@ -77,8 +77,8 @@ def main() -> None:
             "notes": run["displayTitle"], "built": run["createdAt"]}
     with open(os.path.join(APP_DIR, "build.json"), "w", encoding="utf-8") as f:
         json.dump(info, f, indent=1)
-    size = os.path.getsize(os.path.join(APP_DIR, "Canvas.ipa"))
-    print(f"build {run['number']} ({info['commit']}): {size / 1e6:.1f} MB -> data/app/Canvas.ipa")
+    size = os.path.getsize(os.path.join(APP_DIR, "DaVinci.ipa"))
+    print(f"build {run['number']} ({info['commit']}): {size / 1e6:.1f} MB -> data/app/DaVinci.ipa")
     if not args.no_publish:
         # the SideStore source whose address never changes (publish_app.py)
         sys.path.insert(0, HERE)
