@@ -1,5 +1,6 @@
 import UIKit
 import WebKit
+import MetalKit
 
 /// Full-screen shell around the canvas web page.
 /// - Loads the canvas link (saved once; set by pasting it or via canvasapp://open?url=…).
@@ -13,6 +14,10 @@ final class CanvasViewController: UIViewController {
     private let synth = SpeechSynth()
     private let setupView = SetupView()
     private let errorView = ErrorView()
+    // §11 phase 1 test surface — not wired to replace inkCtx yet (see InkMetalView's
+    // own doc comment). Hidden by default; reachable via Canvas ▸ Native Ink (Test) so
+    // it can actually be drawn on, on a real iPad, without touching the shipped path.
+    private let nativeInkTestView = InkMetalView(frame: .zero, device: MTLCreateSystemDefaultDevice())
     private var loadedURL: URL?
     private var contentController: WKUserContentController!
     private var bootstrap = ""
@@ -80,7 +85,7 @@ final class CanvasViewController: UIViewController {
 
         let root = UIView()
         root.backgroundColor = paper
-        for sub in [web, errorView, setupView] as [UIView] {
+        for sub in [web, nativeInkTestView, errorView, setupView] as [UIView] {
             sub.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(sub)
             NSLayoutConstraint.activate([
@@ -92,6 +97,7 @@ final class CanvasViewController: UIViewController {
         }
         errorView.isHidden = true
         setupView.isHidden = true
+        nativeInkTestView.isHidden = true
         view = root
     }
 
@@ -179,6 +185,12 @@ final class CanvasViewController: UIViewController {
     func reloadPage() { reload(fresh: true) }
 
     func showServerLink() { showSetup(cancellable: savedLink != nil) }
+
+    /// Canvas ▸ Native Ink (Test) — §11 phase 1's renderer, standalone, over the real page.
+    func toggleNativeInkTest() {
+        nativeInkTestView.isHidden.toggle()
+        if !nativeInkTestView.isHidden { view.bringSubviewToFront(nativeInkTestView) }
+    }
 
     func evaluate(_ source: String) { js(source) }
 

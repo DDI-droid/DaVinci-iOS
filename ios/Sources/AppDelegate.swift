@@ -25,6 +25,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             UIKeyCommand(title: "Voice Mode", action: #selector(menuVoice), input: "v", modifierFlags: [.command, .shift]),
             UICommand(title: "Server Link…", action: #selector(menuServerLink)),
             UIMenu(title: "", options: .displayInline, children: [
+                UIKeyCommand(title: "Native Ink (Test)", action: #selector(menuNativeInkTest),
+                             input: "m", modifierFlags: [.command, .shift]),
+            ]),
+            UIMenu(title: "", options: .displayInline, children: [
                 UICommand(title: "Close Canvas", action: #selector(menuClose)),
             ]),
         ])
@@ -42,6 +46,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     @objc func menuSessions() { canvas?.evaluate("document.querySelector('#btnSession')&&document.querySelector('#btnSession').click()") }
     @objc func menuVoice() { canvas?.evaluate("window.dispatchEvent(new CustomEvent('canvas:pencil-squeeze'))") }
     @objc func menuServerLink() { canvas?.showServerLink() }
+    @objc func menuNativeInkTest() { canvas?.toggleNativeInkTest() }
 
     /// Close the app's window; the next launch loads a fresh page.
     @objc func menuClose() {
