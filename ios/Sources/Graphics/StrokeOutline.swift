@@ -1,19 +1,8 @@
 import Foundation
 import JavaScriptCore
 
-/// Computes a perfect-freehand stroke outline by running the exact vendored algorithm
-/// (`static/vendor/perfect-freehand/perfect-freehand.mjs`, bundled into the app as
-/// `perfect-freehand.mjs`) through JavaScriptCore, instead of a hand-ported Swift
-/// re-implementation.
-///
-/// That's deliberate, not a shortcut: the algorithm is a dense, minified routine with
-/// pressure simulation, tapering, and direction-reversal handling that would be easy to
-/// transcribe subtly wrong without a device to compare pixel output against — and this
-/// way the native stroke shape is guaranteed byte-for-bit identical to the web client's,
-/// which is the actual goal (§3 commits to *this* algorithm, not a lookalike). If this
-/// ever measures as a bottleneck for very long strokes, porting to native Swift/SIMD is
-/// a pure-performance follow-up that can be verified against this same engine as a
-/// reference — not a blind rewrite.
+/// Runs the exact vendored perfect-freehand.mjs algorithm via JavaScriptCore, so native
+/// stroke shape stays identical to the web client's instead of a re-ported approximation.
 final class StrokeOutline {
     static let shared = StrokeOutline()
 
@@ -25,10 +14,7 @@ final class StrokeOutline {
         context.exceptionHandler = { _, exception in
             assertionFailure("perfect-freehand JS error: \(exception?.toString() ?? "?")")
         }
-        // `subdirectory: nil` only matches a flat bundle layout; XcodeGen's exact folder-
-        // reference-vs-group handling of `ios/Resources/` isn't verified against a real
-        // build yet (no local Xcode toolchain), so fall back to a bundle-wide scan by
-        // filename rather than assuming one layout and failing silently on the other.
+        // Not yet verified against a real Xcode build which bundle layout applies.
         let resourceURL = Bundle.main.url(forResource: "perfect-freehand", withExtension: "mjs")
             ?? Bundle.main.urls(forResourcesWithExtension: "mjs", subdirectory: nil)?
                 .first(where: { $0.lastPathComponent == "perfect-freehand.mjs" })
@@ -36,12 +22,7 @@ final class StrokeOutline {
             fatalError("perfect-freehand.mjs is not bundled as an app resource")
         }
 
-        // JSContext has no ES-module loader, so `evaluateScript` can't run an `export{...}`
-        // statement directly. Everything before it is plain ES2015+, which JavaScriptCore
-        // runs as-is — strip just that trailing statement and ask for the local name the
-        // file itself exports as `getStroke` (today's vendored copy uses `R`; see its own
-        // final `export{...R as getStroke...}` line), returned as this one evaluation's
-        // result so there's no reliance on cross-call global-scope persistence.
+        // JSContext has no ES-module loader, so strip the trailing `export{...}` statement.
         let script: String
         if let exportRange = source.range(of: "export{") ?? source.range(of: "export {") {
             script = String(source[source.startIndex..<exportRange.lowerBound])
@@ -60,7 +41,7 @@ final class StrokeOutline {
         self.getStroke = fn
     }
 
-    /// `points`: `[[x, y, pressure], ...]`. Mirrors board.js's `strokeOptions`.
+    /// `points`: `[[x, y, pressure], ...]`.
     func outline(points: [[Double]], size: Double, thinning: Double, smoothing: Double,
                  streamline: Double, simulatePressure: Bool, last: Bool) -> [[Double]] {
         guard !points.isEmpty else { return [] }

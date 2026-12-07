@@ -1,15 +1,8 @@
 import UIKit
 import simd
 
-/// Drives `Camera` from raw finger touches — fingers pan/pinch-zoom, the Pencil draws
-/// (handled separately by whatever owns ink; see `InkMetalView`). This is a direct port
-/// of board.js's own touch state machine (`_touchDown`/`_touchMove`/`_touchUp`/
-/// `_suspendGesture` — same `PAN_SLOP`, same tap window, same palm handling), run
-/// natively so there is zero WebView/JS round trip between a finger moving and the
-/// camera matrix updating. That round-trip removal is the actual "dream-like" win over
-/// the current system — this does *not* add map-style momentum/inertia: board.js has
-/// none, deliberately (a drawing surface's camera should be instantaneous and 1:1; a
-/// stroke you're mid-way through positioning shouldn't keep sliding after you let go).
+/// Drives `Camera` from raw finger touches — fingers pan/pinch-zoom, the Pencil draws elsewhere.
+/// Ported from board.js's touch state machine, run natively so there's no WebView/JS round trip.
 final class CameraGestureController {
     private struct TrackedTouch {
         var x: Double, y: Double
@@ -21,8 +14,8 @@ final class CameraGestureController {
         var maxTouches: Int
         var moved = false
         var suspended = false
-        let cameraAtStart: Camera      // for the palm-suspend revert, never rebased
-        var camera0: Camera            // rebased on each touch count change
+        let cameraAtStart: Camera // for the palm-suspend revert, never rebased
+        var camera0: Camera       // rebased on each touch count change
         var centroid0 = SIMD2<Double>(0, 0)
         var distance0: Double = 0
     }
@@ -43,10 +36,7 @@ final class CameraGestureController {
         self.camera = camera
     }
 
-    /// Call only for non-Pencil touches. If the Pencil is already drawing, board.js
-    /// drops a new finger touch entirely (`if (this.action?.type === 'pen') return`) —
-    /// callers should simply not forward touches here while that's true, rather than
-    /// this type needing to know about ink state itself.
+    /// Callers should not forward touches here while the Pencil is already drawing.
     func touchesBegan(_ newTouches: Set<UITouch>, in view: UIView) {
         for touch in newTouches {
             let p = touch.location(in: view)
@@ -89,9 +79,7 @@ final class CameraGestureController {
             let distance = hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)
             z = min(max(g.camera0.z * (distance / g.distance0), Camera.minZoom), Camera.maxZoom)
         }
-        // The world point under the gesture's *rebase-time* centroid, re-anchored at the
-        // *current* centroid and the new zoom — board.js's exact composition of pan and
-        // pinch (`wx/wy` from `g.c0`/`g.cam0`, then `setCamera(c.x - wx*z, ...)`).
+        // Re-anchors the rebase-time centroid's world point at the current centroid/zoom.
         let worldAtRebase = g.camera0.screenToWorld(g.centroid0)
         var next = g.camera0
         next.z = z
@@ -111,11 +99,7 @@ final class CameraGestureController {
         else if g.maxTouches == 3 { onRedo?() }
     }
 
-    /// Call when a Pencil touch begins while this controller already has active finger
-    /// touches — board.js's `_suspendGesture`: freeze the gesture (further finger
-    /// movement is ignored until all fingers lift), and if a pan had *just* started
-    /// (within the same short window board.js uses), revert it — that pan was almost
-    /// certainly a palm landing an instant before the tip, not an intended gesture.
+    /// Freezes the gesture, and reverts a too-recent pan — likely a palm landing just before the tip.
     func suspendForPencilDown() {
         guard var g = gesture else { return }
         g.suspended = true

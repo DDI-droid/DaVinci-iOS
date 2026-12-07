@@ -1,7 +1,6 @@
 import Foundation
 
-/// Who created an element — recorded for provenance, never gated (design doc §0/§2:
-/// the user's strokes and the agent's are peers in one scene graph).
+/// Who created an element — recorded for provenance, never gated.
 enum ElementAuthor: Equatable {
     case user
     case agent
@@ -18,15 +17,13 @@ struct ElementCapabilities: OptionSet {
     static let all: ElementCapabilities = [.move, .resize, .rotate, .delete, .edit]
 }
 
-/// A single `[x, y, pressure]` sample, in the coordinate space the element itself is
-/// defined in (view-pixel space today — there's no camera yet; see `InkMetalView`).
+/// A single `[x, y, pressure]` sample, in world space.
 struct InkPoint {
     var x: Double
     var y: Double
     var pressure: Double
 }
 
-/// §3's ink tool — mirrors board.js's `strokeOptions`/`s.tool`.
 enum InkTool: String {
     case pen, highlighter, eraser
 }
@@ -34,23 +31,18 @@ enum InkTool: String {
 struct InkStyle {
     var tool: InkTool
     var size: Double
-    var colorIndex: Int   // palette.js owns the actual color mapping today
+    var colorIndex: Int // palette.js owns the actual color mapping today
     var simulatePressure: Bool
 }
 
-/// The per-type payload (design doc §2: "a `type` string selects a renderer and a props
-/// schema"). An enum, not a runtime type registry, while there is exactly one real
-/// element type — Swift's exhaustiveness checking is the right tool here. §6/§7/§9 add
-/// their own cases as they land; each is a new case, never a parallel system next to
-/// this one.
+/// The per-type payload. New element types add a case here, not a parallel system.
 enum ElementProps {
     case ink(points: [InkPoint], style: InkStyle)
 }
 
-/// §2's base record: one shape, any content type.
 final class SceneElement {
     let id: UUID
-    var zIndex: Double           // fractional index (tldraw-style) — never renumbered on insert
+    var zIndex: Double // fractional (tldraw-style), never renumbered on insert
     var capabilities: ElementCapabilities
     let author: ElementAuthor
     var props: ElementProps
@@ -65,9 +57,7 @@ final class SceneElement {
     }
 }
 
-/// The board's scene graph: committed elements, in z-order. A spatial index (§2's
-/// RBush-equivalent) is a later addition once element count makes O(n) hit-testing
-/// actually show up on a profile — not needed yet for a handful of ink strokes.
+/// The board's scene graph: committed elements, in z-order.
 final class SceneGraph {
     private(set) var elements: [UUID: SceneElement] = [:]
     private var nextZIndex: Double = 1

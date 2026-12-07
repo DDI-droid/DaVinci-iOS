@@ -1,10 +1,7 @@
 import simd
 
-/// Turns a perfect-freehand outline (a closed polygon of `[x, y]` points) into a
-/// triangle mesh — the Metal-side equivalent of board.js's `outlinePath`, which draws
-/// quadratic Béziers through the *midpoints* of consecutive outline points. That
-/// midpoint-Bézier step is specifically what gives the soft ink look rather than a
-/// faceted polygon (§3), so it's reproduced here before triangulating, not skipped.
+/// Turns a perfect-freehand outline into a triangle mesh, via the same midpoint-Bézier
+/// smoothing board.js's `outlinePath` uses (gives the soft ink look, not a faceted polygon).
 enum StrokeTessellator {
     /// Line segments to flatten each quadratic Bézier span into.
     private static let segmentsPerCurve = 6
@@ -19,8 +16,7 @@ enum StrokeTessellator {
         return []
     }
 
-    /// Mirrors `outlinePath`: `moveTo(mid(p0,p1))`; for each i, `quadraticCurveTo(p[i],
-    /// mid(p[i], p[i+1]))`, wrapping back to the start.
+    /// Mirrors `outlinePath`'s moveTo/quadraticCurveTo sequence through outline midpoints.
     private static func smoothedPolygon(_ outline: [[Double]]) -> [SIMD2<Float>] {
         let n = outline.count
         func pt(_ i: Int) -> SIMD2<Double> {

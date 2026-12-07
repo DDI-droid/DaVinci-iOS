@@ -2,16 +2,8 @@ import UIKit
 import MetalKit
 import simd
 
-/// §3/§11 phase 1: the native ink layer, standing in for board.js's Canvas2D `inkCtx`.
-/// Not wired into the production view yet (see `CanvasViewController`'s test toggle) —
-/// this proves the renderer standalone before it takes over the real drawing surface,
-/// the same way §12 proves the streaming spike standalone before anything depends on it.
-///
-/// Pressure comes from real `UITouch.force` (not `simulatePressure`) per §3. Pencil Pro's
-/// barrel roll and squeeze (§3's hardware section) aren't read here yet — there's only one
-/// brush shape so far, and nothing for a roll-driven angle or a squeeze shortcut to act on
-/// until a calligraphy brush or the native toolbar (§0) exists; wiring them is deferred to
-/// whichever phase actually needs them, not stubbed out unused here.
+/// Native ink layer, standing in for board.js's Canvas2D `inkCtx`. Not wired into the
+/// production view yet — see `CanvasViewController`'s test toggle.
 final class InkMetalView: MTKView {
     private var commandQueue: MTLCommandQueue!
     private var pipelineState: MTLRenderPipelineState!
@@ -20,11 +12,7 @@ final class InkMetalView: MTKView {
     private var activePoints: [InkPoint] = []
     private var activeStyle = InkStyle(tool: .pen, size: 3.5, colorIndex: 0, simulatePressure: false)
 
-    /// Fingers pan/pinch-zoom; the Pencil draws (below). A native port of board.js's own
-    /// touch state machine — see `CameraGestureController`'s doc comment for why.
-    /// `onUndo`/`onRedo` aren't wired to anything yet — there's no history stack built
-    /// (§2's scene graph has no undo log yet) — the gesture detection is real and ready
-    /// for whenever that lands, not a stub pretending to be finished.
+    /// Fingers pan/pinch-zoom; the Pencil draws (below).
     private let cameraController = CameraGestureController()
 
     override init(frame frameRect: CGRect, device: MTLDevice?) {
@@ -48,10 +36,7 @@ final class InkMetalView: MTKView {
         isMultipleTouchEnabled = true
         isOpaque = false
         backgroundColor = .clear
-        // §0's performance budget: ProMotion's full adaptive range, not a fixed 60Hz
-        // default — matches Apple's own Pencil latency figure being achieved partly
-        // through running at the display's native rate, not just prediction.
-        preferredFramesPerSecond = 120
+        preferredFramesPerSecond = 120 // ProMotion's full adaptive range, not a fixed 60Hz default
         cameraController.onCameraChange = { [weak self] _ in self?.draw() }
 
         guard let library = device.makeDefaultLibrary() else {
@@ -81,17 +66,14 @@ final class InkMetalView: MTKView {
         let pencilTouches = touches.filter { $0.type == .pencil }
         let fingerTouches = touches.subtracting(pencilTouches)
 
-        // board.js's `_suspendGesture`: the Pencil landing while fingers/palm are
-        // already on the glass freezes the camera gesture and reverts a too-recent
-        // accidental pan — only matters when a *new* stroke is starting.
+        // Pencil landing while fingers/palm are down freezes the camera gesture and
+        // reverts a too-recent accidental pan.
         if let pencilTouch = pencilTouches.first, activePoints.isEmpty {
             cameraController.suspendForPencilDown()
             activePoints = [samplePoint(pencilTouch)]
             draw()
         }
-        // board.js's `_touchDown`: a finger landing while the Pencil is already
-        // drawing is dropped entirely, never tracked — not just ignored for this
-        // frame. Only start tracking it here if no stroke is in progress.
+        // A finger landing while the Pencil is already drawing is dropped entirely.
         if !fingerTouches.isEmpty, activePoints.isEmpty {
             cameraController.touchesBegan(fingerTouches, in: self)
         }
@@ -100,10 +82,7 @@ final class InkMetalView: MTKView {
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         let pencilTouches = touches.filter { $0.type == .pencil }
         if !activePoints.isEmpty, let pencilTouch = pencilTouches.first {
-            // Coalesced touches: don't drop samples between display refreshes —
-            // board.js's own pointer handling and PencilKit both read every
-            // intermediate event, not just the latest (§0's latency budget assumes
-            // no dropped samples).
+            // Coalesced touches: don't drop samples between display refreshes.
             for coalesced in event?.coalescedTouches(for: pencilTouch) ?? [pencilTouch] {
                 activePoints.append(samplePoint(coalesced))
             }
@@ -111,8 +90,6 @@ final class InkMetalView: MTKView {
         }
         let fingerTouches = touches.subtracting(pencilTouches)
         if !fingerTouches.isEmpty {
-            // Touches the controller never started tracking (pencil was already down
-            // when they landed) are safely no-ops inside it — no extra guard needed here.
             cameraController.touchesMoved(fingerTouches, in: self)
         }
     }
@@ -140,18 +117,11 @@ final class InkMetalView: MTKView {
 
     private func samplePoint(_ touch: UITouch) -> InkPoint {
         let location = touch.location(in: self)
-        // Convert to *world* space before storing — board.js's actual architecture
-        // (content lives in world coordinates; the camera is applied only at render
-        // time, in `encode`). Storing raw screen points here would double-apply the
-        // camera transform and make strokes drift the moment you pan or zoom after
-        // drawing them.
+        // World space, not screen space — the camera applies only at render time.
         let world = cameraController.camera.screenToWorld(SIMD2(Double(location.x), Double(location.y)))
-        // `force` is 0 on a finger touch; `activeStyle.simulatePressure` (mirroring
-        // board.js's `s.sim`) covers that case the same way the web client does, inside
-        // perfect-freehand itself — not special-cased here.
         let pressure = touch.type == .pencil
             ? Double(touch.force / max(touch.maximumPossibleForce, 0.001))
-            : 0.5
+            : 0.5 // simulatePressure covers finger touches inside perfect-freehand itself
         return InkPoint(x: world.x, y: world.y, pressure: pressure)
     }
 
@@ -164,9 +134,7 @@ final class InkMetalView: MTKView {
 
     // MARK: - Rendering
 
-    // MTKView's per-frame hook is its own parameterless `draw()`, not UIView's
-    // `draw(_ rect:)` — MTKView's layer is a CAMetalLayer, never Core Graphics-backed,
-    // so overriding the UIView method here would silently never be called at all.
+    // MTKView's per-frame hook is its own parameterless draw(), not UIView's draw(_ rect:).
     override func draw() {
         guard let drawable = currentDrawable,
               let descriptor = currentRenderPassDescriptor,
@@ -213,7 +181,6 @@ final class InkMetalView: MTKView {
     }
 
     /// View-pixel space (origin top-left, y down) → Metal clip space (origin center, y up).
-    /// Recomputed every draw from the current drawable size so rotation/resizing just works.
     private func pixelToClipTransform() -> matrix_float4x4 {
         let w = Float(max(drawableSize.width, 1))
         let h = Float(max(drawableSize.height, 1))
@@ -226,10 +193,7 @@ final class InkMetalView: MTKView {
     }
 
     private func color(for style: InkStyle) -> SIMD4<Float> {
-        // Placeholder until palette.js's actual theme colors are ported (§11 phase 1's
-        // remaining integration work) — tools get visibly different colors so they're
-        // distinguishable while testing this view standalone.
-        switch style.tool {
+        switch style.tool { // placeholder until palette.js's theme colors are ported
         case .highlighter: return SIMD4(1, 0.85, 0.2, 0.35)
         case .eraser: return SIMD4(0, 0, 0, 0)
         case .pen: return SIMD4(0, 0, 0, 1)

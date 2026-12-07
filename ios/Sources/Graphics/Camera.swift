@@ -1,18 +1,11 @@
 import simd
 
-/// The board's camera: world ↔ screen mapping. One camera, meant to be shared by every
-/// native element type eventually (ink today; 3D/sculpt/chart/streamed later) — not an
-/// ink-specific concept, the same way §2's scene graph is one graph for every element
-/// type. A value type on purpose: cheap to snapshot (gesture math below needs a
-/// "camera at gesture start" and a "camera at last rebase" simultaneously) and cheap to
-/// interpolate.
+/// Board camera: world ↔ screen mapping, shared by every element type.
 struct Camera {
-    var x: Double = 0      // screen-space offset of world origin
+    var x: Double = 0
     var y: Double = 0
-    var z: Double = 1      // zoom: world-to-screen scale
+    var z: Double = 1
 
-    // Matches board.js's MIN_ZOOM/MAX_ZOOM exactly — same board, same limits, whichever
-    // engine renders it.
     static let minZoom = 0.1
     static let maxZoom = 12.0
 
@@ -24,9 +17,7 @@ struct Camera {
         SIMD2((p.x - x) / z, (p.y - y) / z)
     }
 
-    /// Zoom while keeping `screenPoint` fixed in world space — board.js's `zoomAt`
-    /// anchoring (a pinch stays centered under your fingers; a scroll-wheel zoom stays
-    /// centered under the cursor).
+    /// Zoom while keeping `screenPoint` fixed in world space.
     func zoomed(to newZ: Double, around screenPoint: SIMD2<Double>) -> Camera {
         let clamped = min(max(newZ, Self.minZoom), Self.maxZoom)
         let world = screenToWorld(screenPoint)
@@ -37,8 +28,6 @@ struct Camera {
         return next
     }
 
-    /// The Metal clip-space transform for this camera, to compose with the view's fixed
-    /// pixel→clip step (`InkMetalView.pixelToClipTransform`).
     func worldToPixelMatrix() -> matrix_float4x4 {
         matrix_float4x4(columns: (
             SIMD4(Float(z), 0, 0, 0),
@@ -48,10 +37,7 @@ struct Camera {
         ))
     }
 
-    /// board.js's `animateTo`: zoom interpolates in *log* space, so a pinch from
-    /// 1×→2× and one from 2×→4× feel like the same amount of zooming, not the same
-    /// raw scale delta. Not wired to anything yet — zoom-to-fit (`cameraForRect`) is a
-    /// documented follow-up, not half-built here.
+    /// Zoom interpolates in log space so equal pinch gestures feel equal at any zoom level.
     static func interpolated(from: Camera, to: Camera, t: Double) -> Camera {
         let clampedTarget = min(max(to.z, minZoom), maxZoom)
         let lz0 = log(from.z), lz1 = log(clampedTarget)
