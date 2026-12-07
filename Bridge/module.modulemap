@@ -1,0 +1,5 @@
+module DaVinciBridge {
+    header "DaVinciBridge.hpp"
+    requires cplusplus
+    export *
+}

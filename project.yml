@@ -1,0 +1,55 @@
+name: DaVinci
+options:
+  bundleIdPrefix: com.ddidroid
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "2"
+targets:
+  DaVinci:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: Bridge
+      - path: Vendor/DaVinci/core/src
+        name: Core
+    scheme: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ddidroid.davinci
+        PRODUCT_NAME: DaVinci
+        CLANG_CXX_LANGUAGE_STANDARD: c++20
+        SWIFT_OBJC_INTEROP_MODE: objcxx
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Bridge
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/Vendor/DaVinci/core/include
+          - $(SRCROOT)/Vendor/DaVinci/third_party/xxhash
+        GCC_PREPROCESSOR_DEFINITIONS:
+          - $(inherited)
+          - XXH_INLINE_ALL
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: DaVinci
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: {}
+        UIStatusBarHidden: true
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate

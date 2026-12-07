@@ -1,0 +1,4 @@
+[submodule "Vendor/DaVinci"]
+	path = Vendor/DaVinci
+	url = https://github.com/DDI-droid/DaVinci
+	branch = main
