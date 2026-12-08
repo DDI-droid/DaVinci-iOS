@@ -6,6 +6,7 @@ final class BoardViewController: UIViewController, MTKViewDelegate {
     private let opened: Result<BoardHost, Error>
     private let status = UILabel()
     private var queue: MTLCommandQueue?
+    private var touchInput: TouchInput?
 
     init(opened: Result<BoardHost, Error>) {
         self.opened = opened
@@ -20,13 +21,20 @@ final class BoardViewController: UIViewController, MTKViewDelegate {
 
     override func loadView() {
         let device = MTLCreateSystemDefaultDevice()
-        let metalView = MTKView(frame: .zero, device: device)
+        let metalView = BoardView(frame: .zero, device: device)
         metalView.colorPixelFormat = .bgra8Unorm
         metalView.clearColor = MTLClearColor(red: 0.07, green: 0.07, blue: 0.08, alpha: 1)
         metalView.preferredFramesPerSecond = 120
         metalView.delegate = self
         queue = device?.makeCommandQueue()
+        if case .success(let host) = opened { touchInput = TouchInput(board: host.board, view: metalView) }
         view = metalView
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard case .success(let host) = opened else { return }
+        host.board.setScreen(Float(view.bounds.width), Float(view.bounds.height), Float(view.contentScaleFactor))
     }
 
     override func viewDidLoad() {
@@ -60,6 +68,7 @@ final class BoardViewController: UIViewController, MTKViewDelegate {
         encoder.endEncoding()
         commands.present(drawable)
         commands.commit()
+        if case .success(let host) = opened { host.frameShown() }
     }
 
     private static func describe(_ board: dvb.Board) -> String {

@@ -12,7 +12,7 @@ The app before the v1 rewrite is archived on the `archive/pre-v1` branch.
 | `App/` | The Swift app: a full-screen Metal view with a small status overlay |
 | `Native/` | The iPad's C++: the board session (world, library, saving, sync client) and the dev link over Network.framework |
 | `Bridge/` | Plain C++ classes Swift calls (with a module map), so Swift never imports the core's template headers |
-| `Tests/App/` | Swift tests hosted by the app: the Keychain device key, board folders, background and foreground |
+| `Tests/App/` | Swift tests hosted by the app: the Keychain device key, board folders, lifecycle, touch translation |
 | `Tests/Native/` | The board session and dev link against a node in the same process, over real loopback connections |
 | `Vendor/DaVinci/` | The node repo as a git submodule; the app compiles its `core/src` and the core's libraries directly |
 | `project.yml` | XcodeGen spec; the Xcode project is generated from it and not committed |
@@ -40,6 +40,11 @@ git add Vendor/DaVinci
 - **Dev link.** One TCP connection to the node per link, through Network.framework. Attempts that wait or fail are
   replaced after a jittered backoff; a path that stays unusable is given up; a better path is dialed and swapped in once
   ready. The build setting `DAVINCI_NODE` (`host:port`) names the node; empty keeps the board offline.
+- **Input.** The board view reads every coalesced touch sample (predicted ones marked as preview only), Pencil
+  hover, double-tap and squeeze, and the final values of estimated Pencil samples, numbers each contact once and feeds
+  the core's router, which runs the library's recognizers (ink, navigation, manipulation, erasers, gestures). Records
+  carry nanoseconds since the board opened, never the device's uptime itself. The system's "Only Draw with Apple
+  Pencil" setting feeds the router's setting of the same name.
 - **Background.** On entering the background the app keeps stepping the board, under a background task, until the
   node has its changes on disk, then closes the link and saves cleanly; it reconnects in the foreground.
 

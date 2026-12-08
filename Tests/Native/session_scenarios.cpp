@@ -2,12 +2,14 @@
 
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <thread>
 
 #include "board_session.hpp"
 #include "davinci/lib/board.hpp"
+#include "davinci/lib/ink.hpp"
 #include "davinci/sync_server.hpp"
 #include "davinci/tcp.hpp"
 
@@ -32,6 +34,9 @@ constexpr auto kPatience = 20s;
 constexpr auto kTick = 2ms;
 constexpr double kQuickRetryCap = 1;
 constexpr size_t kProbeBytes = 3 << 20;
+constexpr dv::Vec2 kScreen{1000, 800};
+constexpr float kScale = 2;
+constexpr uint64_t kSampleGapNs = 4'000'000;
 
 dv::sync::Timing timing() { return dv::sync::Timing{60, 2, 2}; }
 
@@ -158,6 +163,35 @@ std::unique_ptr<dvb::BoardSession> open_pad(uint64_t key, const Folder& folder, 
 }
 
 bool settled(dvb::BoardSession& pad) { return pad.client().joined() && pad.drained(); }
+
+// A joined iPad whose view is laid out and whose screen shows the latest board step.
+bool ready_for_input(LoopNode& node, dvb::BoardSession& pad) {
+    if (!run_until(node, pad, [&] { return settled(pad) && pad.router(); })) return false;
+    pad.set_screen(kScreen, kScale);
+    run_for(node, pad, 50ms);
+    pad.frame_shown();
+    return true;
+}
+
+dv::input::Input touch(dv::input::Source source, dv::input::Phase phase, uint32_t pointer, float x, float y, uint64_t time_ns) {
+    dv::input::Input in;
+    in.kind = dv::input::Kind::Pointer;
+    in.source = source;
+    in.phase = phase;
+    in.pointer = pointer;
+    in.screen = {x, y};
+    in.time_ns = time_ns;
+    in.pressure = source == dv::input::Source::Pencil ? 0.5f : -1;
+    return in;
+}
+
+std::vector<dv::Id> strokes_of(dv::World& w, uint16_t device) {
+    std::vector<dv::Id> found;
+    w.query<const dv::ink::Stroke>().each([&](dv::Id id, const dv::ink::Stroke&) {
+        if (id.device() == device) found.push_back(id);
+    });
+    return found;
+}
 
 // An element this iPad makes under the board's root.
 dv::Id make_element(dvb::BoardSession& pad, double x) {
@@ -348,6 +382,74 @@ void a_path_counts_as_gone_only_after_its_grace(Checks& c) {
     DVT_EXPECT(c, !path.unviable_for(0));
     path.set_better(true);
     DVT_EXPECT(c, path.better());
+}
+
+void input_waits_for_the_viewer_and_carries_the_step_on_screen(Checks& c) {
+    LoopNode node;
+    Folder folder;
+    auto pad = open_pad(kKey, folder, node);
+    DVT_EXPECT(c, pad->router() == nullptr);
+    pad->feed(touch(dv::input::Source::Pencil, dv::input::Phase::Down, 1, 500, 400, 0));
+    if (!DVT_EXPECT(c, ready_for_input(node, *pad))) return;
+    DVT_EXPECT(c, pad->router()->viewer() == pad->client().viewer());
+    DVT_EXPECT(c, pad->router()->screen_step() == pad->world().board_step());
+    DVT_EXPECT(c, pad->input_time(0) == 0);
+}
+
+void a_pencil_stroke_becomes_ink_on_the_node(Checks& c) {
+    LoopNode node;
+    Folder folder;
+    auto pad = open_pad(kKey, folder, node);
+    if (!DVT_EXPECT(c, ready_for_input(node, *pad))) return;
+    uint16_t device = pad->client().device();
+    using dv::input::Phase;
+    using dv::input::Source;
+    constexpr int kSamples = 24;
+    pad->feed(touch(Source::Pencil, Phase::Down, 1, 500, 400, 0));
+    for (int i = 1; i <= kSamples; ++i) pad->feed(touch(Source::Pencil, Phase::Move, 1, 500 + 4.f * float(i), 400 + 2.f * float(i), kSampleGapNs * uint64_t(i)));
+    pad->feed(touch(Source::Pencil, Phase::Up, 1, 500 + 4.f * kSamples, 400 + 2.f * kSamples, kSampleGapNs * (kSamples + 1)));
+    if (!DVT_EXPECT(c, run_until(node, *pad, [&] { return strokes_of(pad->world(), device).size() == 1; }))) return;
+    dv::Id stroke = strokes_of(pad->world(), device).front();
+    const dv::Placement* at = pad->world().get<dv::Placement>(stroke);
+    DVT_EXPECT(c, at && std::abs(at->pos.x) < 1e-6 && std::abs(at->pos.y) < 1e-6);
+    DVT_EXPECT(c, run_until(node, *pad, [&] { return node.world().alive(stroke) && settled(*pad); }));
+}
+
+void two_fingers_pan_and_zoom_the_view(Checks& c) {
+    LoopNode node;
+    Folder folder;
+    auto pad = open_pad(kKey, folder, node);
+    if (!DVT_EXPECT(c, ready_for_input(node, *pad))) return;
+    uint16_t device = pad->client().device();
+    using dv::input::Phase;
+    using dv::input::Source;
+    pad->feed(touch(Source::Finger, Phase::Down, 1, 400, 400, 0));
+    pad->feed(touch(Source::Finger, Phase::Down, 2, 600, 400, 0));
+    pad->feed(touch(Source::Finger, Phase::Move, 1, 300, 400, kSampleGapNs));
+    pad->feed(touch(Source::Finger, Phase::Move, 2, 700, 400, kSampleGapNs));
+    pad->feed(touch(Source::Finger, Phase::Up, 1, 300, 400, 2 * kSampleGapNs));
+    pad->feed(touch(Source::Finger, Phase::Up, 2, 700, 400, 2 * kSampleGapNs));
+    dv::Id viewer = pad->client().viewer();
+    auto zoom_of = [&](dv::World& w) {
+        const dv::Viewer* v = w.get<dv::Viewer>(viewer);
+        return v ? v->zoom : 0;
+    };
+    DVT_EXPECT(c, std::abs(zoom_of(pad->world()) - 2) < 1e-4);
+    DVT_EXPECT(c, strokes_of(pad->world(), device).empty());
+    DVT_EXPECT(c, run_until(node, *pad, [&] { return std::abs(zoom_of(node.world()) - 2) < 1e-4; }));
+}
+
+void the_view_size_reaches_the_viewer_element(Checks& c) {
+    LoopNode node;
+    Folder folder;
+    auto pad = open_pad(kKey, folder, node);
+    pad->set_screen(kScreen, kScale);
+    if (!DVT_EXPECT(c, ready_for_input(node, *pad))) return;
+    dv::Id viewer = pad->client().viewer();
+    DVT_EXPECT(c, run_until(node, *pad, [&] {
+        const dv::Viewer* v = node.world().get<dv::Viewer>(viewer);
+        return v && v->screen.x == kScreen.x && v->screen.y == kScreen.y && v->scale == kScale;
+    }));
 }
 
 } // namespace dvt

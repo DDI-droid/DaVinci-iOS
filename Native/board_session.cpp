@@ -1,6 +1,7 @@
 #include "board_session.hpp"
 
 #include <os/log.h>
+#include <time.h>
 
 #include <filesystem>
 #include <fstream>
@@ -18,12 +19,15 @@ std::string world_dir(const std::string& folder) { return folder + "/world"; }
 std::string session_dir(const std::string& folder) { return folder + "/session"; }
 std::string key_file(const std::string& folder) { return folder + "/device-key"; }
 
+// The clock of UIKit's touch timestamps: time since boot, not counting sleep.
+uint64_t uptime_ns() { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
+
 } // namespace
 
 void log_to_system(const std::string& message) { os_log_error(OS_LOG_DEFAULT, "DaVinci: %{public}s", message.c_str()); }
 
 BoardSession::BoardSession(uint64_t device_key, std::string folder, Settings settings)
-    : key_(device_key), folder_(std::move(folder)), settings_(std::move(settings)) {
+    : key_(device_key), folder_(std::move(folder)), settings_(std::move(settings)), opened_ns_(uptime_ns()) {
     claim_folder();
     open_world();
     open_saver();
@@ -55,7 +59,7 @@ void BoardSession::open_world() {
     if (!loaded.warning.empty()) settings_.report("board: " + loaded.warning);
     world_ = loaded.world ? std::move(loaded.world) : dv::World::create(kDeviceBeforePairing);
     world_->on_error = settings_.report;
-    world_->payloads().backing = [saved](dv::Hash128 h, std::vector<std::byte>& out) { return dv::save::load_payload(saved, h, out); };
+    world_->payloads().backing = dv::save::payload_reader(saved);
     client_ = std::make_unique<dv::sync::Client>(*world_, key_, settings_.timing, session_dir(folder_));
     library_ = std::make_unique<dv::board::Library>(*world_);
     library_->open();
@@ -73,7 +77,59 @@ void BoardSession::set_node(NodeAddress node) {
 void BoardSession::step() {
     if (suspended()) return;
     tend_link();
+    tend_router();
+    if (router_) router_->tick(uptime_ns() - opened_ns_);
     world_->step();
+}
+
+// Input routes once this iPad has its viewer element, which the node makes at pairing; the library's recognizers
+// (ink, navigation, manipulation, erasers, gestures) come with it.
+void BoardSession::tend_router() {
+    dv::Id viewer = client_->viewer();
+    if (!viewer || !world_->alive(viewer) || (router_ && router_->viewer() == viewer)) return;
+    router_.reset();
+    holds_ = std::make_unique<dv::input::LocalHolds>(*world_);
+    router_ = std::make_unique<dv::input::Router>(*world_, library_->picking(), viewer, settings_.input);
+    dv::input::install(*router_, *holds_, settings_.interact);
+    write_screen();
+}
+
+void BoardSession::feed(dv::input::Input in) {
+    if (!router_ || suspended()) return;
+    if (const dv::Viewer* v = world_->get<dv::Viewer>(router_->viewer())) in.at = dv::input::board_point(*v, in.screen);
+    router_->feed(in);
+}
+
+void BoardSession::frame_shown() {
+    if (!router_) return;
+    const dv::Viewer* v = world_->get<dv::Viewer>(router_->viewer());
+    router_->on_screen(world_->board_step(), v ? v->zoom : 1);
+}
+
+void BoardSession::set_screen(dv::Vec2 points, float scale) {
+    screen_ = points;
+    scale_ = scale;
+    write_screen();
+}
+
+void BoardSession::write_screen() {
+    if (!router_ || screen_.x <= 0 || screen_.y <= 0) return;
+    dv::Id viewer = router_->viewer();
+    dv::Viewer v = world_->read<dv::Viewer>(viewer).value_or(dv::Viewer{});
+    if (v.screen.x == screen_.x && v.screen.y == screen_.y && v.scale == scale_) return;
+    v.screen = screen_;
+    v.scale = scale_;
+    world_->set(viewer, v);
+}
+
+void BoardSession::set_input_settings(const dv::input::RouterSettings& s) {
+    settings_.input = s;
+    if (router_) router_->set_settings(s);
+}
+
+uint64_t BoardSession::input_time(double uptime_seconds) const {
+    auto ns = uint64_t(uptime_seconds * 1e9);
+    return ns > opened_ns_ ? ns - opened_ns_ : 0;
 }
 
 // Hands a ready connection to the client, dials while offline, and moves off a path that is gone or no longer best.

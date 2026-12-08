@@ -4,6 +4,7 @@
 #include <string>
 
 #include "davinci/lib/board.hpp"
+#include "davinci/lib/interact.hpp"
 #include "davinci/save.hpp"
 #include "davinci/sync_client.hpp"
 #include "nw_link.hpp"
@@ -26,6 +27,8 @@ public:
         LinkSettings link;
         dv::sync::Timing timing;
         dv::save::Config save;
+        dv::input::RouterSettings input;
+        dv::input::InteractSettings interact;
         std::function<void(const std::string&)> report = log_to_system;
     };
 
@@ -44,8 +47,20 @@ public:
     // The node holds every change this iPad made, on disk.
     bool drained() const { return client_->outbox() == 0; }
 
+    // One input record with its screen point; routed once this iPad has its viewer element, else dropped.
+    void feed(dv::input::Input in);
+    // A frame went to the screen: records fed from now on carry the board step it showed.
+    void frame_shown();
+    // The view's size in points and pixels per point, kept on this iPad's viewer element.
+    void set_screen(dv::Vec2 points, float scale);
+    const dv::input::RouterSettings& input_settings() const { return settings_.input; }
+    void set_input_settings(const dv::input::RouterSettings& s);
+    // Nanoseconds since the session opened, from the platform's uptime clock in seconds (UIKit's event clock).
+    uint64_t input_time(double uptime_seconds) const;
+
     dv::World& world() { return *world_; }
     dv::sync::Client& client() { return *client_; }
+    dv::input::Router* router() { return router_.get(); }
     const std::string& folder() const { return folder_; }
 
 private:
@@ -53,6 +68,8 @@ private:
     void open_world();
     void open_saver();
     void tend_link();
+    void tend_router();
+    void write_screen();
 
     uint64_t key_;
     std::string folder_;
@@ -63,6 +80,13 @@ private:
     std::unique_ptr<dv::save::Saver> saver_;
     std::unique_ptr<Dialer> dialer_;
     std::shared_ptr<const LinkPath> path_;
+    // Holds outlive the router whose recognizers claim them.
+    std::unique_ptr<dv::input::LocalHolds> holds_;
+    std::unique_ptr<dv::input::Router> router_;
+    // Unknown until the view lays out.
+    dv::Vec2 screen_{};
+    float scale_ = 1;
+    uint64_t opened_ns_;
 };
 
 } // namespace dvb

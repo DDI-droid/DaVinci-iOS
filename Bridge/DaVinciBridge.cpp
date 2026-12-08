@@ -4,6 +4,45 @@
 
 namespace dvb {
 
+namespace {
+
+dv::input::Kind kind_of(InputKind k) {
+    switch (k) {
+    case InputKind::pointer: return dv::input::Kind::Pointer;
+    case InputKind::settle: return dv::input::Kind::Settle;
+    case InputKind::pencilTap: return dv::input::Kind::PencilTap;
+    case InputKind::pencilSqueeze: return dv::input::Kind::PencilSqueeze;
+    }
+    return dv::input::Kind::Pointer;
+}
+
+dv::input::Source source_of(InputSource s) {
+    switch (s) {
+    case InputSource::finger: return dv::input::Source::Finger;
+    case InputSource::pencil: return dv::input::Source::Pencil;
+    case InputSource::mouse: return dv::input::Source::Mouse;
+    }
+    return dv::input::Source::Finger;
+}
+
+dv::input::Phase phase_of(InputPhase p) {
+    switch (p) {
+    case InputPhase::down: return dv::input::Phase::Down;
+    case InputPhase::move: return dv::input::Phase::Move;
+    case InputPhase::up: return dv::input::Phase::Up;
+    case InputPhase::cancel: return dv::input::Phase::Cancel;
+    case InputPhase::hover: return dv::input::Phase::Hover;
+    case InputPhase::hoverEnd: return dv::input::Phase::HoverEnd;
+    }
+    return dv::input::Phase::Cancel;
+}
+
+uint8_t flags_of(const InputSample& s) {
+    return uint8_t((s.predicted ? dv::input::kPredicted : 0) | (s.estimated ? dv::input::kEstimated : 0) | (s.primary ? dv::input::kPrimary : 0));
+}
+
+} // namespace
+
 Board* Board::open(uint64_t deviceKey, const char* folder) {
     return new Board(new BoardSession(deviceKey, folder, BoardSession::Settings{}));
 }
@@ -33,6 +72,33 @@ uint64_t Board::elementCount() const { return session_->world().store().index.li
 uint64_t Board::boardStep() const { return session_->world().board_step(); }
 
 float Board::stepsPerSecond() const { return dv::steps_per_second(session_->world()); }
+
+void Board::feed(const InputSample& sample) {
+    dv::input::Input in;
+    in.kind = kind_of(sample.kind);
+    in.source = source_of(sample.source);
+    in.phase = phase_of(sample.phase);
+    in.flags = flags_of(sample);
+    in.pointer = sample.pointer;
+    in.of = sample.estimation;
+    in.time_ns = session_->input_time(sample.time);
+    in.screen = {sample.x, sample.y};
+    in.pressure = sample.pressure;
+    in.altitude = sample.altitude;
+    in.azimuth = sample.azimuth;
+    in.roll = sample.roll;
+    session_->feed(in);
+}
+
+void Board::frameShown() { session_->frame_shown(); }
+
+void Board::setScreen(float width, float height, float scale) { session_->set_screen({width, height}, scale); }
+
+void Board::setPencilOnlyDraws(bool on) {
+    dv::input::RouterSettings s = session_->input_settings();
+    s.pencil_only_draws = on;
+    session_->set_input_settings(s);
+}
 
 } // namespace dvb
 

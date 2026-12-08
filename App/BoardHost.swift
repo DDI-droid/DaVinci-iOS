@@ -24,6 +24,7 @@ final class BoardHost {
             let folders = try files ?? BoardFiles()
             let board: dvb.Board = dvb.Board.open(deviceKey, folders.folder(for: node).path)
             if let node { board.setNode(node.host, node.port) }
+            board.setPencilOnlyDraws(UIPencilInteraction.prefersPencilOnlyDrawing)
             return BoardHost(board: board)
         }
     }
@@ -32,6 +33,10 @@ final class BoardHost {
 
     func displayTick() {
         if foreground { board.step() }
+    }
+
+    func frameShown() {
+        if foreground { board.frameShown() }
     }
 
     func enterBackground() {
@@ -47,8 +52,10 @@ final class BoardHost {
         drainStep()
     }
 
+    /// The person may have changed "Only Draw with Apple Pencil" while away; iPadOS sends no notice of it.
     func enterForeground() {
         if !foreground { closeForSuspension() }
+        board.setPencilOnlyDraws(UIPencilInteraction.prefersPencilOnlyDrawing)
         board.resume()
         foreground = true
     }

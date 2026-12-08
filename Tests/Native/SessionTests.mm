@@ -4,6 +4,22 @@
 
 // Each test runs one scenario of the iPad's board session against a node in this process.
 @interface SessionTests : XCTestCase
+- (void)testInputWaitsForTheViewerAndCarriesTheStepOnScreen {
+    [self runScenario:dvt::input_waits_for_the_viewer_and_carries_the_step_on_screen];
+}
+
+- (void)testAPencilStrokeBecomesInkOnTheNode {
+    [self runScenario:dvt::a_pencil_stroke_becomes_ink_on_the_node];
+}
+
+- (void)testTwoFingersPanAndZoomTheView {
+    [self runScenario:dvt::two_fingers_pan_and_zoom_the_view];
+}
+
+- (void)testTheViewSizeReachesTheViewerElement {
+    [self runScenario:dvt::the_view_size_reaches_the_viewer_element];
+}
+
 @end
 
 @implementation SessionTests
@@ -48,6 +64,22 @@
 
 - (void)testAPathCountsAsGoneOnlyAfterItsGrace {
     [self runScenario:dvt::a_path_counts_as_gone_only_after_its_grace];
+}
+
+- (void)testInputWaitsForTheViewerAndCarriesTheStepOnScreen {
+    [self runScenario:dvt::input_waits_for_the_viewer_and_carries_the_step_on_screen];
+}
+
+- (void)testAPencilStrokeBecomesInkOnTheNode {
+    [self runScenario:dvt::a_pencil_stroke_becomes_ink_on_the_node];
+}
+
+- (void)testTwoFingersPanAndZoomTheView {
+    [self runScenario:dvt::two_fingers_pan_and_zoom_the_view];
+}
+
+- (void)testTheViewSizeReachesTheViewerElement {
+    [self runScenario:dvt::the_view_size_reaches_the_viewer_element];
 }
 
 @end
