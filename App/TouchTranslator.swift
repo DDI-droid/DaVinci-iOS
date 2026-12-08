@@ -12,6 +12,8 @@ struct InputRecord: Equatable {
     var predicted = false
     var estimated = false
     var primary = false
+    /// A Pencil double-tap or squeeze at the Pencil's hover position, held in x and y.
+    var positioned = false
     var pointer: UInt32 = 0
     var estimation: UInt64 = 0
     var time: TimeInterval = 0
@@ -108,12 +110,13 @@ final class TouchTranslator {
         send(record)
     }
 
-    func pencilTap(time: TimeInterval) {
-        send(pencilRecord(kind: .pencilTap, phase: .down, time: time))
+    /// `location` is the Pencil's hover position, when the iPad reports one.
+    func pencilTap(time: TimeInterval, at location: CGPoint? = nil) {
+        send(pencilRecord(kind: .pencilTap, phase: .down, time: time, at: location))
     }
 
-    func pencilSqueeze(_ phase: InputRecord.Phase, time: TimeInterval) {
-        send(pencilRecord(kind: .pencilSqueeze, phase: phase, time: time))
+    func pencilSqueeze(_ phase: InputRecord.Phase, time: TimeInterval, at location: CGPoint? = nil) {
+        send(pencilRecord(kind: .pencilSqueeze, phase: phase, time: time, at: location))
     }
 
     static func source(of type: UITouch.TouchType) -> InputRecord.Source {
@@ -173,12 +176,17 @@ final class TouchTranslator {
         return record
     }
 
-    private func pencilRecord(kind: InputRecord.Kind, phase: InputRecord.Phase, time: TimeInterval) -> InputRecord {
+    private func pencilRecord(kind: InputRecord.Kind, phase: InputRecord.Phase, time: TimeInterval, at location: CGPoint?) -> InputRecord {
         var record = InputRecord()
         record.kind = kind
         record.source = .pencil
         record.phase = phase
         record.time = time
+        if let location {
+            record.positioned = true
+            record.x = Float(location.x)
+            record.y = Float(location.y)
+        }
         return record
     }
 }

@@ -75,6 +75,15 @@ final class TouchTranslatorTests: XCTestCase {
         XCTAssertEqual(records.last?.source, .mouse)
     }
 
+    func testPencilTapAndSqueezeArePositionedOnlyWhenTheIPadReportsTheHoverPosition() {
+        translator.pencilTap(time: 1, at: CGPoint(x: 30, y: 40))
+        translator.pencilSqueeze(.down, time: 2, at: CGPoint(x: 31, y: 41))
+        translator.pencilTap(time: 3)
+        XCTAssertEqual(records.map { $0.positioned }, [true, true, false])
+        XCTAssertEqual(records.map { $0.x }, [30, 31, 0])
+        XCTAssertEqual(records.map { $0.y }, [40, 41, 0])
+    }
+
     func testPencilTapAndSqueezeCarryTheirPhases() {
         translator.pencilTap(time: 1)
         translator.pencilSqueeze(.down, time: 2)

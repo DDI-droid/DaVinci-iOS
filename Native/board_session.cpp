@@ -22,6 +22,12 @@ std::string key_file(const std::string& folder) { return folder + "/device-key";
 // The clock of UIKit's touch timestamps: time since boot, not counting sleep.
 uint64_t uptime_ns() { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
 
+// Pencil double-tap and squeeze have a position only when the iPad reported the Pencil's hover position.
+bool has_position(const dv::input::Input& in) {
+    bool pencil_gesture = in.kind == dv::input::Kind::PencilTap || in.kind == dv::input::Kind::PencilSqueeze;
+    return !pencil_gesture || (in.flags & dv::input::kPositioned);
+}
+
 } // namespace
 
 void log_to_system(const std::string& message) { os_log_error(OS_LOG_DEFAULT, "DaVinci: %{public}s", message.c_str()); }
@@ -96,7 +102,8 @@ void BoardSession::tend_router() {
 
 void BoardSession::feed(dv::input::Input in) {
     if (!router_ || suspended()) return;
-    if (const dv::Viewer* v = world_->get<dv::Viewer>(router_->viewer())) in.at = dv::input::board_point(*v, in.screen);
+    const dv::Viewer* v = world_->get<dv::Viewer>(router_->viewer());
+    if (v && has_position(in)) in.at = dv::input::board_point(*v, in.screen);
     router_->feed(in);
 }
 

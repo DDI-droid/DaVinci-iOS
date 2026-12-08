@@ -20,9 +20,11 @@ The app before the v1 rewrite is archived on the `archive/pre-v1` branch.
 ## How the core comes in
 
 `Vendor/DaVinci` tracks the node repo's `main`. One static library target, `DaVinciNative`, holds all of the app's C++:
-the core's `core/src` as C++20, the core's libraries (xxHash inline, HarfBuzz from its single-file `harfbuzz.cc`,
-stb_image and cgltf, all submodules of the node repo under `third_party/`), and `Bridge/`. The app links it. Swift talks
-to C++ through Swift/C++ interop (`SWIFT_OBJC_INTEROP_MODE = objcxx`) and imports only `Bridge/`.
+the core's `core/src` as C++20, the core's libraries (xxHash inline, HarfBuzz from its single-file `harfbuzz.cc` with
+its hb-gpu encoders, SheenBidi, libunibreak, stb_image and cgltf, all submodules of the node repo under `third_party/`),
+and `Bridge/`. Like the core's own build, it compiles with `-ffp-contract=off`, so floats match the node's to the bit.
+The app links it. Swift talks to C++ through Swift/C++ interop (`SWIFT_OBJC_INTEROP_MODE = objcxx`) and imports only
+`Bridge/`.
 
 To move to a newer core:
 

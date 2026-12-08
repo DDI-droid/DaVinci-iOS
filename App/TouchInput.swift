@@ -80,14 +80,15 @@ final class TouchInput: NSObject, UIPencilInteractionDelegate {
         translator.hover(sample)
     }
 
+    /// The hover pose's location is in the interaction's view, the board view, as touches are.
     @available(iOS 17.5, *)
     func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
-        translator.pencilTap(time: tap.timestamp)
+        translator.pencilTap(time: tap.timestamp, at: tap.hoverPose?.location)
     }
 
     @available(iOS 17.5, *)
     func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
-        translator.pencilSqueeze(TouchInput.phase(of: squeeze.phase), time: squeeze.timestamp)
+        translator.pencilSqueeze(TouchInput.phase(of: squeeze.phase), time: squeeze.timestamp, at: squeeze.hoverPose?.location)
     }
 
     /// Before iPadOS 17.5 a double-tap arrives here, without a time of its own.
@@ -129,6 +130,7 @@ final class TouchInput: NSObject, UIPencilInteractionDelegate {
         s.predicted = r.predicted
         s.estimated = r.estimated
         s.primary = r.primary
+        s.positioned = r.positioned
         s.pointer = r.pointer
         s.estimation = r.estimation
         s.time = r.time

@@ -18,6 +18,8 @@ final class BoardViewController: UIViewController, MTKViewDelegate {
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
+    /// The core's escape gesture swipes in from the left edge, so iPadOS's own gestures there wait, as in Moonlight.
+    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .left }
 
     override func loadView() {
         let device = MTLCreateSystemDefaultDevice()

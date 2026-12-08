@@ -38,7 +38,8 @@ dv::input::Phase phase_of(InputPhase p) {
 }
 
 uint8_t flags_of(const InputSample& s) {
-    return uint8_t((s.predicted ? dv::input::kPredicted : 0) | (s.estimated ? dv::input::kEstimated : 0) | (s.primary ? dv::input::kPrimary : 0));
+    return uint8_t((s.predicted ? dv::input::kPredicted : 0) | (s.estimated ? dv::input::kEstimated : 0) | (s.primary ? dv::input::kPrimary : 0) |
+                   (s.positioned ? dv::input::kPositioned : 0));
 }
 
 } // namespace

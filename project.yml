@@ -23,9 +23,14 @@ targets:
       - path: Vendor/DaVinci/core/src
         name: Core
       # The core's libraries, as core/CMakeLists.txt builds them.
-      - path: Vendor/DaVinci/third_party/harfbuzz/src/harfbuzz.cc
+      - path: Vendor/DaVinci/third_party/harfbuzz/src
         name: HarfBuzz
         compilerFlags: [-w]
+        includes:
+          - harfbuzz.cc
+          - hb-gpu.cc
+          - hb-gpu-draw.cc
+          - hb-gpu-paint.cc
       - path: Vendor/DaVinci/third_party/sheenbidi/Source/SheenBidi.c
         name: SheenBidi
         compilerFlags: [-w, -DSB_CONFIG_UNITY]
@@ -56,6 +61,10 @@ targets:
         GCC_PREPROCESSOR_DEFINITIONS:
           - $(inherited)
           - XXH_INLINE_ALL
+        # Floats match the node's to the bit: no fused multiply-adds, as the core builds everywhere (dv_exact_float).
+        OTHER_CFLAGS:
+          - $(inherited)
+          - -ffp-contract=off
   DaVinci:
     type: application
     platform: iOS
@@ -125,3 +134,6 @@ targets:
         HEADER_SEARCH_PATHS:
           - $(SRCROOT)/Vendor/DaVinci/core/include
           - $(SRCROOT)/Native
+        OTHER_CFLAGS:
+          - $(inherited)
+          - -ffp-contract=off

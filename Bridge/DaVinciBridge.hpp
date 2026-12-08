@@ -26,6 +26,8 @@ struct InputSample {
     bool predicted = false;
     bool estimated = false;
     bool primary = false;
+    // Pencil double-tap and squeeze: x and y hold the Pencil's hover position (iPadOS 17.5 and later).
+    bool positioned = false;
     // A number per contact, never reused.
     uint32_t pointer = 0;
     // UIKit's estimation update index: on a sample with estimated values, and on the Settle that ends them.
