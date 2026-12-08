@@ -1,6 +1,7 @@
 name: build
 
-# Builds the iPad app as an unsigned IPA, with the core compiled in from the Vendor/DaVinci submodule.
+# Builds the iPad app as an unsigned IPA, with the core compiled in from the Vendor/DaVinci submodule, and runs the
+# tests on an iPad simulator. The repository variable DAVINCI_NODE ("host:port") bakes the dev node's address in.
 on:
   push: {}
   workflow_dispatch: {}
@@ -53,3 +54,62 @@ jobs:
         with:
           name: build-log
           path: build.log
+
+  tests:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+
+      - name: Generate the Xcode project
+        run: xcodegen generate
+
+      - name: Boot an iPad simulator
+        id: sim
+        run: |
+          udid=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          ipads = [(runtime, d) for runtime, ds in runtimes.items() if "iOS" in runtime for d in ds if d["name"].startswith("iPad")]
+          runtime, device = max(ipads, key=lambda pair: pair[0])
+          print(device["udid"])
+          ')
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+
+      - name: Build for testing
+        run: |
+          xcodebuild build-for-testing -project DaVinci.xcodeproj -scheme DaVinci             -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build             2>&1 | tee build-tests.log | grep -E "error:|TEST BUILD" || true
+          grep -q "TEST BUILD SUCCEEDED" build-tests.log
+
+      - name: Test
+        run: |
+          xcodebuild test-without-building -project DaVinci.xcodeproj -scheme DaVinci             -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build             2>&1 | tee test.log | grep -E "Test Case|error:|session report|DAVINCI_DEVICE_KEY|TEST EXECUTE" || true
+          grep -q "TEST EXECUTE SUCCEEDED" test.log
+
+      # Keychain items outlive the app by observed behaviour, not contract, so every run checks it.
+      - name: The device key survives a reinstall
+        run: |
+          key=$(grep -o "DAVINCI_DEVICE_KEY=[0-9a-f]*" test.log | head -n 1 | cut -d= -f2)
+          test -n "$key"
+          xcrun simctl uninstall "${{ steps.sim.outputs.udid }}" com.ddidroid.davinci
+          TEST_RUNNER_DAVINCI_EXPECT_KEY="$key" xcodebuild test-without-building -project DaVinci.xcodeproj -scheme DaVinci             -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build             -only-testing:DaVinciTests/DeviceKeyTests/testTheAppKeySurvivesAReinstall             2>&1 | tee reinstall.log | grep -E "Test Case|error:|DAVINCI_DEVICE_KEY|TEST EXECUTE" || true
+          grep -q "TEST EXECUTE SUCCEEDED" reinstall.log
+          grep -q "DAVINCI_DEVICE_KEY=$key" reinstall.log
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-logs
+          path: |
+            build-tests.log
+            test.log
+            reinstall.log

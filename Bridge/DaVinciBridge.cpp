@@ -1,46 +1,43 @@
 #include "DaVinciBridge.hpp"
 
-#include "davinci/world.hpp"
+#include "board_session.hpp"
 
 namespace dvb {
 
-struct Spin {
-    float angle;
-    float speed;
-};
-
-} // namespace dvb
-
-DV_FIELDS(dvb::Spin, angle, speed)
-
-namespace dvb {
-
-// Device 0 is the node; the iPad's real number comes from the node once they sync.
-constexpr uint16_t kLocalDevice = 1;
-
-Core* Core::create(uint32_t elements, uint64_t reserveBytes) {
-    auto* core = new Core();
-    core->world_ = dv::World::create(kLocalDevice, reserveBytes).release();
-    dv::World& w = *core->world_;
-    w.system("spin", [](dv::World& world) {
-        world.query<Spin>().each([](dv::Id, Spin& s) { s.angle += s.speed; });
-    });
-    for (uint32_t i = 0; i < elements; ++i) w.set(w.create(), Spin{0.0f, 0.001f * float(i % 360)});
-    return core;
+Board* Board::open(uint64_t deviceKey, const char* folder) {
+    return new Board(new BoardSession(deviceKey, folder, BoardSession::Settings{}));
 }
 
-Core::~Core() { delete world_; }
+Board::~Board() { delete session_; }
 
-void Core::step() { world_->step(); }
+void Board::setNode(const char* host, uint16_t port) { session_->set_node(NodeAddress{host, port}); }
 
-uint64_t Core::elementCount() const { return world_->store().index.live; }
+void Board::step() { session_->step(); }
 
-uint64_t Core::stepNumber() const { return world_->step_number(); }
+void Board::suspend() { session_->suspend(); }
+
+void Board::resume() { session_->resume(); }
+
+bool Board::suspended() const { return session_->suspended(); }
+
+bool Board::drained() const { return session_->drained(); }
+
+bool Board::online() const { return session_->client().online(); }
+
+bool Board::joined() const { return session_->client().joined(); }
+
+uint16_t Board::device() const { return session_->client().device(); }
+
+uint64_t Board::elementCount() const { return session_->world().store().index.live; }
+
+uint64_t Board::boardStep() const { return session_->world().board_step(); }
+
+float Board::stepsPerSecond() const { return dv::steps_per_second(session_->world()); }
 
 } // namespace dvb
 
-void dvbRetain(dvb::Core* core) { core->refs_.fetch_add(1, std::memory_order_relaxed); }
+void dvbRetain(dvb::Board* board) { board->refs_.fetch_add(1, std::memory_order_relaxed); }
 
-void dvbRelease(dvb::Core* core) {
-    if (core->refs_.fetch_sub(1, std::memory_order_acq_rel) == 1) delete core;
+void dvbRelease(dvb::Board* board) {
+    if (board->refs_.fetch_sub(1, std::memory_order_acq_rel) == 1) delete board;
 }

@@ -10,7 +10,10 @@ The app before the v1 rewrite is archived on the `archive/pre-v1` branch.
 | Path | What |
 |---|---|
 | `App/` | The Swift app: a full-screen Metal view with a small status overlay |
+| `Native/` | The iPad's C++: the board session (world, library, saving, sync client) and the dev link over Network.framework |
 | `Bridge/` | Plain C++ classes Swift calls (with a module map), so Swift never imports the core's template headers |
+| `Tests/App/` | Swift tests hosted by the app: the Keychain device key, board folders, background and foreground |
+| `Tests/Native/` | The board session and dev link against a node in the same process, over real loopback connections |
 | `Vendor/DaVinci/` | The node repo as a git submodule; the app compiles its `core/src` and the core's libraries directly |
 | `project.yml` | XcodeGen spec; the Xcode project is generated from it and not committed |
 
@@ -28,10 +31,23 @@ git submodule update --remote --recursive Vendor/DaVinci
 git add Vendor/DaVinci
 ```
 
+## The board on the iPad
+
+- **Device key.** 64 random bits in the Keychain (`AfterFirstUnlockThisDeviceOnly`, never synced), made on first launch.
+  Keychain items outlive the app, so a reinstalled iPad keeps its key and the node gives it the same device number.
+- **Board folder.** `Application Support/DaVinci/Boards/<board>/` holds the saved world (`world/`) and the sync
+  client's session file (`session/`), out of backups. A folder written under another device key starts over.
+- **Dev link.** One TCP connection to the node per link, through Network.framework. Attempts that wait or fail are
+  replaced after a jittered backoff; a path that stays unusable is given up; a better path is dialed and swapped in once
+  ready. The build setting `DAVINCI_NODE` (`host:port`) names the node; empty keeps the board offline.
+- **Background.** On entering the background the app keeps stepping the board, under a background task, until the
+  node has its changes on disk, then closes the link and saves cleanly; it reconnects in the foreground.
+
 ## Build
 
 GitHub Actions builds an unsigned `DaVinci.ipa` on every push (`.github/workflows/build.yml`) and uploads it as the
-`DaVinci-ipa` artifact.
+`DaVinci-ipa` artifact. The same workflow runs both test bundles on an iPad simulator and checks that the device key
+survives uninstalling the app.
 
 On a Mac:
 

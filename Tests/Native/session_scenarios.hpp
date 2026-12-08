@@ -1,0 +1,27 @@
+#pragma once
+#include <string>
+#include <vector>
+
+// The iPad's board session against a node in the same process, over the real Network.framework link.
+namespace dvt {
+
+struct Checks {
+    std::vector<std::string> failures;
+    bool expect(bool ok, const char* what, int line);
+};
+
+#define DVT_EXPECT(checks, condition) (checks).expect((condition), #condition, __LINE__)
+
+using Scenario = void (*)(Checks&);
+
+void joins_and_syncs_both_ways(Checks& c);
+void reconnects_after_the_link_drops(Checks& c);
+void waits_for_a_node_that_is_not_up_yet(Checks& c);
+void suspend_closes_the_link_and_resume_catches_up(Checks& c);
+void a_relaunch_sends_changes_made_offline(Checks& c);
+void a_reinstall_keeps_the_device_number(Checks& c);
+void a_folder_of_another_key_starts_over(Checks& c);
+void a_link_carries_bytes_both_ways_and_ends_with_its_peer(Checks& c);
+void a_path_counts_as_gone_only_after_its_grace(Checks& c);
+
+} // namespace dvt

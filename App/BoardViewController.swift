@@ -3,9 +3,17 @@ import MetalKit
 import UIKit
 
 final class BoardViewController: UIViewController, MTKViewDelegate {
-    private let core: dvb.Core = dvb.Core.create(1000, 1 << 30)
+    private let opened: Result<BoardHost, Error>
     private let status = UILabel()
     private var queue: MTLCommandQueue?
+
+    init(opened: Result<BoardHost, Error>) {
+        self.opened = opened
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("BoardViewController is made in code") }
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
@@ -25,6 +33,7 @@ final class BoardViewController: UIViewController, MTKViewDelegate {
         super.viewDidLoad()
         status.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
         status.textColor = UIColor(white: 1, alpha: 0.75)
+        status.numberOfLines = 0
         status.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(status)
         NSLayoutConstraint.activate([
@@ -36,8 +45,13 @@ final class BoardViewController: UIViewController, MTKViewDelegate {
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
     func draw(in view: MTKView) {
-        core.step()
-        status.text = "core: \(core.elementCount()) elements, step \(core.stepNumber())"
+        switch opened {
+        case .success(let host):
+            host.displayTick()
+            status.text = BoardViewController.describe(host.board)
+        case .failure(let error):
+            status.text = "board not opened: \(error)"
+        }
         guard let pass = view.currentRenderPassDescriptor,
               let drawable = view.currentDrawable,
               let commands = queue?.makeCommandBuffer(),
@@ -46,5 +60,10 @@ final class BoardViewController: UIViewController, MTKViewDelegate {
         encoder.endEncoding()
         commands.present(drawable)
         commands.commit()
+    }
+
+    private static func describe(_ board: dvb.Board) -> String {
+        let link = board.suspended() ? "suspended" : board.joined() ? "joined" : board.online() ? "joining" : "offline"
+        return "device \(board.device()) · \(link) · \(board.elementCount()) elements · board step \(board.boardStep())"
     }
 }

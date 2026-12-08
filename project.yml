@@ -12,8 +12,10 @@ settings:
     CLANG_CXX_LANGUAGE_STANDARD: c++20
     SWIFT_OBJC_INTEROP_MODE: objcxx
     SWIFT_INCLUDE_PATHS: $(SRCROOT)/Bridge
+    # The dev node's address ("host:port") baked into the build; empty keeps the board offline.
+    DAVINCI_NODE: ""
 targets:
-  # All of the app's C++: the core and its libraries, and the classes Swift calls.
+  # All of the app's C++: the core and its libraries, the iPad's board session and dev link, and the classes Swift calls.
   DaVinciNative:
     type: library.static
     platform: iOS
@@ -23,6 +25,7 @@ targets:
       - path: Vendor/DaVinci/third_party/harfbuzz/src/harfbuzz.cc
         name: HarfBuzz
         compilerFlags: [-w]
+      - path: Native
       - path: Bridge
     settings:
       base:
@@ -32,6 +35,7 @@ targets:
           - $(SRCROOT)/Vendor/DaVinci/third_party/harfbuzz/src
           - $(SRCROOT)/Vendor/DaVinci/third_party/stb
           - $(SRCROOT)/Vendor/DaVinci/third_party/cgltf
+          - $(SRCROOT)/Native
         GCC_PREPROCESSOR_DEFINITIONS:
           - $(inherited)
           - XXH_INLINE_ALL
@@ -42,7 +46,11 @@ targets:
       - path: App
     dependencies:
       - target: DaVinciNative
-    scheme: {}
+      - sdk: Network.framework
+    scheme:
+      testTargets:
+        - DaVinciTests
+        - DaVinciNativeTests
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ddidroid.davinci
@@ -57,6 +65,8 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
         UIStatusBarHidden: true
+        DaVinciNode: $(DAVINCI_NODE)
+        NSLocalNetworkUsageDescription: DaVinci connects to your DaVinci node to sync your boards.
         UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationPortraitUpsideDown
@@ -68,3 +78,33 @@ targets:
             UIWindowSceneSessionRoleApplication:
               - UISceneConfigurationName: Default
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+  # Swift tests hosted by the app, for what needs it: the Keychain, the app's folders, the scene lifecycle.
+  DaVinciTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/App
+    dependencies:
+      - target: DaVinci
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ddidroid.davinci.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/DaVinci.app/DaVinci
+        BUNDLE_LOADER: $(TEST_HOST)
+  # The board session and dev link against a node in the same process; no host app, so the C++ is linked once.
+  DaVinciNativeTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/Native
+    dependencies:
+      - target: DaVinciNative
+      - sdk: Network.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ddidroid.davinci.nativetests
+        GENERATE_INFOPLIST_FILE: YES
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/Vendor/DaVinci/core/include
+          - $(SRCROOT)/Native
