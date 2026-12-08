@@ -33,7 +33,7 @@ Core::~Core() { delete world_; }
 
 void Core::step() { world_->step(); }
 
-uint64_t Core::elementCount() const { return world_->store().live; }
+uint64_t Core::elementCount() const { return world_->store().index.live; }
 
 uint64_t Core::stepNumber() const { return world_->step_number(); }
 

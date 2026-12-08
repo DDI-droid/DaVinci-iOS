@@ -2,8 +2,7 @@ name: build
 
 # Builds the iPad app as an unsigned IPA, with the core compiled in from the Vendor/DaVinci submodule.
 on:
-  push:
-    branches: [main]
+  push: {}
   workflow_dispatch: {}
 
 jobs:

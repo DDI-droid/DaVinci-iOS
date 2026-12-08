@@ -11,15 +11,15 @@ The app before the v1 rewrite is archived on the `archive/pre-v1` branch.
 |---|---|
 | `App/` | The Swift app: a full-screen Metal view with a small status overlay |
 | `Bridge/` | Plain C++ classes Swift calls (with a module map), so Swift never imports the core's template headers |
-| `Vendor/DaVinci/` | The node repo as a git submodule; the app compiles its `core/src/*.cpp` directly |
+| `Vendor/DaVinci/` | The node repo as a git submodule; the app compiles its `core/src` and the core's libraries directly |
 | `project.yml` | XcodeGen spec; the Xcode project is generated from it and not committed |
 
 ## How the core comes in
 
-`Vendor/DaVinci` tracks the node repo's `main`. The app target compiles `Vendor/DaVinci/core/src/*.cpp` as C++20 with
-`Vendor/DaVinci/core/include` and `Vendor/DaVinci/third_party/xxhash` on the header path and `XXH_INLINE_ALL` defined
-(xxHash is the core's only dependency, a submodule of the node repo). Swift talks to C++ through Swift/C++ interop
-(`SWIFT_OBJC_INTEROP_MODE = objcxx`) and imports only `Bridge/`.
+`Vendor/DaVinci` tracks the node repo's `main`. One static library target, `DaVinciNative`, holds all of the app's C++:
+the core's `core/src` as C++20, the core's libraries (xxHash inline, HarfBuzz from its single-file `harfbuzz.cc`,
+stb_image and cgltf, all submodules of the node repo under `third_party/`), and `Bridge/`. The app links it. Swift talks
+to C++ through Swift/C++ interop (`SWIFT_OBJC_INTEROP_MODE = objcxx`) and imports only `Bridge/`.
 
 To move to a newer core:
 
@@ -30,8 +30,8 @@ git add Vendor/DaVinci
 
 ## Build
 
-GitHub Actions builds an unsigned `DaVinci.ipa` on every push to `main` (`.github/workflows/build.yml`) and uploads it
-as the `DaVinci-ipa` artifact.
+GitHub Actions builds an unsigned `DaVinci.ipa` on every push (`.github/workflows/build.yml`) and uploads it as the
+`DaVinci-ipa` artifact.
 
 On a Mac:
 
@@ -43,4 +43,4 @@ xcodegen generate
 open DaVinci.xcodeproj
 ```
 
-For an existing clone, `git submodule update --init --recursive` fetches the core and xxHash.
+For an existing clone, `git submodule update --init --recursive` fetches the core and its libraries.

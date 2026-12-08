@@ -9,29 +9,44 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "2"
+    CLANG_CXX_LANGUAGE_STANDARD: c++20
+    SWIFT_OBJC_INTEROP_MODE: objcxx
+    SWIFT_INCLUDE_PATHS: $(SRCROOT)/Bridge
 targets:
+  # All of the app's C++: the core and its libraries, and the classes Swift calls.
+  DaVinciNative:
+    type: library.static
+    platform: iOS
+    sources:
+      - path: Vendor/DaVinci/core/src
+        name: Core
+      - path: Vendor/DaVinci/third_party/harfbuzz/src/harfbuzz.cc
+        name: HarfBuzz
+        compilerFlags: [-w]
+      - path: Bridge
+    settings:
+      base:
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/Vendor/DaVinci/core/include
+          - $(SRCROOT)/Vendor/DaVinci/third_party/xxhash
+          - $(SRCROOT)/Vendor/DaVinci/third_party/harfbuzz/src
+          - $(SRCROOT)/Vendor/DaVinci/third_party/stb
+          - $(SRCROOT)/Vendor/DaVinci/third_party/cgltf
+        GCC_PREPROCESSOR_DEFINITIONS:
+          - $(inherited)
+          - XXH_INLINE_ALL
   DaVinci:
     type: application
     platform: iOS
     sources:
       - path: App
-      - path: Bridge
-      - path: Vendor/DaVinci/core/src
-        name: Core
+    dependencies:
+      - target: DaVinciNative
     scheme: {}
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ddidroid.davinci
         PRODUCT_NAME: DaVinci
-        CLANG_CXX_LANGUAGE_STANDARD: c++20
-        SWIFT_OBJC_INTEROP_MODE: objcxx
-        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Bridge
-        HEADER_SEARCH_PATHS:
-          - $(SRCROOT)/Vendor/DaVinci/core/include
-          - $(SRCROOT)/Vendor/DaVinci/third_party/xxhash
-        GCC_PREPROCESSOR_DEFINITIONS:
-          - $(inherited)
-          - XXH_INLINE_ALL
     info:
       path: App/Info.plist
       properties:
