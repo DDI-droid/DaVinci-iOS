@@ -22,9 +22,24 @@ targets:
     sources:
       - path: Vendor/DaVinci/core/src
         name: Core
+      # The core's libraries, as core/CMakeLists.txt builds them.
       - path: Vendor/DaVinci/third_party/harfbuzz/src/harfbuzz.cc
         name: HarfBuzz
         compilerFlags: [-w]
+      - path: Vendor/DaVinci/third_party/sheenbidi/Source/SheenBidi.c
+        name: SheenBidi
+        compilerFlags: [-w, -DSB_CONFIG_UNITY]
+      - path: Vendor/DaVinci/third_party/libunibreak/src
+        name: libunibreak
+        compilerFlags: [-w]
+        includes:
+          - unibreakbase.c
+          - unibreakdef.c
+          - linebreak.c
+          - linebreakdata.c
+          - linebreakdef.c
+          - eastasianwidthdef.c
+          - emojidef.c
       - path: Native
       - path: Bridge
     settings:
@@ -33,6 +48,8 @@ targets:
           - $(SRCROOT)/Vendor/DaVinci/core/include
           - $(SRCROOT)/Vendor/DaVinci/third_party/xxhash
           - $(SRCROOT)/Vendor/DaVinci/third_party/harfbuzz/src
+          - $(SRCROOT)/Vendor/DaVinci/third_party/sheenbidi/Headers
+          - $(SRCROOT)/Vendor/DaVinci/third_party/libunibreak/src
           - $(SRCROOT)/Vendor/DaVinci/third_party/stb
           - $(SRCROOT)/Vendor/DaVinci/third_party/cgltf
           - $(SRCROOT)/Native
