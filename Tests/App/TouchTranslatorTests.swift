@@ -1,11 +1,10 @@
-import DaVinciBridge
 import UIKit
 import XCTest
 
 @testable import DaVinci
 
 final class TouchTranslatorTests: XCTestCase {
-    private var records: [dvb.InputSample] = []
+    private var records: [InputRecord] = []
     private lazy var translator = TouchTranslator { [unowned self] in self.records.append($0) }
     // Contacts stand in for UITouch objects, kept alive so their identities stay distinct.
     private let contacts = [NSObject(), NSObject(), NSObject(), NSObject()]

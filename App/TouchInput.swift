@@ -34,7 +34,7 @@ final class TouchInput: NSObject, UIPencilInteractionDelegate {
     private let translator: TouchTranslator
 
     init(board: dvb.Board, view: BoardView) {
-        translator = TouchTranslator { sample in board.feed(sample) }
+        translator = TouchTranslator { record in board.feed(TouchInput.sample(of: record)) }
         super.init()
         view.isMultipleTouchEnabled = true
         view.touchInput = self
@@ -96,13 +96,49 @@ final class TouchInput: NSObject, UIPencilInteractionDelegate {
     }
 
     @available(iOS 17.5, *)
-    private static func phase(of phase: UIPencilInteraction.Phase) -> dvb.InputPhase {
+    private static func phase(of phase: UIPencilInteraction.Phase) -> InputRecord.Phase {
         switch phase {
         case .began: return .down
         case .changed: return .move
         case .ended: return .up
         default: return .cancel
         }
+    }
+
+    private static func sample(of r: InputRecord) -> dvb.InputSample {
+        var s = dvb.InputSample()
+        switch r.kind {
+        case .pointer: s.kind = .pointer
+        case .settle: s.kind = .settle
+        case .pencilTap: s.kind = .pencilTap
+        case .pencilSqueeze: s.kind = .pencilSqueeze
+        }
+        switch r.source {
+        case .finger: s.source = .finger
+        case .pencil: s.source = .pencil
+        case .mouse: s.source = .mouse
+        }
+        switch r.phase {
+        case .down: s.phase = .down
+        case .move: s.phase = .move
+        case .up: s.phase = .up
+        case .cancel: s.phase = .cancel
+        case .hover: s.phase = .hover
+        case .hoverEnd: s.phase = .hoverEnd
+        }
+        s.predicted = r.predicted
+        s.estimated = r.estimated
+        s.primary = r.primary
+        s.pointer = r.pointer
+        s.estimation = r.estimation
+        s.time = r.time
+        s.x = r.x
+        s.y = r.y
+        s.pressure = r.pressure
+        s.altitude = r.altitude
+        s.azimuth = r.azimuth
+        s.roll = r.roll
+        return s
     }
 
     private static func sample(_ touch: UITouch, of contact: UITouch, in view: UIView) -> TouchSample {

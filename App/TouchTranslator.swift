@@ -1,5 +1,27 @@
-import DaVinciBridge
 import UIKit
+
+/// One input record as the app makes it, before it crosses into C++.
+struct InputRecord: Equatable {
+    enum Kind { case pointer, settle, pencilTap, pencilSqueeze }
+    enum Source { case finger, pencil, mouse }
+    enum Phase { case down, move, up, cancel, hover, hoverEnd }
+
+    var kind = Kind.pointer
+    var source = Source.finger
+    var phase = Phase.down
+    var predicted = false
+    var estimated = false
+    var primary = false
+    var pointer: UInt32 = 0
+    var estimation: UInt64 = 0
+    var time: TimeInterval = 0
+    var x: Float = 0
+    var y: Float = 0
+    var pressure: Float = -1
+    var altitude: Float = 0
+    var azimuth: Float = 0
+    var roll: Float = 0
+}
 
 /// What one UIKit sample says, read while its event is delivered, so the mapping to input records needs no UITouch.
 struct TouchSample {
@@ -35,14 +57,14 @@ final class TouchTranslator {
     /// Estimates still waiting for their final values; UIKit may never send some, so the oldest are forgotten.
     static let awaitingLimit = 256
 
-    private let send: (dvb.InputSample) -> Void
+    private let send: (InputRecord) -> Void
     private var nextPointer: UInt32 = 1
     private var contacts: [ObjectIdentifier: UInt32] = [:]
     private var hovers: [ObjectIdentifier: UInt32] = [:]
     private var primaries: [Int: UInt32] = [:]
     private var awaiting: [UInt64: UInt32] = [:]
 
-    init(send: @escaping (dvb.InputSample) -> Void) {
+    init(send: @escaping (InputRecord) -> Void) {
         self.send = send
     }
 
@@ -73,7 +95,7 @@ final class TouchTranslator {
     func hover(_ s: HoverSample) {
         let pointer = hovers[s.session] ?? newPointer()
         hovers[s.session] = s.ended ? nil : pointer
-        var record = dvb.InputSample()
+        var record = InputRecord()
         record.source = TouchTranslator.source(of: s.type)
         record.phase = s.ended ? .hoverEnd : .hover
         record.pointer = pointer
@@ -90,11 +112,11 @@ final class TouchTranslator {
         send(pencilRecord(kind: .pencilTap, phase: .down, time: time))
     }
 
-    func pencilSqueeze(_ phase: dvb.InputPhase, time: TimeInterval) {
+    func pencilSqueeze(_ phase: InputRecord.Phase, time: TimeInterval) {
         send(pencilRecord(kind: .pencilSqueeze, phase: phase, time: time))
     }
 
-    static func source(of type: UITouch.TouchType) -> dvb.InputSource {
+    static func source(of type: UITouch.TouchType) -> InputRecord.Source {
         switch type {
         case .pencil: return .pencil
         case .indirectPointer, .indirect: return .mouse
@@ -102,7 +124,7 @@ final class TouchTranslator {
         }
     }
 
-    static func phase(of phase: UITouch.Phase) -> dvb.InputPhase {
+    static func phase(of phase: UITouch.Phase) -> InputRecord.Phase {
         switch phase {
         case .began: return .down
         case .ended: return .up
@@ -135,8 +157,8 @@ final class TouchTranslator {
         if awaiting.count > TouchTranslator.awaitingLimit, let oldest = awaiting.keys.min() { awaiting[oldest] = nil }
     }
 
-    private func pointerRecord(_ s: TouchSample, pointer: UInt32) -> dvb.InputSample {
-        var record = dvb.InputSample()
+    private func pointerRecord(_ s: TouchSample, pointer: UInt32) -> InputRecord {
+        var record = InputRecord()
         record.source = TouchTranslator.source(of: s.type)
         record.pointer = pointer
         record.time = s.time
@@ -151,8 +173,8 @@ final class TouchTranslator {
         return record
     }
 
-    private func pencilRecord(kind: dvb.InputKind, phase: dvb.InputPhase, time: TimeInterval) -> dvb.InputSample {
-        var record = dvb.InputSample()
+    private func pencilRecord(kind: InputRecord.Kind, phase: InputRecord.Phase, time: TimeInterval) -> InputRecord {
+        var record = InputRecord()
         record.kind = kind
         record.source = .pencil
         record.phase = phase
