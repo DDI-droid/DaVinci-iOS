@@ -45,11 +45,16 @@ targets:
           - linebreakdef.c
           - eastasianwidthdef.c
           - emojidef.c
+      # The iPad's Metal backend from the core, Objective-C++ with ARC as core/CMakeLists.txt builds it.
+      - path: Vendor/DaVinci/core/apple
+        name: Metal
+        compilerFlags: [-fobjc-arc]
       - path: Native
       - path: Bridge
     settings:
       base:
         HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/Vendor/DaVinci/core
           - $(SRCROOT)/Vendor/DaVinci/core/include
           - $(SRCROOT)/Vendor/DaVinci/third_party/xxhash
           - $(SRCROOT)/Vendor/DaVinci/third_party/harfbuzz/src
@@ -73,6 +78,7 @@ targets:
     dependencies:
       - target: DaVinciNative
       - sdk: Network.framework
+      - sdk: Metal.framework
     scheme:
       testTargets:
         - DaVinciTests
@@ -127,11 +133,13 @@ targets:
     dependencies:
       - target: DaVinciNative
       - sdk: Network.framework
+      - sdk: Metal.framework
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ddidroid.davinci.nativetests
         GENERATE_INFOPLIST_FILE: YES
         HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/Vendor/DaVinci/core
           - $(SRCROOT)/Vendor/DaVinci/core/include
           - $(SRCROOT)/Native
         OTHER_CFLAGS:

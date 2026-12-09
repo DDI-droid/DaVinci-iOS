@@ -13,7 +13,7 @@ The app before the v1 rewrite is archived on the `archive/pre-v1` branch.
 | `Native/` | The iPad's C++: the board session (world, library, saving, sync client) and the dev link over Network.framework |
 | `Bridge/` | Plain C++ classes Swift calls (with a module map), so Swift never imports the core's template headers |
 | `Tests/App/` | Swift tests hosted by the app: the Keychain device key, board folders, lifecycle, touch translation |
-| `Tests/Native/` | The board session and dev link against a node in the same process, over real loopback connections |
+| `Tests/Native/` | The board session and dev link against a node in the same process, over real loopback connections; the core's Metal backend on the simulator's GPU |
 | `Vendor/DaVinci/` | The node repo as a git submodule; the app compiles its `core/src` and the core's libraries directly |
 | `project.yml` | XcodeGen spec; the Xcode project is generated from it and not committed |
 
@@ -22,7 +22,7 @@ The app before the v1 rewrite is archived on the `archive/pre-v1` branch.
 `Vendor/DaVinci` tracks the node repo's `main`. One static library target, `DaVinciNative`, holds all of the app's C++:
 the core's `core/src` as C++20, the core's libraries (xxHash inline, HarfBuzz from its single-file `harfbuzz.cc` with
 its hb-gpu encoders, SheenBidi, libunibreak, stb_image and cgltf, all submodules of the node repo under `third_party/`),
-and `Bridge/`. Like the core's own build, it compiles with `-ffp-contract=off`, so floats match the node's to the bit.
+the core's Metal backend (`core/apple`, Objective-C++ with ARC), and `Bridge/`. Like the core's own build, it compiles with `-ffp-contract=off`, so floats match the node's to the bit.
 The app links it. Swift talks to C++ through Swift/C++ interop (`SWIFT_OBJC_INTEROP_MODE = objcxx`) and imports only
 `Bridge/`.
 
