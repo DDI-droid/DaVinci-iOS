@@ -25,7 +25,6 @@ struct InputSample {
     InputPhase phase = InputPhase::down;
     bool predicted = false;
     bool estimated = false;
-    bool primary = false;
     // Pencil double-tap and squeeze: x and y hold the Pencil's hover position (iPadOS 17.5 and later).
     bool positioned = false;
     // A number per contact, never reused.

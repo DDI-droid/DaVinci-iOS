@@ -26,20 +26,19 @@ final class TouchTranslatorTests: XCTestCase {
         XCTAssertEqual(records.map { $0.phase }, [.down, .move, .move, .up])
         XCTAssertEqual(Set(records.map { $0.pointer }), [1])
         XCTAssertEqual(records.map { $0.predicted }, [false, false, true, false])
-        XCTAssertTrue(records.allSatisfy { $0.source == .pencil && $0.primary })
+        XCTAssertTrue(records.allSatisfy { $0.source == .pencil })
         XCTAssertEqual(records[0].pressure, 0.25)
         XCTAssertEqual(records[0].altitude, 0.8, accuracy: 1e-6)
         XCTAssertEqual(records[0].roll, 0.3, accuracy: 1e-6)
     }
 
-    func testNumbersAreNeverReusedAndOnlyTheFirstFingerDownIsPrimary() {
+    func testNumbersAreNeverReused() {
         translator.contact(sample(finger, .direct, .began))
         translator.contact(sample(otherFinger, .direct, .began))
         translator.contact(sample(finger, .direct, .ended))
         translator.contact(sample(otherFinger, .direct, .ended))
         translator.contact(sample(finger, .direct, .began))
         XCTAssertEqual(records.map { $0.pointer }, [1, 2, 1, 2, 3])
-        XCTAssertEqual(records.map { $0.primary }, [true, false, true, false, true])
         XCTAssertTrue(records.allSatisfy { $0.source == .finger && $0.pressure == -1 })
     }
 

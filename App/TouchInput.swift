@@ -129,7 +129,6 @@ final class TouchInput: NSObject, UIPencilInteractionDelegate {
         }
         s.predicted = r.predicted
         s.estimated = r.estimated
-        s.primary = r.primary
         s.positioned = r.positioned
         s.pointer = r.pointer
         s.estimation = r.estimation
