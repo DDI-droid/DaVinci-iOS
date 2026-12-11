@@ -34,8 +34,9 @@ public:
         std::function<void(const std::string&)> report = log_to_system;
     };
 
-    // device_key is this iPad's lasting id; the folder holds the saved world and the session file and belongs to one key.
-    BoardSession(uint64_t device_key, std::string folder, Settings settings);
+    // device_key is this iPad's lasting id and launch this launch's number, never reused on the iPad; the folder holds
+    // the saved world and the session file and belongs to one key.
+    BoardSession(uint64_t device_key, uint32_t launch, std::string folder, Settings settings);
     ~BoardSession();
     BoardSession(const BoardSession&) = delete;
     BoardSession& operator=(const BoardSession&) = delete;
@@ -59,6 +60,8 @@ public:
     void set_input_settings(const dv::input::RouterSettings& s);
     // Nanoseconds since the session opened, from the platform's uptime clock in seconds (UIKit's event clock).
     uint64_t input_time(double uptime_seconds) const;
+    // A contact's pointer for the life of the board: this launch's number above the app's count of this launch's contacts.
+    dv::input::PointerId pointer(uint32_t contact) const { return dv::input::PointerId(launch_) << kContactBits | contact; }
 
     dv::World& world() { return *world_; }
     dv::sync::Client& client() { return *client_; }
@@ -73,7 +76,10 @@ private:
     void tend_router();
     void write_screen();
 
+    static constexpr unsigned kContactBits = 32;
+
     uint64_t key_;
+    uint32_t launch_;
     std::string folder_;
     Settings settings_;
     std::unique_ptr<dv::World> world_;

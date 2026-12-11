@@ -27,7 +27,7 @@ struct InputSample {
     bool estimated = false;
     // Pencil double-tap and squeeze: x and y hold the Pencil's hover position (iPadOS 17.5 and later).
     bool positioned = false;
-    // A number per contact, never reused.
+    // A number per contact, never reused in this launch.
     uint32_t pointer = 0;
     // UIKit's estimation update index: on a sample with estimated values, and on the Settle that ends them.
     uint64_t estimation = 0;
@@ -41,8 +41,9 @@ struct InputSample {
 // The board the app shows; Swift holds it by reference count. Every call is made on the thread that steps it.
 class Board {
 public:
-    // deviceKey is this iPad's lasting id; folder holds the board's saved world and session file.
-    static Board* open(uint64_t deviceKey, const char* folder) SWIFT_RETURNS_RETAINED;
+    // deviceKey is this iPad's lasting id and launch this launch's number; folder holds the board's saved world and
+    // session file.
+    static Board* open(uint64_t deviceKey, uint32_t launch, const char* folder) SWIFT_RETURNS_RETAINED;
 
     // Where the node listens; an empty host keeps the board offline.
     void setNode(const char* host, uint16_t port);

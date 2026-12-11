@@ -28,6 +28,14 @@ final class DeviceKeyTests: XCTestCase {
         XCTAssertNotEqual(attributes[kSecAttrSynchronizable as String] as? Bool, true)
     }
 
+    func testEachLaunchHasTheNextNumberAndKeepsTheKey() throws {
+        let stored = try key.load()
+        let first = try key.nextLaunch()
+        XCTAssertNotEqual(first, 0)
+        XCTAssertEqual(try DeviceKey(service: key.service).nextLaunch(), first + 1)
+        XCTAssertEqual(try key.load(), stored)
+    }
+
     func testARemovedKeyIsReplacedByAnotherOne() throws {
         let first = try key.load()
         try key.remove()

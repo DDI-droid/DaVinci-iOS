@@ -32,8 +32,8 @@ bool has_position(const dv::input::Input& in) {
 
 void log_to_system(const std::string& message) { os_log_error(OS_LOG_DEFAULT, "DaVinci: %{public}s", message.c_str()); }
 
-BoardSession::BoardSession(uint64_t device_key, std::string folder, Settings settings)
-    : key_(device_key), folder_(std::move(folder)), settings_(std::move(settings)), opened_ns_(uptime_ns()) {
+BoardSession::BoardSession(uint64_t device_key, uint32_t launch, std::string folder, Settings settings)
+    : key_(device_key), launch_(launch), folder_(std::move(folder)), settings_(std::move(settings)), opened_ns_(uptime_ns()) {
     claim_folder();
     open_world();
     open_saver();

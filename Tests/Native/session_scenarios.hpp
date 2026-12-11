@@ -25,6 +25,7 @@ void a_link_carries_bytes_both_ways_and_ends_with_its_peer(Checks& c);
 void a_path_counts_as_gone_only_after_its_grace(Checks& c);
 void input_waits_for_the_viewer_and_carries_the_step_on_screen(Checks& c);
 void a_pencil_stroke_becomes_ink_on_the_node(Checks& c);
+void pointers_are_never_reused_across_launches(Checks& c);
 void two_fingers_pan_and_zoom_the_view(Checks& c);
 void the_view_size_reaches_the_viewer_element(Checks& c);
 

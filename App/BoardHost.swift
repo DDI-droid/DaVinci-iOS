@@ -21,8 +21,9 @@ final class BoardHost {
     static func open(key: DeviceKey = DeviceKey(), node: NodeAddress? = NodeAddress.fromBundle(), files: BoardFiles? = nil) -> Result<BoardHost, Error> {
         Result {
             let deviceKey = try key.load()
+            let launch = try key.nextLaunch()
             let folders = try files ?? BoardFiles()
-            let board: dvb.Board = dvb.Board.open(deviceKey, folders.folder(for: node).path)
+            let board: dvb.Board = dvb.Board.open(deviceKey, launch, folders.folder(for: node).path)
             if let node { board.setNode(node.host, node.port) }
             board.setPencilOnlyDraws(UIPencilInteraction.prefersPencilOnlyDrawing)
             return BoardHost(board: board)

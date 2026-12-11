@@ -158,8 +158,14 @@ void run_for(LoopNode& node, dvb::BoardSession& pad, Clock::duration span) {
     }
 }
 
+// Each session opens as a launch of its own, as the app's Keychain counter numbers them.
+uint32_t next_launch() {
+    static std::atomic<uint32_t> launches{0};
+    return ++launches;
+}
+
 std::unique_ptr<dvb::BoardSession> open_pad(uint64_t key, const Folder& folder, const LoopNode& node) {
-    auto pad = std::make_unique<dvb::BoardSession>(key, folder.path, settings());
+    auto pad = std::make_unique<dvb::BoardSession>(key, next_launch(), folder.path, settings());
     pad->set_node(dvb::NodeAddress{kLoopback, node.port()});
     return pad;
 }
@@ -288,7 +294,7 @@ void a_relaunch_sends_changes_made_offline(Checks& c) {
         run_for(node, *pad, 100ms);
         DVT_EXPECT(c, !pad->drained());
     }
-    auto pad = std::make_unique<dvb::BoardSession>(kKey, folder.path, settings());
+    auto pad = std::make_unique<dvb::BoardSession>(kKey, next_launch(), folder.path, settings());
     DVT_EXPECT(c, x_of(pad->world(), mine) == 9);
     DVT_EXPECT(c, !pad->drained());
     pad->set_node(dvb::NodeAddress{kLoopback, node.port()});
@@ -415,6 +421,21 @@ void a_pencil_stroke_becomes_ink_on_the_node(Checks& c) {
     const dv::Placement* at = pad->world().get<dv::Placement>(stroke);
     DVT_EXPECT(c, at && std::abs(at->pos.x) < 1e-6 && std::abs(at->pos.y) < 1e-6);
     DVT_EXPECT(c, run_until(node, *pad, [&] { return node.world().alive(stroke) && settled(*pad); }));
+}
+
+void pointers_are_never_reused_across_launches(Checks& c) {
+    Folder folder;
+    constexpr uint32_t kContact = 7;
+    uint32_t launch = next_launch();
+    dv::input::PointerId first;
+    {
+        dvb::BoardSession pad(kKey, launch, folder.path, settings());
+        first = pad.pointer(kContact);
+        DVT_EXPECT(c, first >> 32 == launch && (first & 0xFFFFFFFFu) == kContact);
+        DVT_EXPECT(c, pad.pointer(kContact + 1) != first);
+    }
+    dvb::BoardSession relaunched(kKey, next_launch(), folder.path, settings());
+    DVT_EXPECT(c, relaunched.pointer(kContact) != first);
 }
 
 void two_fingers_pan_and_zoom_the_view(Checks& c) {

@@ -37,14 +37,16 @@ git add Vendor/DaVinci
 
 - **Device key.** 64 random bits in the Keychain (`AfterFirstUnlockThisDeviceOnly`, never synced), made on first launch.
   Keychain items outlive the app, so a reinstalled iPad keeps its key and the node gives it the same device number.
+  Beside it the Keychain keeps the last launch's number, raised each time a board opens.
 - **Board folder.** `Application Support/DaVinci/Boards/<board>/` holds the saved world (`world/`) and the sync
   client's session file (`session/`), out of backups. A folder written under another device key starts over.
 - **Dev link.** One TCP connection to the node per link, through Network.framework. Attempts that wait or fail are
   replaced after a jittered backoff; a path that stays unusable is given up; a better path is dialed and swapped in once
   ready. The build setting `DAVINCI_NODE` (`host:port`) names the node; empty keeps the board offline.
 - **Input.** The board view reads every coalesced touch sample (predicted ones marked as preview only), Pencil
-  hover, double-tap and squeeze, and the final values of estimated Pencil samples, numbers each contact once and feeds
-  the core's router, which runs the library's recognizers (ink, navigation, manipulation, erasers, gestures). Records
+  hover, double-tap and squeeze, and the final values of estimated Pencil samples, numbers each contact once (64 bits:
+  the launch's number above the launch's count of contacts, so no number repeats on the iPad) and feeds the core's
+  router, which runs the library's recognizers (ink, navigation, manipulation, erasers, gestures). Records
   carry nanoseconds since the board opened, never the device's uptime itself. The system's "Only Draw with Apple
   Pencil" setting feeds the router's setting of the same name.
 - **Background.** On entering the background the app keeps stepping the board, under a background task, until the

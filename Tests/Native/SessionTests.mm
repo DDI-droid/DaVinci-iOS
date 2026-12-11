@@ -58,6 +58,10 @@
     [self runScenario:dvt::a_pencil_stroke_becomes_ink_on_the_node];
 }
 
+- (void)testPointersAreNeverReusedAcrossLaunches {
+    [self runScenario:dvt::pointers_are_never_reused_across_launches];
+}
+
 - (void)testTwoFingersPanAndZoomTheView {
     [self runScenario:dvt::two_fingers_pan_and_zoom_the_view];
 }

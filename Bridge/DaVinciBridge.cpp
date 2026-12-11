@@ -43,8 +43,8 @@ uint8_t flags_of(const InputSample& s) {
 
 } // namespace
 
-Board* Board::open(uint64_t deviceKey, const char* folder) {
-    return new Board(new BoardSession(deviceKey, folder, BoardSession::Settings{}));
+Board* Board::open(uint64_t deviceKey, uint32_t launch, const char* folder) {
+    return new Board(new BoardSession(deviceKey, launch, folder, BoardSession::Settings{}));
 }
 
 Board::~Board() { delete session_; }
@@ -79,7 +79,7 @@ void Board::feed(const InputSample& sample) {
     in.source = source_of(sample.source);
     in.phase = phase_of(sample.phase);
     in.flags = flags_of(sample);
-    in.pointer = sample.pointer;
+    in.pointer = session_->pointer(sample.pointer);
     in.of = sample.estimation;
     in.time_ns = session_->input_time(sample.time);
     in.screen = {sample.x, sample.y};
