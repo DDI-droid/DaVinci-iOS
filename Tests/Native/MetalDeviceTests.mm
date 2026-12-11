@@ -26,7 +26,8 @@
     pass.width = pass.height = kSide;
     device->begin_render_pass(pass);
     device->end_render_pass();
-    device->submit();
+    std::string failed;
+    XCTAssertTrue(device->submit(&failed), @"%s", failed.c_str());
     std::vector<std::byte> pixels;
     XCTAssertTrue(device->read_texture(target, pixels));
     const uint16_t want[4] = {dv::render::to_half(0.25f), dv::render::to_half(0.5f), dv::render::to_half(0.75f), dv::render::to_half(1)};
