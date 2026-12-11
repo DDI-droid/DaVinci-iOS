@@ -89,7 +89,7 @@ void BoardSession::step() {
 }
 
 // Input routes once this iPad has its viewer element, which the node makes at pairing; the library's recognizers
-// (ink, navigation, manipulation, erasers, gestures) come with it.
+// (navigation, manipulation, erasers, gestures) and ink's (strokes, the partial eraser, settled values) come with it.
 void BoardSession::tend_router() {
     dv::Id viewer = client_->viewer();
     if (!viewer || !world_->alive(viewer) || (router_ && router_->viewer() == viewer)) return;
@@ -97,6 +97,7 @@ void BoardSession::tend_router() {
     holds_ = std::make_unique<dv::input::LocalHolds>(*world_);
     router_ = std::make_unique<dv::input::Router>(*world_, library_->picking(), viewer, settings_.input);
     dv::input::install(*router_, *holds_, settings_.interact);
+    dv::ink_input::install(*router_, *holds_, settings_.ink);
     write_screen();
 }
 

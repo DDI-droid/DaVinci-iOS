@@ -4,6 +4,7 @@
 #include <string>
 
 #include "davinci/lib/board.hpp"
+#include "davinci/lib/ink_interact.hpp"
 #include "davinci/lib/interact.hpp"
 #include "davinci/save.hpp"
 #include "davinci/sync_client.hpp"
@@ -29,6 +30,7 @@ public:
         dv::save::Config save;
         dv::input::RouterSettings input;
         dv::input::InteractSettings interact;
+        dv::ink_input::Settings ink;
         std::function<void(const std::string&)> report = log_to_system;
     };
 
