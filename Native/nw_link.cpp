@@ -9,6 +9,7 @@
 #include <random>
 #include <vector>
 
+#include "davinci/session.hpp"
 #include "davinci/tcp.hpp"
 
 namespace dvb {
@@ -80,7 +81,7 @@ public:
     bool send(const std::byte* p, size_t n) {
         if (!open_.load()) return false;
         if (n == 0) return true;
-        if (in_flight_.load() + n > dv::sync::kMaxUnsent) {
+        if (in_flight_.load() + n > max_unsent_.load()) {
             close();
             return false;
         }
@@ -102,6 +103,7 @@ public:
 
     bool up() const { return open_.load(); }
     size_t unsent() const { return in_flight_.load(); }
+    void limit(size_t max_unsent) { max_unsent_.store(max_unsent); }
 
     void close() {
         open_.store(false);
@@ -185,6 +187,7 @@ private:
     std::shared_ptr<LinkPath> path_ = std::make_shared<LinkPath>();
     std::atomic<bool> open_{false};
     std::atomic<size_t> in_flight_{0};
+    std::atomic<size_t> max_unsent_{dv::sync::Timing{}.max_unsent};
     std::mutex m_;
     std::vector<std::byte> inbox_;
     std::function<void()> arrival_;
@@ -205,6 +208,8 @@ void NwLink::close() { connection_->close(); }
 void NwLink::on_arrival(std::function<void()> f) { connection_->on_arrival(std::move(f)); }
 
 size_t NwLink::unsent() const { return connection_->unsent(); }
+
+void NwLink::limit(size_t max_unsent) { connection_->limit(max_unsent); }
 
 std::shared_ptr<const LinkPath> NwLink::path() const { return connection_->path(); }
 

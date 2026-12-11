@@ -79,11 +79,13 @@ public:
     explicit SharedLink(std::shared_ptr<dv::sync::Link> inner) : inner_(std::move(inner)) {}
     bool send(const std::byte* p, size_t n) override { return inner_->send(p, n); }
     void recv(std::vector<std::byte>& into) override { inner_->recv(into); }
+    void recv_upto(std::vector<std::byte>& into, size_t most) override { inner_->recv_upto(into, most); }
     bool up() const override { return inner_->up(); }
     void close() override { inner_->close(); }
     int fd() const override { return inner_->fd(); }
     void on_arrival(std::function<void()> f) override { inner_->on_arrival(std::move(f)); }
     size_t unsent() const override { return inner_->unsent(); }
+    void limit(size_t max_unsent) override { inner_->limit(max_unsent); }
 
 private:
     std::shared_ptr<dv::sync::Link> inner_;

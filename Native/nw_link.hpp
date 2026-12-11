@@ -50,6 +50,8 @@ public:
     void on_arrival(std::function<void()> f) override;
     // Bytes handed to the connection whose sends have not completed yet.
     size_t unsent() const override;
+    // The session's cap on unsent bytes, past which the link closes.
+    void limit(size_t max_unsent) override;
     std::shared_ptr<const LinkPath> path() const;
 
 private:
