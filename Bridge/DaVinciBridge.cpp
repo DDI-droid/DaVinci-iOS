@@ -1,5 +1,6 @@
 #include "DaVinciBridge.hpp"
 
+#include "board_renderer.hpp"
 #include "board_session.hpp"
 
 namespace dvb {
@@ -47,7 +48,10 @@ Board* Board::open(uint64_t deviceKey, uint32_t launch, const char* folder) {
     return new Board(new BoardSession(deviceKey, launch, folder, BoardSession::Settings{}));
 }
 
-Board::~Board() { delete session_; }
+Board::~Board() {
+    delete renderer_;
+    delete session_;
+}
 
 void Board::setNode(const char* host, uint16_t port) { session_->set_node(NodeAddress{host, port}); }
 
@@ -99,6 +103,24 @@ void Board::setPencilOnlyDraws(bool on) {
     s.pencil_only_draws = on;
     session_->set_input_settings(s);
 }
+
+bool Board::openRenderer(const char* shaderDir) {
+    if (renderer_) return true;
+    std::unique_ptr<BoardRenderer> opened = BoardRenderer::open(session_->world(), session_->library().order(), shaderDir, &problem_);
+    renderer_ = opened.release();
+    return renderer_ != nullptr;
+}
+
+void* Board::gpu() const { return renderer_ ? renderer_->device().native_device() : nullptr; }
+
+bool Board::draw(void* texture, uint32_t width, uint32_t height) {
+    if (!renderer_) return false;
+    dv::render::RenderResult r = renderer_->draw(session_->view(), texture, width, height);
+    problem_ = !r.failed.empty() ? r.failed : !r.refused.empty() ? r.refused.front().reason : std::string();
+    return r.failed.empty();
+}
+
+const char* Board::renderProblem() const { return problem_.c_str(); }
 
 } // namespace dvb
 

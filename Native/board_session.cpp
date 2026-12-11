@@ -135,6 +135,15 @@ void BoardSession::set_input_settings(const dv::input::RouterSettings& s) {
     if (router_) router_->set_settings(s);
 }
 
+dv::render::ViewParams BoardSession::view() {
+    dv::Id viewer = client_->viewer();
+    const dv::Viewer* mine = viewer && world_->alive(viewer) ? world_->get<dv::Viewer>(viewer) : nullptr;
+    dv::Viewer v = mine ? *mine : dv::Viewer{};
+    v.screen = screen_;
+    v.scale = scale_;
+    return dv::render::view_of(v);
+}
+
 uint64_t BoardSession::input_time(double uptime_seconds) const {
     auto ns = uint64_t(uptime_seconds * 1e9);
     return ns > opened_ns_ ? ns - opened_ns_ : 0;

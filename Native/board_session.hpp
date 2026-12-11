@@ -6,6 +6,7 @@
 #include "davinci/lib/board.hpp"
 #include "davinci/lib/ink_interact.hpp"
 #include "davinci/lib/interact.hpp"
+#include "davinci/render/world_data.hpp"
 #include "davinci/save.hpp"
 #include "davinci/sync_client.hpp"
 #include "nw_link.hpp"
@@ -63,7 +64,12 @@ public:
     // A contact's pointer for the life of the board: this launch's number above the app's count of this launch's contacts.
     dv::input::PointerId pointer(uint32_t contact) const { return dv::input::PointerId(launch_) << kContactBits | contact; }
 
+    // What this iPad shows: its viewer element's camera and zoom on the screen as laid out now; before pairing, the
+    // board's origin at the centre.
+    dv::render::ViewParams view();
+
     dv::World& world() { return *world_; }
+    dv::board::Library& library() { return *library_; }
     dv::sync::Client& client() { return *client_; }
     dv::input::Router* router() { return router_.get(); }
     const std::string& folder() const { return folder_; }

@@ -29,4 +29,11 @@ void pointers_are_never_reused_across_launches(Checks& c);
 void two_fingers_pan_and_zoom_the_view(Checks& c);
 void the_view_size_reaches_the_viewer_element(Checks& c);
 
+// Drawing, with the library's shader files and the test font in `resources`.
+using DrawingScenario = void (*)(Checks&, const std::string& resources);
+void the_board_draws_a_known_scene_over_its_background(Checks& c, const std::string& resources);
+void the_board_draws_text(Checks& c, const std::string& resources);
+void a_stroke_the_node_makes_is_drawn_on_the_ipad(Checks& c, const std::string& resources);
+void a_pencil_stroke_is_drawn_and_two_fingers_pan_it(Checks& c, const std::string& resources);
+
 } // namespace dvt

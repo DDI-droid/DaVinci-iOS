@@ -11,3 +11,5 @@ build.log
 
 xcuserdata/
 .DS_Store
+# The library's shader files, compiled in CI by the node's dv-shaderc
+/Shaders/

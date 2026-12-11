@@ -7,13 +7,53 @@ on:
   workflow_dispatch: {}
 
 jobs:
+  # The library's shaders as the node compiles them (Slang, then SPIR-V checked by spirv-val, then Metal source by
+  # SPIRV-Cross), shipped in the app so a board opens ready before the iPad has reached a node. Slang is the node's pin;
+  # node/CMakeLists.txt refuses any other version.
+  shaders:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SLANG_VERSION: "2026.23.1"
+      SLANG_SHA256: "1027518f8cb6930142f5dd6323bb22151c6cf0faa24dd0cd83c80f3ee8522f42"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Toolchain and Slang
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+          curl -sSL -o slang.tar.gz "https://github.com/shader-slang/slang/releases/download/v${SLANG_VERSION}/slang-${SLANG_VERSION}-linux-x86_64-glibc-2.28.tar.gz"
+          echo "${SLANG_SHA256}  slang.tar.gz" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/slang" && tar xzf slang.tar.gz -C "$RUNNER_TEMP/slang"
+      - name: The node's shader compiler
+        run: |
+          cmake -S Vendor/DaVinci -B build-node -G Ninja -DCMAKE_BUILD_TYPE=Release -DDV_BUILD_TESTS=OFF -DDV_BUILD_BENCH=OFF             -DDV_BUILD_AGENT=OFF "-DDV_SLANG_DIR=$RUNNER_TEMP/slang"
+          cmake --build build-node --target dv-shaderc
+      - name: The library's shader files
+        run: |
+          for name in scene scene_cull; do
+            ./build-node/node/dv-shaderc "Vendor/DaVinci/shaders/$name.slang" Shaders -I Vendor/DaVinci/shaders -I Vendor/DaVinci/third_party/harfbuzz/src
+          done
+          ls -la Shaders/*.shader
+      - uses: actions/upload-artifact@v7
+        with:
+          name: library-shaders
+          path: Shaders/*.shader
+          if-no-files-found: error
+
   ipa:
+    needs: shaders
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+      - uses: actions/download-artifact@v7
+        with:
+          name: library-shaders
+          path: Shaders
 
       - name: Toolchain
         run: |
@@ -38,6 +78,7 @@ jobs:
 
       - name: Package IPA
         run: |
+          for name in scene scene_cull; do test -f "build/Build/Products/Release-iphoneos/DaVinci.app/$name.shader"; done
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/DaVinci.app Payload/
           zip -qry DaVinci.ipa Payload
@@ -56,12 +97,17 @@ jobs:
           path: build.log
 
   tests:
+    needs: shaders
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+      - uses: actions/download-artifact@v7
+        with:
+          name: library-shaders
+          path: Shaders
 
       - name: Toolchain
         run: |

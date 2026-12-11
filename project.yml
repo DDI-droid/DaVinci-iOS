@@ -2,7 +2,7 @@ name: DaVinci
 options:
   bundleIdPrefix: com.ddidroid
   deploymentTarget:
-    iOS: "17.0"
+    iOS: "18.0"
 settings:
   base:
     MARKETING_VERSION: "0.1.0"
@@ -75,6 +75,10 @@ targets:
     platform: iOS
     sources:
       - path: App
+      # The library's shader files, which the CI's shaders job compiles with the node's dv-shaderc.
+      - path: Shaders
+        buildPhase: resources
+        optional: true
     dependencies:
       - target: DaVinciNative
       - sdk: Network.framework
@@ -130,6 +134,11 @@ targets:
     platform: iOS
     sources:
       - path: Tests/Native
+      - path: Shaders
+        buildPhase: resources
+        optional: true
+      - path: Vendor/DaVinci/assets/fonts/InterVariable.ttf
+        buildPhase: resources
     dependencies:
       - target: DaVinciNative
       - sdk: Network.framework

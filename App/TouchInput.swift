@@ -1,31 +1,5 @@
 import DaVinciBridge
-import MetalKit
 import UIKit
-
-/// The board's Metal view, which also takes the board's touches.
-final class BoardView: MTKView {
-    var touchInput: TouchInput?
-
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        touchInput?.contacts(touches, event: event, in: self)
-    }
-
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        touchInput?.contacts(touches, event: event, in: self)
-    }
-
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        touchInput?.contacts(touches, event: event, in: self)
-    }
-
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        touchInput?.contacts(touches, event: event, in: self)
-    }
-
-    override func touchesEstimatedPropertiesUpdated(_ touches: Set<UITouch>) {
-        touchInput?.estimatesUpdated(touches, in: self)
-    }
-}
 
 /// UIKit's touches, hover and Pencil gestures on the board view, read into samples for the board: every coalesced
 /// sample, predicted ones marked, and estimated Pencil values settled when UIKit sends their final values.

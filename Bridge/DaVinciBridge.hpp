@@ -1,11 +1,13 @@
 #pragma once
 #include <atomic>
 #include <cstdint>
+#include <string>
 #include <swift/bridging>
 
 namespace dvb {
 class Board;
 class BoardSession;
+class BoardRenderer;
 } // namespace dvb
 
 void dvbRetain(dvb::Board* board);
@@ -70,11 +72,23 @@ public:
     // The person's system setting that only Apple Pencil draws.
     void setPencilOnlyDraws(bool on);
 
+    // Opens drawing with the library's shader files in shaderDir; false, with renderProblem() saying why, when it cannot.
+    bool openRenderer(const char* shaderDir);
+    // The id<MTLDevice> the board draws with, for the display layer; null until openRenderer succeeds.
+    void* gpu() const;
+    // Draws the board as this iPad's view shows it into a display texture (an id<MTLTexture>) of width x height pixels
+    // in the working format; false, with renderProblem() saying why, when the device failed the frame.
+    bool draw(void* texture, uint32_t width, uint32_t height);
+    // Why drawing could not open, the last frame failed, or the first element it refused; empty when none.
+    const char* renderProblem() const;
+
 private:
     explicit Board(BoardSession* session) : session_(session) {}
     ~Board();
 
     BoardSession* session_;
+    BoardRenderer* renderer_ = nullptr;
+    std::string problem_;
     std::atomic<uint32_t> refs_{1};
 
     friend void ::dvbRetain(Board*);

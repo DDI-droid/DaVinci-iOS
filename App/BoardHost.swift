@@ -1,5 +1,6 @@
 import DaVinciBridge
 import Foundation
+import QuartzCore
 import UIKit
 
 /// The board this app shows: opened from this iPad's files, stepped by the display while in the foreground, and, before
@@ -17,8 +18,10 @@ final class BoardHost {
         self.board = board
     }
 
-    /// The board for this build's node, or why it cannot open.
-    static func open(key: DeviceKey = DeviceKey(), node: NodeAddress? = NodeAddress.fromBundle(), files: BoardFiles? = nil) -> Result<BoardHost, Error> {
+    /// The board for this build's node, or why it cannot open. It draws with the library's shader files in `shaders`, the
+    /// app's resources; without them it still runs, and `renderProblem` says why nothing is drawn.
+    static func open(key: DeviceKey = DeviceKey(), node: NodeAddress? = NodeAddress.fromBundle(), files: BoardFiles? = nil,
+                     shaders: String? = Bundle.main.resourcePath) -> Result<BoardHost, Error> {
         Result {
             let deviceKey = try key.load()
             let launch = try key.nextLaunch()
@@ -26,8 +29,22 @@ final class BoardHost {
             let board: dvb.Board = dvb.Board.open(deviceKey, launch, folders.folder(for: node).path)
             if let node { board.setNode(node.host, node.port) }
             board.setPencilOnlyDraws(UIPencilInteraction.prefersPencilOnlyDrawing)
+            if let shaders { _ = board.openRenderer(shaders) }
             return BoardHost(board: board)
         }
+    }
+
+    /// The GPU the board draws with (an id<MTLDevice>), once drawing opened.
+    var gpu: UnsafeMutableRawPointer? { board.gpu() }
+
+    var renderProblem: String { String(cString: board.renderProblem()) }
+
+    /// Draws the board into the drawable and presents it; input from then on carries the board step it shows.
+    func draw(_ drawable: CAMetalDrawable) {
+        let texture = drawable.texture
+        let drawn = board.draw(Unmanaged<AnyObject>.passUnretained(texture as AnyObject).toOpaque(), UInt32(texture.width), UInt32(texture.height))
+        drawable.present()
+        if drawn { frameShown() }
     }
 
     var isSuspended: Bool { board.suspended() }

@@ -9,11 +9,11 @@ The app before the v1 rewrite is archived on the `archive/pre-v1` branch.
 
 | Path | What |
 |---|---|
-| `App/` | The Swift app: a full-screen Metal view with a small status overlay |
+| `App/` | The Swift app: the board view (a Metal layer UIKit's update link drives) with a small status overlay |
 | `Native/` | The iPad's C++: the board session (world, library, saving, sync client) and the dev link over Network.framework |
 | `Bridge/` | Plain C++ classes Swift calls (with a module map), so Swift never imports the core's template headers |
 | `Tests/App/` | Swift tests hosted by the app: the Keychain device key, board folders, lifecycle, touch translation |
-| `Tests/Native/` | The board session and dev link against a node in the same process, over real loopback connections; the core's Metal backend on the simulator's GPU |
+| `Tests/Native/` | The board session and dev link against a node in the same process, over real loopback connections; the board drawn by the core's renderer on the simulator's GPU |
 | `Vendor/DaVinci/` | The node repo as a git submodule; the app compiles its `core/src` and the core's libraries directly |
 | `project.yml` | XcodeGen spec; the Xcode project is generated from it and not committed |
 
@@ -49,6 +49,12 @@ git add Vendor/DaVinci
   router, which runs the library's recognizers (ink, navigation, manipulation, erasers, gestures). Records
   carry nanoseconds since the board opened, never the device's uptime itself. The system's "Only Draw with Apple
   Pencil" setting feeds the router's setting of the same name.
+- **Drawing.** Each UIKit update (UIUpdateLink, at the display's full rate) steps the board once and draws one frame
+  after that update's touches; while the Pencil is down the link asks for iPadOS's low-latency mode for drawing apps.
+  The core's renderer draws through its Metal device straight into the display layer's drawable, which is in the
+  working space (16-bit float, extended linear Display P3), over the board's background; the submit waits for the GPU,
+  so one frame is in flight. The library's shaders ship in the app as shader files the node's dv-shaderc writes (CI's
+  `shaders` job), so a board draws before the iPad has reached a node.
 - **Background.** On entering the background the app keeps stepping the board, under a background task, until the
   node has its changes on disk, then closes the link and saves cleanly; it reconnects in the foreground.
 
