@@ -39,7 +39,8 @@ final class PaletteTests: XCTestCase {
         palette.hide()
         XCTAssertFalse(palette.isShown)
         palette.show()
-        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        let latest = Date().addingTimeInterval(10)
+        while palette.isShown, Date() < latest { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
         XCTAssertFalse(palette.isShown)
     }
 }

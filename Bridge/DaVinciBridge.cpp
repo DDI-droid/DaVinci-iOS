@@ -1,6 +1,5 @@
 #include "DaVinciBridge.hpp"
 
-#include "board_renderer.hpp"
 #include "board_session.hpp"
 #include "network_setup.hpp"
 
@@ -48,14 +47,11 @@ std::string makeKey() { return make_key(); }
 
 std::string keyHash(const std::string& pem) { return key_hash(pem); }
 
-Board* Board::open(const char* key, uint32_t launch, const char* identityDir, const char* folder, const char* mainNode) {
-    return new Board(new BoardSession(Launch{key, identityDir, folder, mainNode, launch}, BoardSession::Settings{}));
+Board* Board::open(const char* key, uint32_t launch, const char* identityDir, const char* boardsDir, const char* mainNode) {
+    return new Board(new BoardSession(Launch{key, identityDir, boardsDir, mainNode, launch}, BoardSession::Settings{}));
 }
 
-Board::~Board() {
-    delete renderer_;
-    delete session_;
-}
+Board::~Board() { delete session_; }
 
 void Board::step() { session_->step(); }
 
@@ -125,16 +121,17 @@ void Board::useStrokeEraser(float radius) {
     session_->use_tool(eraser);
 }
 
-bool Board::openRenderer() {
-    if (!renderer_) renderer_ = BoardRenderer::open(session_->world(), session_->library().order(), &problem_).release();
-    return renderer_ != nullptr;
+bool Board::openRenderer() { return session_->open_renderer(&problem_); }
+
+void* Board::gpu() const {
+    BoardRenderer* renderer = session_->renderer();
+    return renderer ? renderer->device().native_device() : nullptr;
 }
 
-void* Board::gpu() const { return renderer_ ? renderer_->device().native_device() : nullptr; }
-
 bool Board::draw(void* texture, uint32_t width, uint32_t height) {
-    if (!renderer_) return false;
-    dv::render::RenderResult r = renderer_->draw(session_->view(), texture, width, height);
+    BoardRenderer* renderer = session_->renderer();
+    if (!renderer) return false;
+    dv::render::RenderResult r = renderer->draw(session_->view(), texture, width, height);
     problem_ = !r.failed.empty() ? r.failed : !r.refused.empty() ? r.refused.front().reason : std::string();
     return r.failed.empty();
 }

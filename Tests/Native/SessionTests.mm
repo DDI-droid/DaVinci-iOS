@@ -95,6 +95,22 @@
     [self runScenario:dvt::works_alone_until_its_main_node_is_back];
 }
 
+- (void)testANewIPadAsksWhichBoardIsOpenAndOpensItsFolder {
+    [self runScenario:dvt::a_new_ipad_asks_which_board_is_open_and_opens_its_folder];
+}
+
+- (void)testTwoBoardsOfOneMainNodeStayApart {
+    [self runScenario:dvt::two_boards_of_one_main_node_stay_apart];
+}
+
+- (void)testTheLastBoardOpensWithNoMainNode {
+    [self runScenario:dvt::the_last_board_opens_with_no_main_node];
+}
+
+- (void)testDrawsWhicheverBoardTheMainNodeHasOpen {
+    [self runScenario:dvt::draws_whichever_board_the_main_node_has_open];
+}
+
 - (void)testDrawsAPencilStrokeAsItIsDrawn {
     [self runScenario:dvt::draws_a_pencil_stroke_as_it_is_drawn];
 }

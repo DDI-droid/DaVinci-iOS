@@ -48,7 +48,10 @@ git add Vendor/DaVinci
   view elements once; the main node makes its board element, names the scene's shaders on it, and draws there what agent
   code asks for.
 - **Files.** `Application Support/DaVinci`, out of backups: `Identity/` for the stack's key files, and
-  `Boards/<main node key>-<iPad key>/` with the saved world and the sync session file.
+  `Boards/<main node key>-<iPad key>/<board id>/` with a board's saved world and sync session file. One pairing covers
+  every board of a main node, which has one open at a time. The iPad opens the board it had last, with or without the main
+  node; when another one is open there it goes to that board's folder by itself, and changes not sent yet wait in the first.
+  A new iPad asks which board is open before it saves anything.
 - **Input.** Touch and the Pencil only. The board view reads every coalesced sample (predicted ones marked as preview
   only), Pencil hover, double-tap and squeeze, and the final values of estimated Pencil samples, and feeds the core's
   router, which runs the library's recognizers. Contact numbers carry the launch's number, so none repeats on the iPad.

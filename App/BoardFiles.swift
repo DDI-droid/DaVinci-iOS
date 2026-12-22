@@ -1,7 +1,7 @@
 import Foundation
 
 /// What this iPad keeps in Application Support/DaVinci, out of backups, since all of it belongs to this iPad's key: the
-/// key's own files, and a folder for the tree it shares with each main node.
+/// key's own files, and the boards it has opened on each main node.
 struct BoardFiles {
     let root: URL
 
@@ -17,8 +17,9 @@ struct BoardFiles {
 
     var identity: URL { root.appendingPathComponent("Identity", isDirectory: true) }
 
-    /// One folder per main node and iPad key: another address of the same main node is the same board.
-    func board(on node: MainNode, keyHash: String) -> URL {
+    /// The boards of one main node under one iPad key, each in a folder named by its id; another address of the same main
+    /// node has the same boards.
+    func boards(of node: MainNode, keyHash: String) -> URL {
         root.appendingPathComponent("Boards", isDirectory: true).appendingPathComponent("\(node.key)-\(keyHash)", isDirectory: true)
     }
 }

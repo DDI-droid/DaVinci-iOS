@@ -3,8 +3,10 @@
 #include <os/log.h>
 #include <time.h>
 
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 
 #include "davinci/net/limits.hpp"
 #include "network_setup.hpp"
@@ -13,8 +15,30 @@ namespace dvb {
 
 namespace {
 
-// The folder already belongs to one main node and one iPad, so the save needs no board id of its own.
-constexpr uint64_t kNoBoardId = 0;
+// Which of the boards was opened last.
+std::string last_file(const std::string& boards) { return boards + "/last"; }
+
+std::string hex_of(uint64_t id) {
+    char text[17];
+    std::snprintf(text, sizeof(text), "%016llx", (unsigned long long)id);
+    return text;
+}
+
+uint64_t last_board(const std::string& boards) {
+    uint64_t id = 0;
+    std::ifstream(last_file(boards)) >> std::hex >> id;
+    return id;
+}
+
+bool remember_board(const std::string& boards, uint64_t id) {
+    const std::string next = last_file(boards) + ".new";
+    std::ofstream out(next);
+    out << hex_of(id);
+    out.close();
+    std::error_code failed;
+    if (out) std::filesystem::rename(next, last_file(boards), failed);
+    return out && !failed;
+}
 
 std::string world_dir(const std::string& folder) { return folder + "/world"; }
 std::string session_file(const std::string& folder) { return folder + "/session"; }
@@ -40,29 +64,60 @@ BoardSession::BoardSession(Launch launch, Settings settings) : launch_(std::move
     address_ = launch_.main_node.substr(0, hash);
     if (hash != std::string::npos) main_key_ = launch_.main_node.substr(hash + 1);
     if (!write_identity(launch_.key, launch_.identity_dir, identity_)) identity_error_ = "this iPad's key cannot be written to " + launch_.identity_dir;
+    board_id_ = last_board(launch_.boards);
+    open();
+}
+
+BoardSession::~BoardSession() { close(); }
+
+void BoardSession::open() {
     open_world();
     open_link();
     library_ = std::make_unique<dv::board::Library>(*world_);
     library_->open();
-    saver_ = std::make_unique<dv::save::Saver>(*world_, world_dir(launch_.folder), kNoBoardId, settings_.save);
+    open_saver();
+    if (renderer_) renderer_->show(*world_, library_->order());
 }
 
-BoardSession::~BoardSession() { suspend(); }
+void BoardSession::close() {
+    suspend();
+    if (renderer_) renderer_->leave();
+    router_.reset();
+    holds_.reset();
+    library_.reset();
+    world_.reset();
+    parts_ = {};
+    parts_made_ = false;
+}
 
-// The saved copy if it reads back, else a fresh world that joins from the main node's copy; the session file keeps what was not sent.
-void BoardSession::open_world() {
+void BoardSession::open_board(uint64_t id) {
+    close();
+    board_id_ = id;
+    open();
+    if (!remember_board(launch_.boards, id)) settings_.report("board: " + last_file(launch_.boards) + " cannot be written; the next launch may open another board");
+}
+
+std::string BoardSession::folder() const { return launch_.boards + "/" + hex_of(board_id_); }
+
+// The saved copy if it reads back; without it the iPad joins from the main node's copy, and the session file keeps what was not sent.
+std::unique_ptr<dv::World> BoardSession::saved_world() {
     std::error_code ignored;
-    const std::string saved = world_dir(launch_.folder);
-    std::filesystem::create_directories(launch_.folder, ignored);
+    const std::string saved = world_dir(folder());
+    std::filesystem::create_directories(folder(), ignored);
     dv::save::Loaded loaded = dv::save::load(saved, fresh_world);
     if (!loaded.error.empty()) {
         settings_.report("board: the saved copy in " + saved + " cannot be read (" + loaded.error + "); joining afresh");
         std::filesystem::remove_all(saved, ignored);
     }
     if (!loaded.warning.empty()) settings_.report("board: " + loaded.warning);
-    world_ = loaded.world ? std::move(loaded.world) : fresh_world();
+    return std::move(loaded.world);
+}
+
+void BoardSession::open_world() {
+    if (board_id_) world_ = saved_world();
+    if (!world_) world_ = fresh_world();
     world_->on_error = settings_.report;
-    world_->payloads().backing = dv::save::payload_reader(saved);
+    if (board_id_) world_->payloads().backing = dv::save::payload_reader(world_dir(folder()));
     dv::register_framework(*world_);
 }
 
@@ -79,7 +134,8 @@ void BoardSession::open_link() {
     network.main_endpoint = address_ + "#" + main_key_;
     network_ = std::make_unique<dv::net::Network>(*world_, *stack_, std::move(network));
     dv::sync::SyncConfig sync;
-    sync.session_file = session_file(launch_.folder);
+    sync.board = board_id_;
+    if (board_id_) sync.session_file = session_file(folder());
     sync.timing = settings_.timing;
     sync_ = std::make_unique<dv::sync::TreeSync>(*world_, *network_, std::move(sync));
 }
@@ -88,6 +144,11 @@ void BoardSession::close_link() {
     sync_.reset();
     network_.reset();
     stack_.reset();
+}
+
+// A world saved before its board is known would be taken by any board, so there is no saver until then.
+void BoardSession::open_saver() {
+    if (board_id_) saver_ = std::make_unique<dv::save::Saver>(*world_, world_dir(folder()), board_id_, settings_.save);
 }
 
 // Closing the saver records a clean stop: iOS usually ends a suspended app without warning.
@@ -101,7 +162,7 @@ void BoardSession::suspend() {
 void BoardSession::resume() {
     if (!suspended()) return;
     open_link();
-    saver_ = std::make_unique<dv::save::Saver>(*world_, world_dir(launch_.folder), kNoBoardId, settings_.save);
+    open_saver();
 }
 
 void BoardSession::set_address(const std::string& address) {
@@ -117,7 +178,13 @@ void BoardSession::step() {
     tend_parts();
     if (router_) router_->tick(uptime_ns() - opened_ns_);
     world_->step();
+    if (const uint64_t open_there = board_id_ ? sync_->other_board() : sync_->board()) open_board(open_there);
     report_problem();
+}
+
+bool BoardSession::open_renderer(std::string* error) {
+    if (!renderer_ && (renderer_ = BoardRenderer::open(error))) renderer_->show(*world_, library_->order());
+    return renderer_ != nullptr;
 }
 
 std::string BoardSession::problem() const {

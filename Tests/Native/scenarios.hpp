@@ -27,6 +27,9 @@ void two_fingers_pan_and_zoom_the_view(Checks& c);
 void ink_text_and_an_image_from_the_main_node_arrive(Checks& c);
 void suspends_once_the_main_node_has_saved_everything_and_resumes(Checks& c);
 void a_relaunch_sends_changes_made_offline_and_catches_up(Checks& c);
+void a_new_ipad_asks_which_board_is_open_and_opens_its_folder(Checks& c);
+void two_boards_of_one_main_node_stay_apart(Checks& c);
+void the_last_board_opens_with_no_main_node(Checks& c);
 void a_main_node_that_answers_nothing_is_reported_once_and_joined_when_it_comes(Checks& c);
 void a_main_node_with_another_key_is_refused(Checks& c);
 void a_main_node_found_at_a_new_address_is_the_same_board(Checks& c);
@@ -37,6 +40,7 @@ void a_key_is_read_back_and_named_by_its_hash(Checks& c);
 void draws_what_the_main_node_makes_with_its_scene_over_the_boards_background(Checks& c);
 void draws_its_saved_board_with_no_main_node(Checks& c);
 void works_alone_until_its_main_node_is_back(Checks& c);
+void draws_whichever_board_the_main_node_has_open(Checks& c);
 void draws_a_pencil_stroke_as_it_is_drawn(Checks& c);
 
 } // namespace dvt

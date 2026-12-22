@@ -6,7 +6,6 @@
 
 namespace dvb {
 class Board;
-class BoardRenderer;
 class BoardSession;
 } // namespace dvb
 
@@ -48,9 +47,9 @@ struct InputSample {
 // The board the app shows; Swift holds it by reference count. Every call is made on the thread that steps it.
 class Board {
 public:
-    // key is this iPad's private key and launch this launch's number; the stack reads the key from identityDir; folder holds
-    // the saved world and the session file; mainNode is the main node as "host:port#key".
-    static Board* open(const char* key, uint32_t launch, const char* identityDir, const char* folder, const char* mainNode) SWIFT_RETURNS_RETAINED;
+    // key is this iPad's private key and launch this launch's number; the stack reads the key from identityDir; boardsDir holds
+    // a folder for each of the main node's boards; mainNode is the main node as "host:port#key".
+    static Board* open(const char* key, uint32_t launch, const char* identityDir, const char* boardsDir, const char* mainNode) SWIFT_RETURNS_RETAINED;
 
     void step();
     // Before the app may be suspended: write the session file, close the link, stop saving cleanly.
@@ -101,7 +100,6 @@ private:
     ~Board();
 
     BoardSession* session_;
-    BoardRenderer* renderer_ = nullptr;
     std::string problem_;
     std::atomic<uint32_t> refs_{1};
 
