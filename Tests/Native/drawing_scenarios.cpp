@@ -9,7 +9,6 @@
 #include "davinci/lib/media.hpp"
 #include "davinci/lib/text.hpp"
 #include "davinci/render/colour.hpp"
-#include "davinci/render/gpu_scene.hpp"
 #include "davinci/render/shader.hpp"
 #include "pictures.hpp"
 #include "rig.hpp"
@@ -63,10 +62,7 @@ bool give_scene(Checks& c, MainNode& node, dv::Id board) {
     const auto cull = import_shader(w, c.resources + "/scene_cull.shader");
     const auto draw = import_shader(w, c.resources + "/scene.shader");
     if (!DVT_EXPECT(c, cull && draw)) return false;
-    dv::order::Index order;
-    GpuScene kinds(w, order);
-    add_ready_made_makers(kinds);
-    w.set(board, SceneName{put(w, scene_description(*cull, *draw, kinds.kinds()))});
+    w.set(board, SceneShaders{*cull, *draw});
     return true;
 }
 
@@ -98,9 +94,9 @@ public:
 
     // One frame with everything in it drawn, or nothing while something still has to arrive; `last` says what.
     std::optional<Pixels> draw() {
-        const SceneName* scene = ipad_.world().get<SceneName>(ipad_.board());
+        const SceneShaders* scene = ipad_.world().get<SceneShaders>(ipad_.board());
         if (!renderer_ || !scene) return std::nullopt;
-        renderer_->set_scene(scene->description);
+        renderer_->use_scene(scene->cull, scene->draw);
         const RenderResult result = renderer_->draw(ipad_.view(), ipad_.background(), target_, kWidth, kHeight);
         last = !result.failed.empty() ? result.failed : !result.refused.empty() ? result.refused.front().reason : std::string();
         if (!last.empty()) return std::nullopt;

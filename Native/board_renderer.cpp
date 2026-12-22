@@ -1,6 +1,7 @@
 #include "board_renderer.hpp"
 
 #include "davinci/render/colour.hpp"
+#include "davinci/render/gpu_scene.hpp"
 
 namespace dvb {
 
@@ -14,11 +15,22 @@ constexpr uint32_t kIPadMethods = 1u << uint32_t(dv::RenderMethod::IPadNative);
 } // namespace
 
 BoardRenderer::BoardRenderer(dv::World& w, std::unique_ptr<MetalDevice> device, const dv::order::Index& order)
-    : device_(std::move(device)), renderer_(w, *device_, order) {}
+    : world_(w), device_(std::move(device)), renderer_(w, *device_, order) {}
 
 std::unique_ptr<BoardRenderer> BoardRenderer::open(dv::World& w, const dv::order::Index& order, std::string* error) {
     std::unique_ptr<MetalDevice> device = MetalDevice::open(error);
     return device ? std::unique_ptr<BoardRenderer>(new BoardRenderer(w, std::move(device), order)) : nullptr;
+}
+
+// The description is this iPad's own and no component names it, so it is pinned while in use.
+void BoardRenderer::use_scene(dv::Hash128 cull, dv::Hash128 draw) {
+    if (cull == cull_ && draw == draw_) return;
+    if (scene_) world_.payloads().pin(scene_, false);
+    cull_ = cull;
+    draw_ = draw;
+    scene_ = put(world_, scene_description(cull, draw, renderer_.scene().kinds()));
+    world_.payloads().pin(scene_, true);
+    renderer_.set_scene(scene_);
 }
 
 RenderResult BoardRenderer::draw(const ViewParams& view, dv::Vec4 background, void* texture, uint32_t width, uint32_t height) {
