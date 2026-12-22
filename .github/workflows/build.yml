@@ -1,19 +1,100 @@
 name: build
 
-# Builds the iPad app as an unsigned IPA, with the core compiled in from the Vendor/DaVinci submodule, and runs the
-# tests on an iPad simulator. The repository variable DAVINCI_NODE ("host:port") bakes the dev node's address in.
+# Builds the iPad app as an unsigned IPA and runs the tests on an iPad simulator, with the core of Vendor/DaVinci built by
+# its own CMake. The repository variable DAVINCI_NODE (the main node's pairing link or "host:port#key") bakes a node in.
 on:
   push: {}
   workflow_dispatch: {}
 
 jobs:
+  # The core for the iPad and for the simulator, kept until the submodule or the script changes.
+  core:
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [iphoneos, iphonesimulator]
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: What the core's build depends on
+        id: core
+        run: echo "commit=$(git rev-parse HEAD:Vendor/DaVinci)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: built
+        with:
+          path: build/core/${{ matrix.sdk }}
+          key: core-${{ matrix.sdk }}-${{ steps.core.outputs.commit }}-${{ hashFiles('Tools/build-core.sh') }}
+      - uses: actions/cache@v4
+        if: steps.built.outputs.cache-hit != 'true'
+        with:
+          path: ~/openssl-apple
+          key: openssl-3.5.10-${{ matrix.sdk }}-${{ runner.arch }}-${{ hashFiles('Vendor/DaVinci/.github/apple/openssl.sh') }}
+      - name: Build the core
+        if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          xcodebuild -version
+          brew install ninja
+          bash Tools/build-core.sh ${{ matrix.sdk }}
+
+  # The scene shaders as the main node compiles them, for the drawing tests only: the app gets its scene from its main node.
+  shaders:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SLANG_VERSION: "2026.23.1"
+      SLANG_SHA256: "1027518f8cb6930142f5dd6323bb22151c6cf0faa24dd0cd83c80f3ee8522f42"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: What the shaders depend on
+        id: core
+        run: echo "commit=$(git rev-parse HEAD:Vendor/DaVinci)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: built
+        with:
+          path: build/shaders
+          key: shaders-${{ steps.core.outputs.commit }}-${{ hashFiles('Tools/SceneShaders/*') }}
+      - name: Slang
+        if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq -o Acquire::Retries=3
+          sudo apt-get install -y -qq ninja-build
+          curl -sSL -o slang.tar.gz "https://github.com/shader-slang/slang/releases/download/v${SLANG_VERSION}/slang-${SLANG_VERSION}-linux-x86_64-glibc-2.28.tar.gz"
+          echo "${SLANG_SHA256}  slang.tar.gz" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/slang" && tar xzf slang.tar.gz -C "$RUNNER_TEMP/slang"
+      - name: Compile the scene shaders
+        if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          cmake -S Tools/SceneShaders -B build/shader-tool -G Ninja -DCMAKE_BUILD_TYPE=Release "-DDV_SLANG_DIR=$RUNNER_TEMP/slang"
+          cmake --build build/shader-tool --target scene-shaders -j 4
+          ./build/shader-tool/scene-shaders build/shaders
+      - uses: actions/upload-artifact@v7
+        with:
+          name: scene-shaders
+          path: build/shaders
+          if-no-files-found: error
+
   ipa:
+    needs: core
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+
+      - name: What the core's build depends on
+        id: core
+        run: echo "commit=$(git rev-parse HEAD:Vendor/DaVinci)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with:
+          path: build/core/iphoneos
+          key: core-iphoneos-${{ steps.core.outputs.commit }}-${{ hashFiles('Tools/build-core.sh') }}
+          fail-on-cache-miss: true
 
       - name: Toolchain
         run: |
@@ -30,8 +111,8 @@ jobs:
             -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
-            build 2>&1 | tee build.log | grep -E "error:|warning:|BUILD (SUCCEEDED|FAILED)" || true
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} "DAVINCI_NODE=${{ vars.DAVINCI_NODE }}" \
+            build 2>&1 | tee build.log | grep -E "error:|warning:|Undefined symbols|referenced from|BUILD (SUCCEEDED|FAILED)" || true
           # the filter above never fails the step, so check the result and the app's binary explicitly
           grep -q "BUILD SUCCEEDED" build.log
           test -f build/Build/Products/Release-iphoneos/DaVinci.app/DaVinci
@@ -56,12 +137,26 @@ jobs:
           path: build.log
 
   tests:
+    needs: [core, shaders]
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+
+      - name: What the core's build depends on
+        id: core
+        run: echo "commit=$(git rev-parse HEAD:Vendor/DaVinci)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with:
+          path: build/core/iphonesimulator
+          key: core-iphonesimulator-${{ steps.core.outputs.commit }}-${{ hashFiles('Tools/build-core.sh') }}
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@v7
+        with:
+          name: scene-shaders
+          path: build/shaders
 
       - name: Toolchain
         run: |
@@ -87,12 +182,16 @@ jobs:
 
       - name: Build for testing
         run: |
-          xcodebuild build-for-testing -project DaVinci.xcodeproj -scheme DaVinci             -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build             2>&1 | tee build-tests.log | grep -E "error:|TEST BUILD" || true
+          xcodebuild build-for-testing -project DaVinci.xcodeproj -scheme DaVinci \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build \
+            2>&1 | tee build-tests.log | grep -E "error:|Undefined symbols|referenced from|TEST BUILD" || true
           grep -q "TEST BUILD SUCCEEDED" build-tests.log
 
       - name: Test
         run: |
-          xcodebuild test-without-building -project DaVinci.xcodeproj -scheme DaVinci             -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build             2>&1 | tee test.log | grep -E "Test Case|error:|session report|DAVINCI_DEVICE_KEY|TEST EXECUTE" || true
+          xcodebuild test-without-building -project DaVinci.xcodeproj -scheme DaVinci \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build \
+            2>&1 | tee test.log | grep -E "Test Case|error:|session report|DAVINCI_DEVICE_KEY|TEST EXECUTE" || true
           grep -q "TEST EXECUTE SUCCEEDED" test.log
 
       # Keychain items outlive the app by observed behaviour, not contract, so every run checks it.
@@ -101,7 +200,10 @@ jobs:
           key=$(grep -o "DAVINCI_DEVICE_KEY=[0-9a-f]*" test.log | head -n 1 | cut -d= -f2)
           test -n "$key"
           xcrun simctl uninstall "${{ steps.sim.outputs.udid }}" com.ddidroid.davinci
-          TEST_RUNNER_DAVINCI_EXPECT_KEY="$key" xcodebuild test-without-building -project DaVinci.xcodeproj -scheme DaVinci             -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build             -only-testing:DaVinciTests/DeviceKeyTests/testTheAppKeySurvivesAReinstall             2>&1 | tee reinstall.log | grep -E "Test Case|error:|DAVINCI_DEVICE_KEY|TEST EXECUTE" || true
+          TEST_RUNNER_DAVINCI_EXPECT_KEY="$key" xcodebuild test-without-building -project DaVinci.xcodeproj -scheme DaVinci \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build \
+            -only-testing:DaVinciTests/DeviceKeyTests/testTheAppKeySurvivesAReinstall \
+            2>&1 | tee reinstall.log | grep -E "Test Case|error:|DAVINCI_DEVICE_KEY|TEST EXECUTE" || true
           grep -q "TEST EXECUTE SUCCEEDED" reinstall.log
           grep -q "DAVINCI_DEVICE_KEY=$key" reinstall.log
 

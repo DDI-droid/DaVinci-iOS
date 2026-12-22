@@ -12,64 +12,34 @@ settings:
     CLANG_CXX_LANGUAGE_STANDARD: c++20
     SWIFT_OBJC_INTEROP_MODE: objcxx
     SWIFT_INCLUDE_PATHS: $(SRCROOT)/Bridge
-    # The dev node's address ("host:port") baked into the build; empty keeps the board offline.
+    # The main node baked into the build, as its pairing link or "host:port#key"; empty waits for a pairing link.
     DAVINCI_NODE: ""
+    # Tools/build-core.sh puts the core and its libraries here, built by the core's own CMake.
+    DAVINCI_CORE: $(SRCROOT)/build/core/$(PLATFORM_NAME)
+    HEADER_SEARCH_PATHS:
+      - $(SRCROOT)/Vendor/DaVinci/core
+      - $(SRCROOT)/Vendor/DaVinci/core/include
+      - $(SRCROOT)/Vendor/DaVinci/third_party/xxhash
+      - $(DAVINCI_CORE)/include
+      - $(SRCROOT)/Native
+    LIBRARY_SEARCH_PATHS:
+      - $(inherited)
+      - $(DAVINCI_CORE)
+    # What the core's own targets compile their users with (dv_xxhash, dv_exact_float).
+    GCC_PREPROCESSOR_DEFINITIONS:
+      - $(inherited)
+      - XXH_INLINE_ALL
+    OTHER_CFLAGS:
+      - $(inherited)
+      - -ffp-contract=off
 targets:
-  # All of the app's C++: the core and its libraries, the iPad's board session and dev link, and the classes Swift calls.
+  # The app's own C++: the iPad's board session and renderer, and the classes Swift calls. The core is linked from build/core.
   DaVinciNative:
     type: library.static
     platform: iOS
     sources:
-      - path: Vendor/DaVinci/core/src
-        name: Core
-      # The core's libraries, as core/CMakeLists.txt builds them.
-      - path: Vendor/DaVinci/third_party/harfbuzz/src
-        name: HarfBuzz
-        compilerFlags: [-w]
-        includes:
-          - harfbuzz.cc
-          - hb-gpu.cc
-          - hb-gpu-draw.cc
-          - hb-gpu-paint.cc
-      - path: Vendor/DaVinci/third_party/sheenbidi/Source/SheenBidi.c
-        name: SheenBidi
-        compilerFlags: [-w, -DSB_CONFIG_UNITY]
-      - path: Vendor/DaVinci/third_party/libunibreak/src
-        name: libunibreak
-        compilerFlags: [-w]
-        includes:
-          - unibreakbase.c
-          - unibreakdef.c
-          - linebreak.c
-          - linebreakdata.c
-          - linebreakdef.c
-          - eastasianwidthdef.c
-          - emojidef.c
-      # The iPad's Metal backend from the core, Objective-C++ with ARC as core/CMakeLists.txt builds it.
-      - path: Vendor/DaVinci/core/apple
-        name: Metal
-        compilerFlags: [-fobjc-arc]
       - path: Native
       - path: Bridge
-    settings:
-      base:
-        HEADER_SEARCH_PATHS:
-          - $(SRCROOT)/Vendor/DaVinci/core
-          - $(SRCROOT)/Vendor/DaVinci/core/include
-          - $(SRCROOT)/Vendor/DaVinci/third_party/xxhash
-          - $(SRCROOT)/Vendor/DaVinci/third_party/harfbuzz/src
-          - $(SRCROOT)/Vendor/DaVinci/third_party/sheenbidi/Headers
-          - $(SRCROOT)/Vendor/DaVinci/third_party/libunibreak/src
-          - $(SRCROOT)/Vendor/DaVinci/third_party/stb
-          - $(SRCROOT)/Vendor/DaVinci/third_party/cgltf
-          - $(SRCROOT)/Native
-        GCC_PREPROCESSOR_DEFINITIONS:
-          - $(inherited)
-          - XXH_INLINE_ALL
-        # Floats match the node's to the bit: no fused multiply-adds, as the core builds everywhere (dv_exact_float).
-        OTHER_CFLAGS:
-          - $(inherited)
-          - -ffp-contract=off
   DaVinci:
     type: application
     platform: iOS
@@ -79,6 +49,7 @@ targets:
       - target: DaVinciNative
       - sdk: Network.framework
       - sdk: Metal.framework
+      - sdk: QuartzCore.framework
     scheme:
       testTargets:
         - DaVinciTests
@@ -87,6 +58,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ddidroid.davinci
         PRODUCT_NAME: DaVinci
+        OTHER_LDFLAGS: [$(inherited), -ldavinci_core]
     info:
       path: App/Info.plist
       properties:
@@ -124,24 +96,24 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/DaVinci.app/DaVinci
         BUNDLE_LOADER: $(TEST_HOST)
-  # The board session and dev link against a node in the same process; no host app, so the C++ is linked once.
+  # The board session and renderer against a main node in the same process; no host app, so the C++ is linked once.
   DaVinciNativeTests:
     type: bundle.unit-test
     platform: iOS
     sources:
       - path: Tests/Native
+      # The scene shaders CI compiles, which the tests' main node writes into the iPad's tree.
+      - path: build/shaders
+        buildPhase: resources
+        optional: true
     dependencies:
       - target: DaVinciNative
       - sdk: Network.framework
       - sdk: Metal.framework
+      - sdk: QuartzCore.framework
+      - sdk: UIKit.framework
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ddidroid.davinci.nativetests
         GENERATE_INFOPLIST_FILE: YES
-        HEADER_SEARCH_PATHS:
-          - $(SRCROOT)/Vendor/DaVinci/core
-          - $(SRCROOT)/Vendor/DaVinci/core/include
-          - $(SRCROOT)/Native
-        OTHER_CFLAGS:
-          - $(inherited)
-          - -ffp-contract=off
+        OTHER_LDFLAGS: [$(inherited), -ldavinci_core]
