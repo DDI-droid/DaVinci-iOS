@@ -6,7 +6,7 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 ## Written
 
 - Build route: `Tools/build-core.sh` runs the core's own CMake; `Tools/SceneShaders` compiles the scene shaders for the tests on Linux. Both work in CI.
-- `Vendor/DaVinci` pinned to `pi/N4` head 87554a9.
+- `Vendor/DaVinci` pinned to `pi/N4` head ccc4ffd.
 - `Native/`: `network_setup` (key, certificate, queue limits), `board_session` (world, QUIC, network, tree sync, saver, parts, router), `board_renderer`. `nw_link` is gone.
 - `Bridge/`: the board without a mouse or a dev link; keys and hashes.
 - `App/`: `Keychain`, `DeviceKey`, `MainNode`, `Pairing`, `NodeFinder`, `BoardFiles`, `BoardHost`, `BoardView`, `FrameLink`, `BoardViewController`.

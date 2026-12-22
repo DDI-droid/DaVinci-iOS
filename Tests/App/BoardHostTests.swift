@@ -1,4 +1,3 @@
-import CxxStdlib
 import XCTest
 
 @testable import DaVinci
@@ -45,8 +44,8 @@ final class BoardHostTests: XCTestCase {
         XCTAssertEqual(host.node, node)
         rig.browser.advertise(key: node.key, at: "127.0.0.1:10")
         XCTAssertEqual(host.node.address, "127.0.0.1:10")
-        XCTAssertEqual(String(host.board.address()), "127.0.0.1:10")
         XCTAssertEqual(try SavedMainNode(service: rig.service).load(), host.node)
+        XCTAssertTrue(tick(host) { host.problem.contains("127.0.0.1:10 ") }, host.problem)
 
         host.enterBackground()
         XCTAssertFalse(host.isLookingForNode)
