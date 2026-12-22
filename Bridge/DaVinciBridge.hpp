@@ -1,10 +1,12 @@
 #pragma once
 #include <atomic>
 #include <cstdint>
+#include <string>
 #include <swift/bridging>
 
 namespace dvb {
 class Board;
+class BoardRenderer;
 class BoardSession;
 } // namespace dvb
 
@@ -13,9 +15,14 @@ void dvbRelease(dvb::Board* board);
 
 namespace dvb {
 
+// A new private key for this iPad as PEM text; empty when it cannot be made.
+std::string makeKey();
+// The key's hash, the name the main node knows this iPad by; empty when the text holds no key.
+std::string keyHash(const std::string& pem);
+
 // Names are lower camel case so Swift sees the same names whichever way it imports them.
 enum class InputKind : uint8_t { pointer, settle, pencilTap, pencilSqueeze };
-enum class InputSource : uint8_t { finger, pencil, mouse };
+enum class InputSource : uint8_t { finger, pencil };
 enum class InputPhase : uint8_t { down, move, up, cancel, hover, hoverEnd };
 
 // One input sample as UIKit reports it: screen points, and the uptime clock of UIKit's events in seconds.
@@ -41,40 +48,55 @@ struct InputSample {
 // The board the app shows; Swift holds it by reference count. Every call is made on the thread that steps it.
 class Board {
 public:
-    // deviceKey is this iPad's lasting id and launch this launch's number; folder holds the board's saved world and
-    // session file.
-    static Board* open(uint64_t deviceKey, uint32_t launch, const char* folder) SWIFT_RETURNS_RETAINED;
+    // key is this iPad's private key and launch this launch's number; the stack reads the key from identityDir; folder holds
+    // the saved world and the session file; mainNode is the main node as "host:port#key".
+    static Board* open(const char* key, uint32_t launch, const char* identityDir, const char* folder, const char* mainNode) SWIFT_RETURNS_RETAINED;
 
-    // Where the node listens; an empty host keeps the board offline.
-    void setNode(const char* host, uint16_t port);
     void step();
-    // Before the app may be suspended: stop dialing, close the link, make everything durable.
+    // Before the app may be suspended: write the session file, close the link, stop saving cleanly.
     void suspend();
     void resume();
     bool suspended() const;
-    // The node holds every change this iPad made, on disk.
+    // The main node has saved every change this iPad made.
     bool drained() const;
-    bool online() const;
+    // The link is up and this iPad's tree holds the main node's copy.
     bool joined() const;
+    // Why the main node is not reached; empty while joined or before the first attempt ends.
+    std::string problem() const;
+    // Where the main node is dialed, "host:port", and a new place to find the same main node.
+    std::string address() const;
+    void setAddress(const char* address);
     uint16_t device() const;
     uint64_t elementCount() const;
-    // The latest board step this iPad applied.
+    // The latest main-node step this iPad applied.
     uint64_t boardStep() const;
     float stepsPerSecond() const;
 
     void feed(const InputSample& sample);
     // After a frame is presented: input from now on carries the board step it showed.
     void frameShown();
-    // The view's size in points and its pixels per point.
-    void setScreen(float width, float height, float scale);
+    // The view's size in points, its pixels per point and the display's frames per second.
+    void setScreen(float width, float height, float scale, float refresh);
     // The person's system setting that only Apple Pencil draws.
     void setPencilOnlyDraws(bool on);
+
+    // Opens the GPU for drawing; false, with renderProblem() saying why, when it cannot.
+    bool openRenderer();
+    // The id<MTLDevice> the board draws with, for the display layer; null until openRenderer succeeds.
+    void* gpu() const;
+    // Draws the board as this iPad's view shows it into a display texture (an id<MTLTexture>) of width x height pixels
+    // in the working format; false, with renderProblem() saying why, when the device failed the frame.
+    bool draw(void* texture, uint32_t width, uint32_t height);
+    // Why drawing could not open, the last frame failed, or the first element it refused; empty when none.
+    std::string renderProblem() const;
 
 private:
     explicit Board(BoardSession* session) : session_(session) {}
     ~Board();
 
     BoardSession* session_;
+    BoardRenderer* renderer_ = nullptr;
+    std::string problem_;
     std::atomic<uint32_t> refs_{1};
 
     friend void ::dvbRetain(Board*);

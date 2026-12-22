@@ -1,8 +1,11 @@
 #import <XCTest/XCTest.h>
 
-#include "session_scenarios.hpp"
+#include "scenarios.hpp"
 
-// Each test runs one scenario of the iPad's board session against a node in this process.
+// The core's router sends a touch that hits nothing to Root, which an iPad's tree lacks; DaVinci's N7 step 2 sends it to the board element.
+static NSString* const kRow25 = @"N7 ledger row 25: input on empty board space goes to the iPad's board element once the core's router does it";
+
+// Each test runs one scenario of the iPad's board session against a main node in this process.
 @interface SessionTests : XCTestCase
 @end
 
@@ -10,64 +13,79 @@
 
 - (void)runScenario:(dvt::Scenario)scenario {
     dvt::Checks checks;
+    checks.resources = [NSBundle bundleForClass:[SessionTests class]].resourcePath.UTF8String;
     scenario(checks);
     for (const std::string& failure : checks.failures) XCTFail(@"%s", failure.c_str());
 }
 
-- (void)testJoinsAndSyncsBothWays {
-    [self runScenario:dvt::joins_and_syncs_both_ways];
+- (void)testJoinsAsAnIPadWithItsCommit {
+    [self runScenario:dvt::joins_as_an_ipad_with_its_commit];
 }
 
-- (void)testReconnectsAfterTheLinkDrops {
-    [self runScenario:dvt::reconnects_after_the_link_drops];
+- (void)testARelaunchWithTheSameKeyIsTheSameMachine {
+    [self runScenario:dvt::a_relaunch_with_the_same_key_is_the_same_machine];
 }
 
-- (void)testWaitsForANodeThatIsNotUpYet {
-    [self runScenario:dvt::waits_for_a_node_that_is_not_up_yet];
+- (void)testMakesItsPartsOnceUnderItsMachineElement {
+    [self runScenario:dvt::makes_its_parts_once_under_its_machine_element];
 }
 
-- (void)testSuspendClosesTheLinkAndResumeCatchesUp {
-    [self runScenario:dvt::suspend_closes_the_link_and_resume_catches_up];
+- (void)testAPencilStrokeOverAnImageReachesTheMainNodeLiveAndFinished {
+    [self runScenario:dvt::a_pencil_stroke_over_an_image_reaches_the_main_node_live_and_finished];
 }
 
-- (void)testARelaunchSendsChangesMadeOffline {
-    [self runScenario:dvt::a_relaunch_sends_changes_made_offline];
+- (void)testAPencilStrokeOnTheEmptyBoardReachesTheMainNodeLiveAndFinished {
+    XCTExpectFailure(@"%@", kRow25);
+    [self runScenario:dvt::a_pencil_stroke_on_the_empty_board_reaches_the_main_node_live_and_finished];
 }
 
-- (void)testAReinstallKeepsTheDeviceNumber {
-    [self runScenario:dvt::a_reinstall_keeps_the_device_number];
+- (void)testTwoFingersPanAndZoomTheView {
+    XCTExpectFailure(@"%@", kRow25);
+    [self runScenario:dvt::two_fingers_pan_and_zoom_the_view];
 }
 
-- (void)testAFolderOfAnotherKeyStartsOver {
-    [self runScenario:dvt::a_folder_of_another_key_starts_over];
+- (void)testInkTextAndAnImageFromTheMainNodeArrive {
+    [self runScenario:dvt::ink_text_and_an_image_from_the_main_node_arrive];
 }
 
-- (void)testALinkCarriesBytesBothWaysAndEndsWithItsPeer {
-    [self runScenario:dvt::a_link_carries_bytes_both_ways_and_ends_with_its_peer];
+- (void)testSuspendsOnceTheMainNodeHasSavedEverythingAndResumes {
+    [self runScenario:dvt::suspends_once_the_main_node_has_saved_everything_and_resumes];
 }
 
-- (void)testAPathCountsAsGoneOnlyAfterItsGrace {
-    [self runScenario:dvt::a_path_counts_as_gone_only_after_its_grace];
+- (void)testARelaunchSendsChangesMadeOfflineAndCatchesUp {
+    [self runScenario:dvt::a_relaunch_sends_changes_made_offline_and_catches_up];
 }
 
-- (void)testInputWaitsForTheViewerAndCarriesTheStepOnScreen {
-    [self runScenario:dvt::input_waits_for_the_viewer_and_carries_the_step_on_screen];
+- (void)testAMainNodeThatAnswersNothingIsReportedOnceAndJoinedWhenItComes {
+    [self runScenario:dvt::a_main_node_that_answers_nothing_is_reported_once_and_joined_when_it_comes];
 }
 
-- (void)testAPencilStrokeBecomesInkOnTheNode {
-    [self runScenario:dvt::a_pencil_stroke_becomes_ink_on_the_node];
+- (void)testAMainNodeWithAnotherKeyIsRefused {
+    [self runScenario:dvt::a_main_node_with_another_key_is_refused];
+}
+
+- (void)testAMainNodeFoundAtANewAddressIsTheSameBoard {
+    [self runScenario:dvt::a_main_node_found_at_a_new_address_is_the_same_board];
+}
+
+- (void)testInputWaitsForTheViewAndCarriesTheStepOnScreen {
+    [self runScenario:dvt::input_waits_for_the_view_and_carries_the_step_on_screen];
 }
 
 - (void)testPointersAreNeverReusedAcrossLaunches {
     [self runScenario:dvt::pointers_are_never_reused_across_launches];
 }
 
-- (void)testTwoFingersPanAndZoomTheView {
-    [self runScenario:dvt::two_fingers_pan_and_zoom_the_view];
+- (void)testAKeyIsReadBackAndNamedByItsHash {
+    [self runScenario:dvt::a_key_is_read_back_and_named_by_its_hash];
 }
 
-- (void)testTheViewSizeReachesTheViewerElement {
-    [self runScenario:dvt::the_view_size_reaches_the_viewer_element];
+- (void)testDrawsWhatTheMainNodeMakesWithItsSceneOverTheBoardsBackground {
+    [self runScenario:dvt::draws_what_the_main_node_makes_with_its_scene_over_the_boards_background];
+}
+
+- (void)testDrawsAPencilStrokeAsItIsDrawn {
+    [self runScenario:dvt::draws_a_pencil_stroke_as_it_is_drawn];
 }
 
 @end

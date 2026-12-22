@@ -22,12 +22,12 @@ jobs:
       - name: What the core's build depends on
         id: core
         run: echo "commit=$(git rev-parse HEAD:Vendor/DaVinci)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         id: built
         with:
           path: build/core/${{ matrix.sdk }}
           key: core-${{ matrix.sdk }}-${{ steps.core.outputs.commit }}-${{ hashFiles('Tools/build-core.sh') }}
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         if: steps.built.outputs.cache-hit != 'true'
         with:
           path: ~/openssl-apple
@@ -53,7 +53,7 @@ jobs:
       - name: What the shaders depend on
         id: core
         run: echo "commit=$(git rev-parse HEAD:Vendor/DaVinci)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         id: built
         with:
           path: build/shaders
@@ -90,7 +90,7 @@ jobs:
       - name: What the core's build depends on
         id: core
         run: echo "commit=$(git rev-parse HEAD:Vendor/DaVinci)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: build/core/iphoneos
           key: core-iphoneos-${{ steps.core.outputs.commit }}-${{ hashFiles('Tools/build-core.sh') }}
@@ -148,7 +148,7 @@ jobs:
       - name: What the core's build depends on
         id: core
         run: echo "commit=$(git rev-parse HEAD:Vendor/DaVinci)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: build/core/iphonesimulator
           key: core-iphonesimulator-${{ steps.core.outputs.commit }}-${{ hashFiles('Tools/build-core.sh') }}
@@ -189,7 +189,7 @@ jobs:
 
       - name: Test
         run: |
-          xcodebuild test-without-building -project DaVinci.xcodeproj -scheme DaVinci \
+          TEST_RUNNER_DAVINCI_PICTURES="$PWD/build/pictures" xcodebuild test-without-building -project DaVinci.xcodeproj -scheme DaVinci \
             -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build \
             2>&1 | tee test.log | grep -E "Test Case|error:|session report|DAVINCI_DEVICE_KEY|TEST EXECUTE" || true
           grep -q "TEST EXECUTE SUCCEEDED" test.log
@@ -206,6 +206,13 @@ jobs:
             2>&1 | tee reinstall.log | grep -E "Test Case|error:|DAVINCI_DEVICE_KEY|TEST EXECUTE" || true
           grep -q "TEST EXECUTE SUCCEEDED" reinstall.log
           grep -q "DAVINCI_DEVICE_KEY=$key" reinstall.log
+
+      # What the drawing tests drew, for a person to look at.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: board-pictures
+          path: build/pictures
 
       - uses: actions/upload-artifact@v7
         if: always()

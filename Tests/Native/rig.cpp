@@ -1,0 +1,143 @@
+#include "rig.hpp"
+
+#include <atomic>
+#include <cstdio>
+#include <filesystem>
+
+#include "network_setup.hpp"
+#include "stand_ins.hpp"
+
+namespace dvt {
+
+namespace {
+
+// Each iPad's stack retries sooner than the app's, so a test does not wait seconds between attempts.
+void retry_quickly(dv::net::QuicConfig& quic) {
+    quic.handshake_timeout_ms = 1500;
+    quic.reconnect_min_ms = 50;
+    quic.reconnect_max_ms = 500;
+}
+
+void print(const std::string& m) { std::fprintf(stderr, "session report: %s\n", m.c_str()); }
+
+constexpr int kSamples = 24;
+constexpr int kFirstSamples = 16;
+constexpr float kPressure = 0.5f;
+
+} // namespace
+
+bool Checks::expect(bool ok, const char* what, int line) {
+    if (!ok) failures.push_back("line " + std::to_string(line) + ": " + what);
+    return ok;
+}
+
+Folder::Folder() {
+    static std::atomic<uint32_t> made{0};
+    auto stamp = std::to_string(Clock::now().time_since_epoch().count()) + "-" + std::to_string(made++);
+    path = (std::filesystem::temp_directory_path() / ("dvt-" + stamp)).string();
+    std::filesystem::create_directories(path);
+}
+
+Folder::~Folder() {
+    std::error_code ignored;
+    std::filesystem::remove_all(path, ignored);
+}
+
+MainNode::MainNode(std::string key, const std::string& listen) : key_(key.empty() ? dvb::make_key() : std::move(key)), world_(dv::World::create(dv::kNodeDevice)) {
+    world_->on_error = print;
+    dv::register_framework(*world_);
+    start(listen);
+}
+
+void MainNode::start(const std::string& listen) {
+    dv::net::QuicConfig quic;
+    quic.limits = dvb::queue_limits();
+    dvb::write_identity(key_, folder_.path + "/identity", quic.identity);
+    quic.accept_peer = dv::net::Network::peer_hook(true);
+    quic.listen = {listen};
+    stack_ = std::make_unique<dv::net::QuicStack>(std::move(quic));
+    if (!stack_->error().empty()) print("the main node: " + stack_->error());
+    dv::net::NetworkConfig network;
+    network.main = true;
+    network_ = std::make_unique<dv::net::Network>(*world_, *stack_, network);
+    if (!library_) {
+        library_ = std::make_unique<dv::board::Library>(*world_);
+        library_->open();
+        saver_ = std::make_unique<dv::save::Saver>(*world_, folder_.path + "/board", 7);
+    }
+    dv::sync::SyncConfig sync;
+    sync.main = true;
+    sync_ = std::make_unique<dv::sync::TreeSync>(*world_, *network_, sync);
+}
+
+void MainNode::stop() {
+    sync_.reset();
+    network_.reset();
+    stack_.reset();
+}
+
+const std::string& ipad_key() {
+    static const std::string key = dvb::make_key();
+    return key;
+}
+
+std::unique_ptr<dvb::BoardSession> open_ipad(const Folder& folder, const std::string& endpoint, const std::string& key,
+                                             std::function<void(const std::string&)> report) {
+    static std::atomic<uint32_t> launches{0};
+    dvb::BoardSession::Settings settings;
+    settings.tune = retry_quickly;
+    settings.report = report ? std::move(report) : print;
+    return std::make_unique<dvb::BoardSession>(dvb::Launch{key, folder.path + "/identity", folder.path + "/board", endpoint, ++launches}, settings);
+}
+
+void run_for(MainNode* node, dvb::BoardSession& ipad, Clock::duration span) {
+    const auto end = Clock::now() + span;
+    run_until(node, ipad, [&] { return Clock::now() >= end; }, span + kPatience);
+}
+
+bool settle(Checks& c, MainNode& node, dvb::BoardSession& ipad) {
+    if (run_until(&node, ipad, [&] { return ipad.joined() && ipad.drained(); })) return true;
+    c.failures.push_back("the iPad did not settle: " + ipad.problem() + "; its sync: " + (ipad.sync() ? ipad.sync()->describe() : "none"));
+    return false;
+}
+
+dv::Id ready_board(Checks& c, MainNode& node, dvb::BoardSession& ipad) {
+    ipad.set_screen(kScreen, kScale, kRefresh);
+    if (!settle(c, node, ipad)) return {};
+    const dv::Id board = make_board(node.world(), ipad.machine());
+    if (!DVT_EXPECT(c, run_until(&node, ipad, [&] { return ipad.board() == board && ipad.router(); }))) return {};
+    run_for(&node, ipad, std::chrono::milliseconds(50));
+    ipad.frame_shown();
+    return board;
+}
+
+dv::input::Input touch(dv::input::Phase phase, uint32_t pointer, float x, float y, uint64_t time_ns, float pressure) {
+    dv::input::Input in;
+    in.kind = dv::input::Kind::Pointer;
+    in.phase = phase;
+    in.pointer = pointer;
+    in.screen = {x, y};
+    in.time_ns = time_ns;
+    in.pressure = pressure;
+    return in;
+}
+
+void PencilLine::begin(dvb::BoardSession& ipad) const {
+    ipad.feed(touch(dv::input::Phase::Down, pointer, from.x, from.y, 0, kPressure), dv::input::Source::Pencil);
+    for (int i = 1; i <= kFirstSamples; ++i) {
+        const float t = float(i) / kSamples;
+        ipad.feed(touch(dv::input::Phase::Move, pointer, from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, kSampleGapNs * uint64_t(i), kPressure),
+                  dv::input::Source::Pencil);
+    }
+}
+
+void PencilLine::finish(dvb::BoardSession& ipad) const {
+    for (int i = kFirstSamples + 1; i <= kSamples; ++i) {
+        const float t = float(i) / kSamples;
+        const auto phase = i == kSamples ? dv::input::Phase::Up : dv::input::Phase::Move;
+        ipad.feed(touch(phase, pointer, from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, kSampleGapNs * uint64_t(i), kPressure),
+                  dv::input::Source::Pencil);
+    }
+}
+
+} // namespace dvt

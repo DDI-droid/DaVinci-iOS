@@ -106,12 +106,16 @@ targets:
       - path: build/shaders
         buildPhase: resources
         optional: true
+      - path: Vendor/DaVinci/assets/fonts/InterVariable.ttf
+        buildPhase: resources
     dependencies:
       - target: DaVinciNative
       - sdk: Network.framework
       - sdk: Metal.framework
       - sdk: QuartzCore.framework
-      - sdk: UIKit.framework
+      - sdk: CoreGraphics.framework
+      - sdk: ImageIO.framework
+      - sdk: UniformTypeIdentifiers.framework
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ddidroid.davinci.nativetests
