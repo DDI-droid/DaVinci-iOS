@@ -32,7 +32,9 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 - Tests: `draws_on_while_its_main_node_is_away`, the same through the background, `shows_no_board_until_its_main_node_is_there`, `two_boards_of_one_main_node_stay_apart`, and `a_stopped_main_node_is_noticed_with_the_apps_own_timers` (row 32).
 - From the review of d060765: the status names Settings › Privacy & Security › Local Network while nothing has ever answered; the palette test hides it by a touch on the board.
 - From the review of 6c2d4db: when the app may be suspended is `BoardSession::ready_to_suspend()`, tested with a stroke finished just before leaving. A touch that ends while the board is suspended still gets through, so the next stroke draws.
-- Pinned to `pi/N7` e6a101c, which has rows 32, 33 and 34 and is green itself (ci 51076072152, quic 51076072164). Its network version is 2, so an older main node turns the app away and the status says why.
+- When the main node has another board open, the new session dials the address in use, not the one given: that one may be dead while another of the main node's addresses works (row 35). Test `another_board_opens_at_the_address_in_use_when_the_known_one_is_dead`.
+- `QuicStack::unpause()` can fail only on an address the stack listens on, and the app listens on none, so `resume()` does not try it again. Its dials open their own sockets and retry by themselves.
+- Pinned to `pi/N7` 6121e89, which has rows 32 to 36 and is green itself (ci 51101614522, quic 51101614502). Its network version is 2, so an older main node turns the app away and the status says why.
 
 ## State
 
@@ -48,4 +50,4 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 
 ## Next
 
-The pin moves to the core's fix round (rows 35 and 36), pushed once with the fixes from the review of 6c2d4db. `build.yml` green on the head (PR 2's description names the run), and the PR's ledger filled for it. Then the pin moves to DaVinci's `main` after PR 33 and step 2 merge.
+`build.yml` green on the head (PR 2's description names the run), and the PR's ledger filled for it. Then the pin moves to DaVinci's `main` after PR 33 and step 2 merge.

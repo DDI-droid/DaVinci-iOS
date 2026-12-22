@@ -58,6 +58,7 @@ public:
     bool suspended() const { return suspended_; }
     // The same main node, found at another "host:port"; its key stays the one the connection must prove.
     void set_address(const std::string& address);
+    // Where the main node is dialed: the address given, or the one in use when it opened another board.
     const std::string& address() const { return address_; }
 
     // The link is up, and this iPad's tree holds the main node's copy and is live.

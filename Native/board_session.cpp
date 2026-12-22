@@ -104,6 +104,9 @@ void BoardSession::step() {
     if (router_) router_->tick(uptime_ns() - opened_ns_);
     world_->step();
     if (sync_->other_board()) {
+        // The new network knows one address, so it gets the one that reached the main node.
+        const auto link = stack_->link_stats(network_->main_link());
+        if (link && !link->peer_path.empty()) address_ = link->peer_path;
         close();
         open();
     }

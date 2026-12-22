@@ -71,6 +71,10 @@
     [self runScenario:dvt::a_main_node_found_at_a_new_address_is_the_same_board];
 }
 
+- (void)testAnotherBoardOpensAtTheAddressInUseWhenTheKnownOneIsDead {
+    [self runScenario:dvt::another_board_opens_at_the_address_in_use_when_the_known_one_is_dead];
+}
+
 - (void)testAStoppedMainNodeIsNoticedWithTheAppsOwnTimers {
     [self runScenario:dvt::a_stopped_main_node_is_noticed_with_the_apps_own_timers];
 }

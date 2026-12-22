@@ -480,6 +480,23 @@ void a_main_node_found_at_a_new_address_is_the_same_board(Checks& c) {
     DVT_EXPECT(c, x_of(node.world(), meanwhile) == 2 && count_at(node.world(), 2) == 1);
 }
 
+// The iPad was given one address and reaches its main node at another, as at home and away, or on Wi-Fi beside Docker.
+void another_board_opens_at_the_address_in_use_when_the_known_one_is_dead(Checks& c) {
+    MainNode node;
+    Folder folder;
+    const SilentPort dead;
+    const std::string live = node.address();
+    auto ipad = open_ipad(folder, node.endpoint(), ipad_key(), {}, Timers::Apps);
+    if (!settle(c, node, *ipad)) return;
+    ipad->set_address(dead.address);
+    run_for(&node, *ipad, 50ms);
+    DVT_EXPECT(c, ipad->joined() && ipad->address() == dead.address);
+
+    switch_board(node, kSecondBoard);
+    DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->joined() && ipad->board_id() == kSecondBoard && ipad->board(); }, 5s));
+    DVT_EXPECT(c, ipad->address() == live);
+}
+
 void a_stopped_main_node_is_noticed_with_the_apps_own_timers(Checks& c) {
     MainNode node;
     Folder folder;
