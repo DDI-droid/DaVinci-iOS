@@ -13,7 +13,6 @@ namespace dvt {
 
 namespace {
 
-// Each iPad's stack notices a main node gone and retries sooner than the app's, so a test does not wait seconds for it.
 void retry_quickly(dv::net::QuicConfig& quic) {
     quic.idle_timeout_ms = 2000;
     quic.handshake_timeout_ms = 1500;
@@ -91,12 +90,12 @@ const std::string& ipad_key() {
 }
 
 std::unique_ptr<dvb::BoardSession> open_ipad(const Folder& folder, const std::string& endpoint, const std::string& key,
-                                             std::function<void(const std::string&)> report) {
+                                             std::function<void(const std::string&)> report, Timers timers) {
     static std::atomic<uint32_t> launches{0};
     dvb::BoardSession::Settings settings;
-    settings.tune = retry_quickly;
+    if (timers == Timers::Quick) settings.tune = retry_quickly;
     settings.report = report ? std::move(report) : print;
-    return std::make_unique<dvb::BoardSession>(dvb::Launch{key, folder.path + "/identity", folder.path + "/boards", endpoint, ++launches}, settings);
+    return std::make_unique<dvb::BoardSession>(dvb::Launch{key, folder.path + "/identity", endpoint, ++launches}, settings);
 }
 
 void run_for(MainNode* node, dvb::BoardSession& ipad, Clock::duration span) {

@@ -65,9 +65,11 @@ private:
 
 // The key every iPad of the tests has, unless a test makes its own.
 const std::string& ipad_key();
+// The stack's timers: quick ones, so a test does not wait seconds for a main node gone, or the app's own.
+enum class Timers { Quick, Apps };
 // A launch of the app on this folder, each with the next launch number.
 std::unique_ptr<dvb::BoardSession> open_ipad(const Folder& folder, const std::string& endpoint, const std::string& key = ipad_key(),
-                                             std::function<void(const std::string&)> report = {});
+                                             std::function<void(const std::string&)> report = {}, Timers timers = Timers::Quick);
 
 template <class Done> bool run_until(MainNode* node, dvb::BoardSession& ipad, Done done, Clock::duration patience = kPatience) {
     for (auto deadline = Clock::now() + patience; Clock::now() < deadline; std::this_thread::sleep_for(kTick)) {

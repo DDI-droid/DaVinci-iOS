@@ -47,8 +47,8 @@ std::string makeKey() { return make_key(); }
 
 std::string keyHash(const std::string& pem) { return key_hash(pem); }
 
-Board* Board::open(const char* key, uint32_t launch, const char* identityDir, const char* boardsDir, const char* mainNode) {
-    return new Board(new BoardSession(Launch{key, identityDir, boardsDir, mainNode, launch}, BoardSession::Settings{}));
+Board* Board::open(const char* key, uint32_t launch, const char* identityDir, const char* mainNode) {
+    return new Board(new BoardSession(Launch{key, identityDir, mainNode, launch}, BoardSession::Settings{}));
 }
 
 Board::~Board() { delete session_; }
@@ -64,6 +64,8 @@ bool Board::suspended() const { return session_->suspended(); }
 bool Board::drained() const { return session_->drained(); }
 
 bool Board::joined() const { return session_->joined(); }
+
+bool Board::hasBoard() const { return session_->board_id() != 0; }
 
 std::string Board::problem() const { return session_->problem(); }
 

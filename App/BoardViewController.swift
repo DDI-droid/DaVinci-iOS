@@ -9,7 +9,7 @@ final class BoardViewController: UIViewController {
     private let pair: @MainActor (MainNode) -> Void
     private let status = UIButton(type: .system)
     private var touchInput: TouchInput?
-    private var palette: Palette?
+    private(set) var palette: Palette?
     private var frameLink: FrameLink?
 
     /// `opened` is nil while this iPad is not paired.
@@ -107,7 +107,9 @@ final class BoardViewController: UIViewController {
         case nil: return BoardViewController.unpaired
         case .failure(let error)?: return "The board did not open: \(error)"
         case .success(let host)?:
-            let link = host.board.joined() ? "joined · \(host.board.elementCount()) elements" : "joining"
+            let link = host.board.joined() ? "joined · \(host.board.elementCount()) elements"
+                : host.board.hasBoard() ? "not connected · changes wait here while the app is open"
+                : "no board yet · connecting to the main node"
             return [link, host.problem, host.renderProblem].filter { !$0.isEmpty }.joined(separator: "\n")
         }
     }

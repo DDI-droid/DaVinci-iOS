@@ -1,5 +1,6 @@
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <optional>
@@ -158,18 +159,62 @@ std::unique_ptr<dvb::BoardSession> open_at_canvas_size(const Folder& folder, con
 
 bool shows_the_left_board(const Pixels& px) { return px.is({0, 0}, kRed) && px.is({0, 100}, kPaper); }
 
-// The iPad's first time with a main node, which gives it the scene, its paper and a red line; the app is closed once they show.
-bool leave_a_board(Checks& c, MainNode& node, const Folder& folder) {
-    auto ipad = open_at_canvas_size(folder, node.endpoint());
-    const dv::Id board = ready_board(c, node, *ipad);
+// The main node gives the open iPad the scene, its paper and a red line, and the iPad shows them.
+bool shows_a_board(Checks& c, MainNode& node, dvb::BoardSession& ipad, Canvas& canvas, const char* picture) {
+    const dv::Id board = ready_board(c, node, ipad);
     if (!board || !give_scene(c, node)) return false;
+    ipad.set_screen({float(kWidth), float(kHeight)}, 1, kRefresh);
     node.world().set(board, dv::board::Background{kPaper});
     line(node.world(), board, {-200, 0}, {200, 0}, kRed);
-    ipad->set_screen({float(kWidth), float(kHeight)}, 1, kRefresh);
+    return draw_until(c, &node, ipad, canvas, picture, shows_the_left_board) && settle(c, node, ipad);
+}
+
+enum class Away { InTheForeground, InTheBackground };
+
+// The open app loses its main node, a stroke is drawn meanwhile, and once the main node is back both have the stroke, once.
+void draws_through_a_drop(Checks& c, Away away, const std::string& name) {
+    const auto picture = [&](const char* what) { return name + "-" + what; };
+    MainNode node;
+    Folder folder;
+    auto ipad = open_at_canvas_size(folder, node.endpoint());
     Canvas canvas(c, *ipad);
-    if (!draw_until(c, &node, *ipad, canvas, "board-before-it-is-closed", shows_the_left_board)) return false;
-    ipad->suspend();
-    return true;
+    if (!shows_a_board(c, node, *ipad, canvas, picture("1-before").c_str())) return;
+    const std::string address = node.address();
+    node.stop();
+    if (!DVT_EXPECT(c, run_until(nullptr, *ipad, [&] { return !ipad->joined(); }))) return;
+
+    const PencilLine pencil{{kWidth / 2.0f - 200, kHeight / 2.0f + 150}, {kWidth / 2.0f + 200, kHeight / 2.0f + 250}};
+    const auto shows_its_start = [](const Pixels& px) { return shows_the_left_board(px) && px.is({-100, 175}, kBlack); };
+    const auto shows_all_of_it = [&](const Pixels& px) { return shows_its_start(px) && px.is({100, 225}, kBlack); };
+    ipad->frame_shown();
+    pencil.begin(*ipad);
+    dv::Id stroke;
+    for (dv::Id id : strokes_of(ipad->world()))
+        if (id.device() == ipad->machine().device()) stroke = id;
+    if (!DVT_EXPECT(c, bool(stroke))) return;
+    if (!draw_until(c, nullptr, *ipad, canvas, picture("2-stroke-being-drawn").c_str(), shows_its_start)) return;
+    pencil.finish(*ipad);
+    if (!draw_until(c, nullptr, *ipad, canvas, picture("3-stroke-finished").c_str(), shows_all_of_it)) return;
+    DVT_EXPECT(c, !ipad->joined() && !ipad->drained());
+    if (away == Away::InTheBackground) {
+        ipad->suspend();
+        run_for(nullptr, *ipad, std::chrono::milliseconds(200));
+        ipad->resume();
+        if (!draw_until(c, nullptr, *ipad, canvas, picture("4-from-the-background").c_str(), shows_all_of_it)) return;
+    }
+
+    // The same main node, from its saved board; nobody tells the iPad.
+    node.start(address);
+    if (!give_scene(c, node) || !settle(c, node, *ipad)) return;
+    dv::World& w = node.world();
+    DVT_EXPECT(c, run_until(&node, *ipad, [&] {
+        const dv::ink::Stroke* there = w.get<dv::ink::Stroke>(stroke);
+        const dv::ink::Stroke* here = ipad->world().get<dv::ink::Stroke>(stroke);
+        return there && here && there->complete && there->outline == here->outline && w.payloads().get(there->outline);
+    }));
+    DVT_EXPECT(c, w.parent(stroke) == dv::machines::board_of(w, ipad->machine()));
+    DVT_EXPECT(c, strokes_of(w).size() == 2 && strokes_of(ipad->world()).size() == 2);
+    draw_until(c, &node, *ipad, canvas, picture("5-back").c_str(), shows_all_of_it);
 }
 
 } // namespace
@@ -224,66 +269,44 @@ void draws_what_the_main_node_makes_with_its_scene_over_the_boards_background(Ch
     });
 }
 
-void draws_its_saved_board_with_no_main_node(Checks& c) {
-    MainNode node;
-    Folder folder;
-    if (!leave_a_board(c, node, folder)) return;
-    const std::string endpoint = node.endpoint();
-    node.stop();
-    auto ipad = open_at_canvas_size(folder, endpoint);
-    Canvas canvas(c, *ipad);
-    draw_until(c, nullptr, *ipad, canvas, "alone-saved-board", shows_the_left_board);
-    DVT_EXPECT(c, !ipad->joined());
-}
+void draws_on_while_its_main_node_is_away(Checks& c) { draws_through_a_drop(c, Away::InTheForeground, "away"); }
 
-void works_alone_until_its_main_node_is_back(Checks& c) {
+void draws_on_through_the_background_while_its_main_node_is_away(Checks& c) { draws_through_a_drop(c, Away::InTheBackground, "away-background"); }
+
+void shows_no_board_until_its_main_node_is_there(Checks& c) {
     MainNode node;
     Folder folder;
-    if (!leave_a_board(c, node, folder)) return;
     const std::string address = node.address(), endpoint = node.endpoint();
-    node.stop();
-
-    const PencilLine pencil{{kWidth / 2.0f - 200, kHeight / 2.0f + 150}, {kWidth / 2.0f + 200, kHeight / 2.0f + 250}};
-    const auto shows_its_start = [](const Pixels& px) { return shows_the_left_board(px) && px.is({-100, 175}, kBlack); };
-    const auto shows_all_of_it = [&](const Pixels& px) { return shows_its_start(px) && px.is({100, 225}, kBlack); };
-    dv::Id stroke;
     {
         auto ipad = open_at_canvas_size(folder, endpoint);
         Canvas canvas(c, *ipad);
-        if (!draw_until(c, nullptr, *ipad, canvas, "alone-before-drawing", shows_the_left_board)) return;
-        ipad->frame_shown();
-        pencil.begin(*ipad);
-        for (dv::Id id : strokes_of(ipad->world()))
-            if (id.device() == ipad->machine().device()) stroke = id;
-        if (!DVT_EXPECT(c, bool(stroke))) return;
-        if (!draw_until(c, nullptr, *ipad, canvas, "alone-stroke-being-drawn", shows_its_start)) return;
-        pencil.finish(*ipad);
-        if (!draw_until(c, nullptr, *ipad, canvas, "alone-stroke-finished", shows_all_of_it)) return;
-        DVT_EXPECT(c, !ipad->joined() && !ipad->drained());
-        ipad->suspend();
+        if (!shows_a_board(c, node, *ipad, canvas, "opened-1-before-closing")) return;
     }
+    // The app was closed, and all it kept is the key's files.
+    for (const auto& file : std::filesystem::recursive_directory_iterator(folder.path))
+        if (file.is_regular_file() && file.path().parent_path().filename() != "identity") c.failures.push_back("the app kept " + file.path().string());
+    node.stop();
 
     auto ipad = open_at_canvas_size(folder, endpoint);
     Canvas canvas(c, *ipad);
-    if (!draw_until(c, nullptr, *ipad, canvas, "alone-opened-again", shows_all_of_it)) return;
-    DVT_EXPECT(c, !ipad->joined() && ipad->world().alive(stroke) && strokes_of(ipad->world()).size() == 2);
+    if (!DVT_EXPECT(c, run_until(nullptr, *ipad, [&] { return !ipad->problem().empty(); }))) return;
+    DVT_EXPECT(c, ipad->problem().find("cannot reach the main node at " + address) != std::string::npos);
+    DVT_EXPECT(c, !ipad->joined() && ipad->board_id() == 0);
+    const PencilLine ignored{{kWidth / 2.0f - 200, kHeight / 2.0f}, {kWidth / 2.0f + 200, kHeight / 2.0f}};
+    ignored.begin(*ipad);
+    ignored.finish(*ipad);
+    DVT_EXPECT(c, strokes_of(ipad->world()).empty());
+    if (!draw_until(c, nullptr, *ipad, canvas, "opened-2-no-main-node", [](const Pixels& px) {
+        const dv::Vec4 paper = px.at({0, 100});
+        const dv::Vec4 middle = px.at({0, 0});
+        return middle.x == paper.x && middle.y == paper.y && middle.z == paper.z;
+    })) return;
 
-    // The same main node, from its saved board; nobody tells the iPad.
     node.start(address);
-    if (!give_scene(c, node) || !settle(c, node, *ipad)) return;
-    dv::World& w = node.world();
-    DVT_EXPECT(c, w.alive(stroke));
-    DVT_EXPECT(c, w.has<dv::ink::Stroke>(stroke));
-    DVT_EXPECT(c, ipad->world().alive(stroke));
-    DVT_EXPECT(c, ipad->world().has<dv::ink::Stroke>(stroke));
-    DVT_EXPECT(c, run_until(&node, *ipad, [&] {
-        const dv::ink::Stroke* there = w.get<dv::ink::Stroke>(stroke);
-        const dv::ink::Stroke* here = ipad->world().get<dv::ink::Stroke>(stroke);
-        return there && here && there->complete && there->outline == here->outline && w.payloads().get(there->outline);
-    }));
-    DVT_EXPECT(c, w.parent(stroke) == dv::machines::board_of(w, ipad->machine()));
-    DVT_EXPECT(c, strokes_of(w).size() == 2 && strokes_of(ipad->world()).size() == 2);
-    draw_until(c, &node, *ipad, canvas, "back-with-the-main-node", shows_all_of_it);
+    if (!give_scene(c, node)) return;
+    if (!draw_until(c, &node, *ipad, canvas, "opened-3-main-node-there", shows_the_left_board)) return;
+    DVT_EXPECT(c, ipad->joined() && ipad->problem().empty() && ipad->board_id() == kFirstBoard);
+    DVT_EXPECT(c, strokes_of(node.world()).size() == 1 && strokes_of(ipad->world()).size() == 1);
 }
 
 void draws_whichever_board_the_main_node_has_open(Checks& c) {

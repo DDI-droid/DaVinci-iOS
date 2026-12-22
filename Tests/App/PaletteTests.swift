@@ -20,14 +20,42 @@ final class PaletteTests: XCTestCase {
         XCTAssertNil(BoardTool(PKLassoTool()))
     }
 
-    func testThePaletteShowsOnRequestAndHidesWhenTheBoardIsTouchedOrItIsLeftAlone() throws {
+    /// A window with this controller, until the test hides it.
+    private func openWindow(showing controller: UIViewController) throws -> UIWindow {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        return window
+    }
+
+    private func wait(until done: () -> Bool) -> Bool {
+        let latest = Date().addingTimeInterval(10)
+        while !done(), Date() < latest { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        return done()
+    }
+
+    func testThePaletteShowsWhenTheBoardOpensAndHidesWhenItIsTouched() throws {
+        let rig = try HostedBoard("palette-tests")
+        defer { rig.remove() }
+        let host = try rig.open(HostedBoard.unanswered()).get()
+        let controller = BoardViewController(opened: .success(host)) { _ in }
+        let window = try openWindow(showing: controller)
+        defer { window.isHidden = true }
+
+        let palette = try XCTUnwrap(controller.palette)
+        XCTAssertTrue(wait { palette.isShown })
+        controller.view.touchesBegan([UITouch()], with: nil)
+        XCTAssertFalse(palette.isShown)
+        palette.show()
+        XCTAssertTrue(palette.isShown)
+    }
+
+    func testThePaletteHidesWhenItIsLeftAlone() throws {
         let controller = UIViewController()
         let view = BoardView(frame: .zero)
         controller.view = view
-        window.rootViewController = controller
-        window.makeKeyAndVisible()
+        let window = try openWindow(showing: controller)
         defer { window.isHidden = true }
 
         var used: [BoardTool] = []
@@ -36,11 +64,6 @@ final class PaletteTests: XCTestCase {
         XCTAssertFalse(used.isEmpty)
         palette.show()
         XCTAssertTrue(palette.isShown)
-        palette.hide()
-        XCTAssertFalse(palette.isShown)
-        palette.show()
-        let latest = Date().addingTimeInterval(10)
-        while palette.isShown, Date() < latest { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
-        XCTAssertFalse(palette.isShown)
+        XCTAssertTrue(wait { !palette.isShown })
     }
 }

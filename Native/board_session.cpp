@@ -3,10 +3,7 @@
 #include <os/log.h>
 #include <time.h>
 
-#include <cstdio>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
 
 #include "davinci/net/limits.hpp"
 #include "network_setup.hpp"
@@ -15,36 +12,8 @@ namespace dvb {
 
 namespace {
 
-// Which of the boards was opened last.
-std::string last_file(const std::string& boards) { return boards + "/last"; }
-
-std::string hex_of(uint64_t id) {
-    char text[17];
-    std::snprintf(text, sizeof(text), "%016llx", (unsigned long long)id);
-    return text;
-}
-
-uint64_t last_board(const std::string& boards) {
-    uint64_t id = 0;
-    std::ifstream(last_file(boards)) >> std::hex >> id;
-    return id;
-}
-
-bool remember_board(const std::string& boards, uint64_t id) {
-    const std::string next = last_file(boards) + ".new";
-    std::ofstream out(next);
-    out << hex_of(id);
-    out.close();
-    std::error_code failed;
-    if (out) std::filesystem::rename(next, last_file(boards), failed);
-    return out && !failed;
-}
-
-std::string world_dir(const std::string& folder) { return folder + "/world"; }
-std::string session_file(const std::string& folder) { return folder + "/session"; }
-
-// Until the main node gives this iPad its machine element, its world is device kLocalDevice and makes nothing.
-std::unique_ptr<dv::World> fresh_world() { return dv::World::create(dv::kLocalDevice); }
+// iPadOS tells an app nothing when its person refused it the local network: the main node just never answers.
+constexpr const char* kLocalNetwork = "If it is running, allow DaVinci in Settings › Privacy & Security › Local Network.";
 
 // The clock of UIKit's touch timestamps: time since boot, not counting sleep.
 uint64_t uptime_ns() { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
@@ -64,23 +33,26 @@ BoardSession::BoardSession(Launch launch, Settings settings) : launch_(std::move
     address_ = launch_.main_node.substr(0, hash);
     if (hash != std::string::npos) main_key_ = launch_.main_node.substr(hash + 1);
     if (!write_identity(launch_.key, launch_.identity_dir, identity_)) identity_error_ = "this iPad's key cannot be written to " + launch_.identity_dir;
-    board_id_ = last_board(launch_.boards);
     open();
 }
 
 BoardSession::~BoardSession() { close(); }
 
+// Until the main node gives this iPad its machine element, its world is device kLocalDevice and makes nothing.
 void BoardSession::open() {
-    open_world();
+    world_ = dv::World::create(dv::kLocalDevice);
+    world_->on_error = settings_.report;
+    dv::register_framework(*world_);
     open_link();
     library_ = std::make_unique<dv::board::Library>(*world_);
     library_->open();
-    open_saver();
     if (renderer_) renderer_->show(*world_, library_->order());
 }
 
 void BoardSession::close() {
-    suspend();
+    sync_.reset();
+    network_.reset();
+    stack_.reset();
     if (renderer_) renderer_->leave();
     router_.reset();
     holds_.reset();
@@ -88,37 +60,6 @@ void BoardSession::close() {
     world_.reset();
     parts_ = {};
     parts_made_ = false;
-}
-
-void BoardSession::open_board(uint64_t id) {
-    close();
-    board_id_ = id;
-    open();
-    if (!remember_board(launch_.boards, id)) settings_.report("board: " + last_file(launch_.boards) + " cannot be written; the next launch may open another board");
-}
-
-std::string BoardSession::folder() const { return launch_.boards + "/" + hex_of(board_id_); }
-
-// The saved copy if it reads back; without it the iPad joins from the main node's copy, and the session file keeps what was not sent.
-std::unique_ptr<dv::World> BoardSession::saved_world() {
-    std::error_code ignored;
-    const std::string saved = world_dir(folder());
-    std::filesystem::create_directories(folder(), ignored);
-    dv::save::Loaded loaded = dv::save::load(saved, fresh_world);
-    if (!loaded.error.empty()) {
-        settings_.report("board: the saved copy in " + saved + " cannot be read (" + loaded.error + "); joining afresh");
-        std::filesystem::remove_all(saved, ignored);
-    }
-    if (!loaded.warning.empty()) settings_.report("board: " + loaded.warning);
-    return std::move(loaded.world);
-}
-
-void BoardSession::open_world() {
-    if (board_id_) world_ = saved_world();
-    if (!world_) world_ = fresh_world();
-    world_->on_error = settings_.report;
-    if (board_id_) world_->payloads().backing = dv::save::payload_reader(world_dir(folder()));
-    dv::register_framework(*world_);
 }
 
 // The stack only dials out; sync must exist before the library opens, so the library leaves the board's elements to the main node.
@@ -131,54 +72,41 @@ void BoardSession::open_link() {
     stack_ = std::make_unique<dv::net::QuicStack>(std::move(quic));
     dv::net::NetworkConfig network;
     network.kind = dv::MachineKind::IPad;
-    network.main_endpoint = address_ + "#" + main_key_;
+    network.main_endpoint = endpoint();
     network_ = std::make_unique<dv::net::Network>(*world_, *stack_, std::move(network));
     dv::sync::SyncConfig sync;
-    sync.board = board_id_;
-    if (board_id_) sync.session_file = session_file(folder());
     sync.timing = settings_.timing;
     sync_ = std::make_unique<dv::sync::TreeSync>(*world_, *network_, std::move(sync));
 }
 
-void BoardSession::close_link() {
-    sync_.reset();
-    network_.reset();
-    stack_.reset();
-}
-
-// A world saved before its board is known would be taken by any board, so there is no saver until then.
-void BoardSession::open_saver() {
-    if (board_id_) saver_ = std::make_unique<dv::save::Saver>(*world_, world_dir(folder()), board_id_, settings_.save);
-}
-
-// Closing the saver records a clean stop: iOS usually ends a suspended app without warning.
+// iOS may take a suspended app's sockets, so the stack gives them up first and opens new ones on return.
 void BoardSession::suspend() {
-    if (suspended()) return;
-    close_link();
-    saver_.reset();
+    if (suspended_) return;
+    stack_->pause();
+    suspended_ = true;
 }
 
-// Sync's end-of-step hook comes before the saver's, so the session file covers a step before the save does.
 void BoardSession::resume() {
-    if (!suspended()) return;
-    open_link();
-    open_saver();
+    if (!suspended_) return;
+    stack_->unpause();
+    suspended_ = false;
 }
 
 void BoardSession::set_address(const std::string& address) {
     if (address == address_) return;
     address_ = address;
-    if (suspended()) return;
-    suspend();
-    resume();
+    network_->set_main_endpoint(endpoint());
 }
 
 void BoardSession::step() {
-    if (suspended()) return;
+    if (suspended_) return;
     tend_parts();
     if (router_) router_->tick(uptime_ns() - opened_ns_);
     world_->step();
-    if (const uint64_t open_there = board_id_ ? sync_->other_board() : sync_->board()) open_board(open_there);
+    if (sync_->other_board()) {
+        close();
+        open();
+    }
     report_problem();
 }
 
@@ -188,13 +116,14 @@ bool BoardSession::open_renderer(std::string* error) {
 }
 
 std::string BoardSession::problem() const {
-    if (suspended()) return {};
+    if (suspended_) return {};
     if (!identity_error_.empty()) return identity_error_;
     if (!network_->error().empty()) return network_->error();
     if (joined()) return {};
     const auto link = stack_->link_stats(network_->main_link());
     if (!link || link->last_failure.empty()) return {};
-    return "cannot reach the main node at " + address_ + " over UDP: " + link->last_failure + "; still trying";
+    const std::string why = "cannot reach the main node at " + address_ + " over UDP: " + link->last_failure + "; still trying";
+    return link->packets_received ? why : why + "\n" + kLocalNetwork;
 }
 
 // Said once until the iPad joins again, however often the stack retries.
@@ -282,7 +211,7 @@ void BoardSession::open_router() {
 }
 
 void BoardSession::feed(dv::input::Input in, dv::input::Source category) {
-    if (!router_ || suspended()) return;
+    if (!router_ || suspended_) return;
     in.source = category == dv::input::Source::Pencil ? parts_.pencil : parts_.touch;
     const dv::ViewState* view = world_->get<dv::ViewState>(parts_.view);
     const dv::Screen* screen = dv::input::screen_for_view(*world_, parts_.view);
