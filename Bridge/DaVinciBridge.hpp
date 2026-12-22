@@ -83,7 +83,7 @@ public:
     // Opens the GPU for drawing; false, with renderProblem() saying why, when it cannot.
     bool openRenderer();
     // The id<MTLDevice> the board draws with, for the display layer; null until openRenderer succeeds.
-    void* gpu() const;
+    void* gpu() const SWIFT_RETURNS_INDEPENDENT_VALUE;
     // Draws the board as this iPad's view shows it into a display texture (an id<MTLTexture>) of width x height pixels
     // in the working format; false, with renderProblem() saying why, when the device failed the frame.
     bool draw(void* texture, uint32_t width, uint32_t height);
