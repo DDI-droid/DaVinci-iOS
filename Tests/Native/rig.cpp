@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <filesystem>
 
+#include "davinci/lib/ink.hpp"
 #include "davinci/lib/machines.hpp"
 #include "davinci/net/limits.hpp"
 #include "network_setup.hpp"
@@ -21,6 +22,7 @@ void retry_quickly(dv::net::QuicConfig& quic) {
 
 void print(const std::string& m) { std::fprintf(stderr, "session report: %s\n", m.c_str()); }
 
+constexpr uint64_t kBoardId = 7;
 constexpr int kSamples = 24;
 constexpr int kFirstSamples = 16;
 constexpr float kPressure = 0.5f;
@@ -44,13 +46,17 @@ Folder::~Folder() {
     std::filesystem::remove_all(path, ignored);
 }
 
-MainNode::MainNode(std::string key, const std::string& listen) : key_(key.empty() ? dvb::make_key() : std::move(key)), world_(dv::World::create(dv::kNodeDevice)) {
-    world_->on_error = print;
-    dv::register_framework(*world_);
-    start(listen);
-}
+MainNode::MainNode(std::string key, const std::string& listen) : key_(key.empty() ? dvb::make_key() : std::move(key)) { start(listen); }
 
 void MainNode::start(const std::string& listen) {
+    const std::string board = folder_.path + "/board";
+    const auto fresh = [] { return dv::World::create(dv::kNodeDevice); };
+    dv::save::Loaded loaded = dv::save::load(board, fresh);
+    if (!loaded.error.empty()) print("the main node: " + loaded.error);
+    world_ = loaded.world ? std::move(loaded.world) : fresh();
+    world_->on_error = print;
+    world_->payloads().backing = dv::save::payload_reader(board);
+    dv::register_framework(*world_);
     dv::net::QuicConfig quic;
     quic.limits = dv::net::default_limits();
     dvb::write_identity(key_, folder_.path + "/identity", quic.identity);
@@ -61,11 +67,9 @@ void MainNode::start(const std::string& listen) {
     dv::net::NetworkConfig network;
     network.main = true;
     network_ = std::make_unique<dv::net::Network>(*world_, *stack_, network);
-    if (!library_) {
-        library_ = std::make_unique<dv::board::Library>(*world_);
-        library_->open();
-        saver_ = std::make_unique<dv::save::Saver>(*world_, folder_.path + "/board", 7);
-    }
+    library_ = std::make_unique<dv::board::Library>(*world_);
+    library_->open();
+    saver_ = std::make_unique<dv::save::Saver>(*world_, board, kBoardId);
     dv::sync::SyncConfig sync;
     sync.main = true;
     sync_ = std::make_unique<dv::sync::TreeSync>(*world_, *network_, sync);
@@ -73,8 +77,11 @@ void MainNode::start(const std::string& listen) {
 
 void MainNode::stop() {
     sync_.reset();
+    saver_.reset();
+    library_.reset();
     network_.reset();
     stack_.reset();
+    world_.reset();
 }
 
 const std::string& ipad_key() {
@@ -110,6 +117,12 @@ dv::Id ready_board(Checks& c, MainNode& node, dvb::BoardSession& ipad) {
     run_for(&node, ipad, std::chrono::milliseconds(50));
     ipad.frame_shown();
     return board;
+}
+
+std::vector<dv::Id> strokes_of(dv::World& w) {
+    std::vector<dv::Id> found;
+    w.query<const dv::ink::Stroke>().each([&](dv::Id id, const dv::ink::Stroke&) { found.push_back(id); });
+    return found;
 }
 
 dv::input::Input touch(dv::input::Phase phase, uint32_t pointer, float x, float y, uint64_t time_ns, float pressure) {

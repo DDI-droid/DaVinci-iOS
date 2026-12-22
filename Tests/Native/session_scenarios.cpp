@@ -49,12 +49,6 @@ template <class T> std::vector<dv::Id> children_with(dv::World& w, dv::Id parent
     return found;
 }
 
-std::vector<dv::Id> strokes_of(dv::World& w) {
-    std::vector<dv::Id> found;
-    w.query<const dv::ink::Stroke>().each([&](dv::Id id, const dv::ink::Stroke&) { found.push_back(id); });
-    return found;
-}
-
 std::vector<dv::ink::Sample> pen_line(int n) {
     std::vector<dv::ink::Sample> out;
     for (int i = 0; i < n; ++i) out.push_back({float(i) * 3, std::sin(float(i) * 0.2f) * 20, 0.5f, float(i) * 4});

@@ -38,7 +38,9 @@ class MainNode {
 public:
     explicit MainNode(std::string key = {}, const std::string& listen = "127.0.0.1:0");
     ~MainNode() { stop(); }
+    // From its saved board, when it has one.
     void start(const std::string& listen);
+    // The program ends: nothing of the board stays in memory.
     void stop();
     void step() { world_->step(); }
 
@@ -79,6 +81,8 @@ void run_for(MainNode* node, dvb::BoardSession& ipad, Clock::duration span);
 bool settle(Checks& c, MainNode& node, dvb::BoardSession& ipad);
 // Settled with its view laid out, its board element in its tree, and the screen showing the latest board step; the board, or none.
 dv::Id ready_board(Checks& c, MainNode& node, dvb::BoardSession& ipad);
+
+std::vector<dv::Id> strokes_of(dv::World& w);
 
 dv::input::Input touch(dv::input::Phase phase, uint32_t pointer, float x, float y, uint64_t time_ns, float pressure = -1);
 // A Pencil contact drawn from one screen point to another: down with the first samples, then the rest and the lift.
