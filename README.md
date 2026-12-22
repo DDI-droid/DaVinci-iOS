@@ -1,7 +1,7 @@
 # DaVinci iOS
 
-The iPad app for DaVinci. The iPad is the interface; the node ([DaVinci](https://github.com/DDI-droid/DaVinci)) holds
-each board's world and renders heavy content. Both sides compile the same C++20 core.
+The iPad app for DaVinci. The iPad is the interface; the main node ([DaVinci](https://github.com/DDI-droid/DaVinci)) holds
+the board, keeps a copy of each iPad's tree and renders heavy content. Both sides run the same C++20 core.
 
 The app before the v1 rewrite is archived on the `archive/pre-v1` branch.
 
@@ -9,22 +9,23 @@ The app before the v1 rewrite is archived on the `archive/pre-v1` branch.
 
 | Path | What |
 |---|---|
-| `App/` | The Swift app: a full-screen Metal view with a small status overlay |
-| `Native/` | The iPad's C++: the board session (world, library, saving, sync client) and the dev link over Network.framework |
+| `App/` | The Swift app: the board view, touch and Pencil input, the Keychain key, pairing and finding the main node |
+| `Native/` | The iPad's C++: the board session (world, library, saving, QUIC, tree sync) and the board renderer |
 | `Bridge/` | Plain C++ classes Swift calls (with a module map), so Swift never imports the core's template headers |
-| `Tests/App/` | Swift tests hosted by the app: the Keychain device key, board folders, lifecycle, touch translation |
-| `Tests/Native/` | The board session and dev link against a node in the same process, over real loopback connections; the core's Metal backend on the simulator's GPU |
-| `Vendor/DaVinci/` | The node repo as a git submodule; the app compiles its `core/src` and the core's libraries directly |
+| `Tests/App/` | Swift tests hosted by the app: the Keychain key, pairing links, finding the main node, folders, lifecycle, touch translation |
+| `Tests/Native/` | The board session and renderer against a main node in the same process, over QUIC on the loopback address, drawn on the simulator's GPU |
+| `Tools/build-core.sh` | Builds the core for the iPad or the simulator with the core's own CMake |
+| `Tools/SceneShaders/` | A Linux tool that compiles the core's scene shaders for the tests' main node |
+| `Vendor/DaVinci/` | The core, as a git submodule |
 | `project.yml` | XcodeGen spec; the Xcode project is generated from it and not committed |
 
 ## How the core comes in
 
-`Vendor/DaVinci` tracks the node repo's `main`. One static library target, `DaVinciNative`, holds all of the app's C++:
-the core's `core/src` as C++20, the core's libraries (xxHash inline, HarfBuzz from its single-file `harfbuzz.cc` with
-its hb-gpu encoders, SheenBidi, libunibreak, stb_image and cgltf, all submodules of the node repo under `third_party/`),
-the core's Metal backend (`core/apple`, Objective-C++ with ARC), and `Bridge/`. Like the core's own build, it compiles with `-ffp-contract=off`, so floats match the node's to the bit.
-The app links it. Swift talks to C++ through Swift/C++ interop (`SWIFT_OBJC_INTEROP_MODE = objcxx`) and imports only
-`Bridge/`.
+`Tools/build-core.sh iphoneos` (or `iphonesimulator`) builds OpenSSL and then the core's own targets (`dv_core`, `dv_quic`
+with picoquic and picotls, `dv_render_metal`) the way the core's CI builds them, and merges everything into
+`build/core/<sdk>/libdavinci_core.a`. The app and the native tests link that one library, so floats and protocol match the
+main node's. `DaVinciNative` holds only this repo's C++. Swift talks to it through Swift/C++ interop
+(`SWIFT_OBJC_INTEROP_MODE = objcxx`) and imports only `Bridge/`.
 
 To move to a newer core:
 
@@ -35,37 +36,41 @@ git add Vendor/DaVinci
 
 ## The board on the iPad
 
-- **Device key.** 64 random bits in the Keychain (`AfterFirstUnlockThisDeviceOnly`, never synced), made on first launch.
-  Keychain items outlive the app, so a reinstalled iPad keeps its key and the node gives it the same device number.
-  Beside it the Keychain keeps the last launch's number, raised each time a board opens.
-- **Board folder.** `Application Support/DaVinci/Boards/<board>/` holds the saved world (`world/`) and the sync
-  client's session file (`session/`), out of backups. A folder written under another device key starts over.
-- **Dev link.** One TCP connection to the node per link, through Network.framework. Attempts that wait or fail are
-  replaced after a jittered backoff; a path that stays unusable is given up; a better path is dialed and swapped in once
-  ready. The build setting `DAVINCI_NODE` (`host:port`) names the node; empty keeps the board offline.
-- **Input.** The board view reads every coalesced touch sample (predicted ones marked as preview only), Pencil
-  hover, double-tap and squeeze, and the final values of estimated Pencil samples, numbers each contact once (64 bits:
-  the launch's number above the launch's count of contacts, so no number repeats on the iPad) and feeds the core's
-  router, which runs the library's recognizers (ink, navigation, manipulation, erasers, gestures). Records
-  carry nanoseconds since the board opened, never the device's uptime itself. The system's "Only Draw with Apple
-  Pencil" setting feeds the router's setting of the same name.
-- **Background.** On entering the background the app keeps stepping the board, under a background task, until the
-  node has its changes on disk, then closes the link and saves cleanly; it reconnects in the foreground.
+- **Identity.** A P-256 key, made on the first launch and kept in the Keychain (`AfterFirstUnlockThisDeviceOnly`, never
+  synced). Its hash names this iPad to the main node. Keychain items outlive the app, so a reinstalled iPad gets its
+  machine element and device number back. Beside it: the last launch's number, and the main node the iPad is paired with.
+- **Pairing.** The main node prints `davinci://join?address=<host:port>&key=<hex>`, also as a QR code. Opening it, or
+  pasting it under "Pair with link…" in the menu at the top left, pins the main node's key; a node with another key is
+  refused. While the main node does not answer, the app looks for its key over Bonjour (`_davinci._udp`, TXT `key`) and
+  dials the address it finds. The build setting `DAVINCI_NODE` (the link, or `host:port#key`) names a main node for an
+  iPad that is not paired yet.
+- **Its tree.** The iPad holds its own machine element's tree and no other element. It makes its touch, Pencil, screen and
+  view elements once; the main node makes its board element and what agent code draws there.
+- **Files.** `Application Support/DaVinci`, out of backups: `Identity/` for the stack's key files, and
+  `Boards/<main node key>-<iPad key>/` with the saved world and the sync session file.
+- **Input.** Touch and the Pencil only. The board view reads every coalesced sample (predicted ones marked as preview
+  only), Pencil hover, double-tap and squeeze, and the final values of estimated Pencil samples, and feeds the core's
+  router, which runs the library's recognizers. Contact numbers carry the launch's number, so none repeats on the iPad.
+  The system's "Only Draw with Apple Pencil" setting feeds the router's setting of the same name.
+- **Drawing.** The core's renderer draws into a Metal layer in its working space (16-bit float, linear Display P3), one
+  frame per display update, at the display's full rate. On iPadOS 18 it uses the low-latency mode while the Pencil is down.
+- **Background.** The app keeps stepping the board, under a background task, until the main node has saved its changes,
+  then closes the link and saves cleanly; it reconnects in the foreground.
 
 ## Build
 
-GitHub Actions builds an unsigned `DaVinci.ipa` on every push (`.github/workflows/build.yml`) and uploads it as the
-`DaVinci-ipa` artifact. The same workflow runs both test bundles on an iPad simulator and checks that the device key
-survives uninstalling the app.
+GitHub Actions builds an unsigned `DaVinci.ipa` on every push (`.github/workflows/build.yml`, artifact `DaVinci-ipa`), runs
+both test bundles on an iPad simulator and checks that the key survives uninstalling the app. The drawing tests' renderings
+are the artifact `board-pictures`.
 
-On a Mac:
+On a Mac (CMake, Ninja and XcodeGen from Homebrew):
 
 ```
 git clone --recursive https://github.com/DDI-droid/DaVinci-iOS
 cd DaVinci-iOS
-brew install xcodegen
+Tools/build-core.sh iphoneos
 xcodegen generate
 open DaVinci.xcodeproj
 ```
 
-For an existing clone, `git submodule update --init --recursive` fetches the core and its libraries.
+The drawing tests also need the scene shaders in `build/shaders`, which CI compiles on Linux (artifact `scene-shaders`).

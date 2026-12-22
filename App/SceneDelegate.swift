@@ -2,7 +2,7 @@ import UIKit
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
-    private lazy var pairing = Pairing(show: { [weak self] opened in
+    private lazy var pairing: Pairing = Pairing(show: { [weak self] opened in
         self?.window?.rootViewController = BoardViewController(opened: opened) { node in self?.pairing.join(node) }
     })
 
