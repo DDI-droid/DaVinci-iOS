@@ -34,7 +34,7 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 - Step 3 green on e5d292c (run 51018132518), on `pi/N7` 03d0505.
 - Pin moved to `pi/N7` cd388b3: green on 958f0e0 (run 51023578504), with `draws_its_saved_board_with_no_main_node`.
 - The works-alone test found that an iPad kept the main node's component numbers nowhere, so ink drawn after an offline start was lost. The core fixed it (`b550962`).
-- Row 31 is written on `pi/N7` 781ed4f: `BoardSession` keeps a folder per board under `Boards/<main node key>-<iPad key>/`, with the last one's id in `last`. A new iPad asks first (`board_id()` 0: no saver, no session file, no parts); one turned away opens `other_board()`'s folder. `BoardRenderer` keeps the GPU and moves between worlds.
+- Row 31 and the works-alone test green on 0233068 (run 51055202439), on `pi/N7` 781ed4f: `BoardSession` keeps a folder per board under `Boards/<main node key>-<iPad key>/`, with the last one's id in `last`. A new iPad asks first (`board_id()` 0: no saver, no session file, no parts); one turned away opens `other_board()`'s folder. `BoardRenderer` keeps the GPU and moves between worlds.
 - PR 2 is open to `main`.
 
 ## Next
