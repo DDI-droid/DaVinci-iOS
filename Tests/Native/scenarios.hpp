@@ -26,6 +26,7 @@ void erasers_erase_on_the_board(Checks& c);
 void two_fingers_pan_and_zoom_the_view(Checks& c);
 void ink_text_and_an_image_from_the_main_node_arrive(Checks& c);
 void suspends_once_the_main_node_has_saved_everything_and_resumes(Checks& c);
+void a_stroke_that_ends_while_suspended_lets_the_next_one_draw(Checks& c);
 void two_boards_of_one_main_node_stay_apart(Checks& c);
 void a_main_node_that_answers_nothing_is_reported_once_and_joined_when_it_comes(Checks& c);
 void a_main_node_with_another_key_is_refused(Checks& c);

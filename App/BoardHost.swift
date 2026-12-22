@@ -105,7 +105,7 @@ final class BoardHost {
 
     private func drainStep() {
         board.step()
-        if !board.joined() || board.drained() { closeForSuspension() }
+        if board.readyToSuspend() { closeForSuspension() }
     }
 
     private func closeForSuspension() {

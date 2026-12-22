@@ -56,8 +56,8 @@ public:
     void suspend();
     void resume();
     bool suspended() const;
-    // The main node has saved every change this iPad made.
-    bool drained() const;
+    // The main node has saved every change this iPad made, or is not reached.
+    bool readyToSuspend() const;
     // The link is up and this iPad's tree holds the main node's copy.
     bool joined() const;
     // This iPad has got the main node's open board; it keeps it when the link drops.

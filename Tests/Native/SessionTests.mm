@@ -55,6 +55,10 @@
     [self runScenario:dvt::suspends_once_the_main_node_has_saved_everything_and_resumes];
 }
 
+- (void)testAStrokeThatEndsWhileSuspendedLetsTheNextOneDraw {
+    [self runScenario:dvt::a_stroke_that_ends_while_suspended_lets_the_next_one_draw];
+}
+
 - (void)testAMainNodeThatAnswersNothingIsReportedOnceAndJoinedWhenItComes {
     [self runScenario:dvt::a_main_node_that_answers_nothing_is_reported_once_and_joined_when_it_comes];
 }
