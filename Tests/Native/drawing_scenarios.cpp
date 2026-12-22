@@ -257,7 +257,7 @@ void works_alone_until_its_main_node_is_back(Checks& c) {
         pencil.begin(*ipad);
         for (dv::Id id : strokes_of(ipad->world()))
             if (id.device() == ipad->machine().device()) stroke = id;
-        if (!DVT_EXPECT(c, stroke)) return;
+        if (!DVT_EXPECT(c, bool(stroke))) return;
         if (!draw_until(c, nullptr, *ipad, canvas, "alone-stroke-being-drawn", shows_its_start)) return;
         pencil.finish(*ipad);
         if (!draw_until(c, nullptr, *ipad, canvas, "alone-stroke-finished", shows_all_of_it)) return;
