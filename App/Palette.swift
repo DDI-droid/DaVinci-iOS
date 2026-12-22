@@ -6,7 +6,7 @@ import UIKit
 /// it is left alone.
 @MainActor
 final class Palette: NSObject, PKToolPickerObserver {
-    static let leftAlone: TimeInterval = 10
+    nonisolated static let leftAlone: TimeInterval = 10
     static let autosave = "DaVinci"
 
     private let picker: PKToolPicker

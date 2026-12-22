@@ -10,8 +10,10 @@ struct SceneShaders {
     dv::Hash128 cull, draw;
 };
 
-// Q1: pairing makes the iPad's board element, a child of its machine element.
+// Q1: pairing makes the iPad's board element once, a child of its machine element.
 inline dv::Id make_board(dv::World& w, dv::Id machine) {
+    for (dv::Handle kid : w.kids(machine))
+        if (w.has<dv::input::Inkable>(kid)) return kid.id;
     const dv::Id board = w.create(machine);
     w.add<dv::input::Inkable>(board);
     w.set(board, dv::Placement{});
