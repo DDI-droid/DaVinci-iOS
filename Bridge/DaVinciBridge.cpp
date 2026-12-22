@@ -61,7 +61,7 @@ void Board::resume() { session_->resume(); }
 
 bool Board::suspended() const { return session_->suspended(); }
 
-bool Board::drained() const { return session_->drained(); }
+bool Board::readyToSuspend() const { return session_->ready_to_suspend(); }
 
 bool Board::joined() const { return session_->joined(); }
 

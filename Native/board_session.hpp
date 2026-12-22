@@ -64,6 +64,8 @@ public:
     bool joined() const { return !suspended_ && connected() && sync_->joined(); }
     // The main node has saved every change this iPad made.
     bool drained() const { return sync_->outbox() == 0; }
+    // Stepping on would save nothing more: the main node has every change, or is not reached.
+    bool ready_to_suspend() const { return !joined() || drained(); }
     // Why the main node is not reached; empty while joined or before the first attempt ends.
     std::string problem() const;
 
@@ -74,7 +76,8 @@ public:
     dv::Id board() const { return dv::machines::own_board(*world_); }
     dv::Id view_element() const { return parts_.view; }
 
-    // One input record with its screen point, made by this iPad's touch or Pencil; dropped until its parts are here.
+    // One input record with its screen point, made by this iPad's touch or Pencil; dropped until its parts are here, and
+    // while suspended unless it ends a touch.
     void feed(dv::input::Input in, dv::input::Source category);
     // A frame went to the screen: records fed from now on carry the board step it showed.
     void frame_shown();

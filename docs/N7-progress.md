@@ -31,6 +31,7 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 - `BoardSession` keeps its world, `TreeSync` and `Network` for as long as the board is open. `suspend()`/`resume()` are the core's `QuicStack::pause()`/`unpause()` (row 33), and a new address is `Network::set_main_endpoint` (row 34). Another board open on the main node: everything closes and opens again without a board.
 - Tests: `draws_on_while_its_main_node_is_away`, the same through the background, `shows_no_board_until_its_main_node_is_there`, `two_boards_of_one_main_node_stay_apart`, and `a_stopped_main_node_is_noticed_with_the_apps_own_timers` (row 32).
 - From the review of d060765: the status names Settings › Privacy & Security › Local Network while nothing has ever answered; the palette test hides it by a touch on the board.
+- From the review of 6c2d4db: when the app may be suspended is `BoardSession::ready_to_suspend()`, tested with a stroke finished just before leaving. A touch that ends while the board is suspended still gets through, so the next stroke draws.
 - Pinned to `pi/N7` e6a101c, which has rows 32, 33 and 34 and is green itself (ci 51076072152, quic 51076072164). Its network version is 2, so an older main node turns the app away and the status says why.
 
 ## State
@@ -42,8 +43,9 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 - The works-alone test found that an iPad kept the main node's component numbers nowhere, so ink drawn after an offline start was lost. The core fixed it (`b550962`).
 - Row 31 with a folder per board green on d060765 (run 51059630408), on `pi/N7` 781ed4f; reviewed clean, then replaced by step 3b. `BoardRenderer` keeps the GPU and moves between worlds.
 - Step 3b green on ff5dcbf (run 51072196144), on `pi/N7` 148fe2b. That core could stop or pause without sending its close while a record waited; e6a101c fixes it, so only the pin moved after.
+- The pin at e6a101c green on 6c2d4db (run 51081671305); its review found no wrong behaviour.
 - PR 2 is open to `main`.
 
 ## Next
 
-`build.yml` green on the head (PR 2's description names the run), and the PR's ledger filled for it. Then the pin moves to DaVinci's `main` after PR 33 and step 2 merge.
+The pin moves to the core's fix round (rows 35 and 36), pushed once with the fixes from the review of 6c2d4db. `build.yml` green on the head (PR 2's description names the run), and the PR's ledger filled for it. Then the pin moves to DaVinci's `main` after PR 33 and step 2 merge.

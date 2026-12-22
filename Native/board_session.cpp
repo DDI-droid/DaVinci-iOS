@@ -211,7 +211,9 @@ void BoardSession::open_router() {
 }
 
 void BoardSession::feed(dv::input::Input in, dv::input::Source category) {
-    if (!router_ || suspended_) return;
+    // iPadOS may end a touch after the app suspended the board; a recognizer that misses it takes no other touch.
+    const bool ends = in.phase == dv::input::Phase::Up || in.phase == dv::input::Phase::Cancel;
+    if (!router_ || (suspended_ && !ends)) return;
     in.source = category == dv::input::Source::Pencil ? parts_.pencil : parts_.touch;
     const dv::ViewState* view = world_->get<dv::ViewState>(parts_.view);
     const dv::Screen* screen = dv::input::screen_for_view(*world_, parts_.view);

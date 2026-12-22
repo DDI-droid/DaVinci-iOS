@@ -77,6 +77,12 @@ dv::Id centred_image(dv::World& w, dv::Id board, uint32_t width, uint32_t height
     return dv::image::create(w, file.data(), file.size(), at, board);
 }
 
+// The stroke is finished, and its outline is here with it.
+bool holds_finished(dv::World& w, dv::Id stroke) {
+    const dv::ink::Stroke* s = w.alive(stroke) ? w.get<dv::ink::Stroke>(stroke) : nullptr;
+    return s && s->complete && !w.has<dv::ink::Unfinished>(stroke) && w.payloads().get(s->outline);
+}
+
 // Drawn through the router on this iPad, the stroke is on the main node while it is drawn, then finished there.
 void draws_a_stroke_the_main_node_gets(Checks& c, MainNode& node, dvb::BoardSession& ipad, dv::Id board) {
     const PencilLine line{{450, 400}, {550, 440}};
@@ -324,12 +330,20 @@ void suspends_once_the_main_node_has_saved_everything_and_resumes(Checks& c) {
     MainNode node;
     Folder folder;
     auto ipad = open_ipad(folder, node.endpoint());
-    if (!settle(c, node, *ipad)) return;
-    const dv::Id mine = make_at(ipad->world(), ipad->machine(), 1);
+    if (!ready_board(c, node, *ipad)) return;
+    // Drawn just before the app is left. The iPad stores nothing, so only waiting for the main node keeps it.
+    const PencilLine line{{450, 400}, {550, 440}};
+    line.begin(*ipad);
+    line.finish(*ipad);
+    const auto drawn = strokes_of(ipad->world());
+    if (!DVT_EXPECT(c, drawn.size() == 1)) return;
+    const dv::Id mine = drawn.front();
     ipad->step();
-    DVT_EXPECT(c, !ipad->drained());
-    if (!settle(c, node, *ipad)) return;
-    DVT_EXPECT(c, x_of(node.world(), mine) == 1);
+    DVT_EXPECT(c, ipad->joined() && !ipad->ready_to_suspend());
+    // Suspended now, the app would hold the only copy.
+    DVT_EXPECT(c, !node.world().alive(mine));
+    if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->ready_to_suspend(); }))) return;
+    DVT_EXPECT(c, ipad->joined() && holds_finished(node.world(), mine));
 
     ipad->suspend();
     DVT_EXPECT(c, ipad->suspended() && !ipad->joined());
@@ -339,9 +353,39 @@ void suspends_once_the_main_node_has_saved_everything_and_resumes(Checks& c) {
     DVT_EXPECT(c, ipad->world().step_number() == frozen && !ipad->world().alive(theirs));
 
     ipad->resume();
-    DVT_EXPECT(c, !ipad->suspended() && ipad->board_id() == kFirstBoard && x_of(ipad->world(), mine) == 1);
+    DVT_EXPECT(c, !ipad->suspended() && ipad->board_id() == kFirstBoard && holds_finished(ipad->world(), mine));
     DVT_EXPECT(c, run_until(&node, *ipad, [&] { return x_of(ipad->world(), theirs) == 3 && ipad->joined(); }));
-    DVT_EXPECT(c, x_of(node.world(), mine) == 1);
+    DVT_EXPECT(c, holds_finished(node.world(), mine));
+}
+
+// The app is left mid-stroke, and iPadOS ends the touch only once the board is suspended.
+void a_stroke_that_ends_while_suspended_lets_the_next_one_draw(Checks& c) {
+    using dv::input::Phase;
+    for (const Phase end : {Phase::Cancel, Phase::Up}) {
+        MainNode node;
+        Folder folder;
+        auto ipad = open_ipad(folder, node.endpoint());
+        if (!ready_board(c, node, *ipad)) return;
+        const PencilLine left{{450, 400}, {550, 440}, 1}, next{{450, 500}, {550, 540}, 2};
+        left.begin(*ipad);
+        const auto begun = strokes_of(ipad->world());
+        if (!DVT_EXPECT(c, begun.size() == 1)) return;
+        if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return node.world().alive(begun.front()); }))) return;
+
+        ipad->suspend();
+        ipad->feed(touch(end, left.pointer, 520, 428, 20 * kSampleGapNs), dv::input::Source::Pencil);
+        ipad->resume();
+        next.begin(*ipad);
+        next.finish(*ipad);
+        // The cancelled stroke goes, the lifted one stays, and the next one is there either way.
+        const size_t expected = end == Phase::Up ? 2 : 1;
+        for (dv::World* w : {&ipad->world(), &node.world()})
+            DVT_EXPECT(c, run_until(&node, *ipad, [&] {
+                const auto strokes = strokes_of(*w);
+                return strokes.size() == expected && std::ranges::all_of(strokes, [&](dv::Id s) { return holds_finished(*w, s); });
+            }));
+        DVT_EXPECT(c, ipad->world().alive(begun.front()) == (end == Phase::Up));
+    }
 }
 
 void two_boards_of_one_main_node_stay_apart(Checks& c) {

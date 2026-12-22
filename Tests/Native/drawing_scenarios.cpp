@@ -196,6 +196,8 @@ void draws_through_a_drop(Checks& c, Away away, const std::string& name) {
     pencil.finish(*ipad);
     if (!draw_until(c, nullptr, *ipad, canvas, picture("3-stroke-finished").c_str(), shows_all_of_it)) return;
     DVT_EXPECT(c, !ipad->joined() && !ipad->drained());
+    // There is no one to wait for, so the background suspends at once.
+    DVT_EXPECT(c, ipad->ready_to_suspend());
     if (away == Away::InTheBackground) {
         ipad->suspend();
         run_for(nullptr, *ipad, std::chrono::milliseconds(200));
