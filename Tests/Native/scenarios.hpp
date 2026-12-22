@@ -31,6 +31,7 @@ void two_boards_of_one_main_node_stay_apart(Checks& c);
 void a_main_node_that_answers_nothing_is_reported_once_and_joined_when_it_comes(Checks& c);
 void a_main_node_with_another_key_is_refused(Checks& c);
 void a_main_node_found_at_a_new_address_is_the_same_board(Checks& c);
+void another_board_opens_at_the_address_in_use_when_the_known_one_is_dead(Checks& c);
 void a_stopped_main_node_is_noticed_with_the_apps_own_timers(Checks& c);
 void input_waits_for_the_view_and_carries_the_step_on_screen(Checks& c);
 void pointers_are_never_reused_across_launches(Checks& c);

@@ -50,9 +50,10 @@ final class BoardHost {
 
     /// The same main node at another address, kept for the next launch.
     func move(to address: String) {
-        guard let moved = MainNode(address: address, key: node.key), moved != node else { return }
-        node = moved
+        guard let moved = MainNode(address: address, key: node.key) else { return }
         board.setAddress(address)
+        guard moved != node else { return }
+        node = moved
         do { try saved.save(moved) } catch { NSLog("the main node's new address was not saved: %@", "\(error)") }
     }
 
