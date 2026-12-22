@@ -14,35 +14,52 @@ protocol NodeBrowser: AnyObject {
     func stop()
 }
 
-/// Finds the paired main node by its key while it does not answer at the address this iPad knows.
+/// Finds the paired main node by its key while it does not answer at the address this iPad knows. Bonjour says nothing when
+/// a node it lists moves to another address, so this looks afresh every few seconds until the node is reached.
 @MainActor
 final class NodeFinder {
+    nonisolated static let again: TimeInterval = 10
+
     private let key: String
     private let browser: NodeBrowser
     private let found: @MainActor (String) -> Void
-    private(set) var looking = false
+    private let again: TimeInterval
+    private var retry: Timer?
 
-    init(key: String, browser: NodeBrowser, found: @escaping @MainActor (String) -> Void) {
+    init(key: String, browser: NodeBrowser, again: TimeInterval = NodeFinder.again, found: @escaping @MainActor (String) -> Void) {
         self.key = key
         self.browser = browser
+        self.again = again
         self.found = found
     }
 
+    var looking: Bool { retry != nil }
+
     func start() {
         guard !looking else { return }
-        looking = true
+        retry = Timer.scheduledTimer(withTimeInterval: again, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.browser.stop()
+                self?.look()
+            }
+        }
+        look()
+    }
+
+    func stop() {
+        guard looking else { return }
+        retry?.invalidate()
+        retry = nil
+        browser.stop()
+    }
+
+    private func look() {
         browser.start { [weak self] nodes in
             guard let self, self.looking, let node = nodes.first(where: { $0.key?.lowercased() == self.key }) else { return }
             node.address { [weak self] address in
                 if let self, self.looking { self.found(address) }
             }
         }
-    }
-
-    func stop() {
-        guard looking else { return }
-        looking = false
-        browser.stop()
     }
 }
 

@@ -24,14 +24,17 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 - The stand-ins are gone: pairing makes the board element (`machines::own_board`), `render::SceneShaders` on it names the scene, and `net::default_limits()` replaces the app's copy.
 - `BoardRenderer` reads the scene and the background from the board element each frame.
 - Drawing, pan and zoom, and erasing on the empty board run as ordinary tests; the `XCTExpectFailure` marks are gone.
+- The iPad alone (the user's rule: after its first connection it works with the main node off): `works_alone_until_its_main_node_is_back`, with a main node that really stops and loads its save.
+- `NodeFinder` looks afresh every 10 s until the node is reached, because Bonjour's listing says nothing when a listed node only changes address.
 
 ## State
 
 - Step 1 green on a320274 (run 51006320306), on `pi/N4` ccc4ffd.
 - Step 1b (row 29) green on 83413d2 (run 51017972377): `App/Palette`, `App/BoardTool`, `BoardSession::use_tool`.
 - Step 3 green on e5d292c (run 51018132518), on `pi/N7` 03d0505.
+- Pin moved to `pi/N7` cd388b3: green on 958f0e0 (run 51023578504), with `draws_its_saved_board_with_no_main_node`.
 - PR 2 is open to `main`.
 
 ## Next
 
-`build.yml` green on the head, and the PR's ledger filled for it. Then the pin moves to DaVinci's `main` after PR 33 and step 2 merge.
+`build.yml` green on the head (PR 2's description names the run), and the PR's ledger filled for it. Then the pin moves to DaVinci's `main` after PR 33 and step 2 merge.
