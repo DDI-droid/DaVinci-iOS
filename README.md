@@ -10,9 +10,9 @@ The app before the v1 rewrite is archived on the `archive/pre-v1` branch.
 | Path | What |
 |---|---|
 | `App/` | The Swift app: the board view, touch and Pencil input, the Keychain key, pairing and finding the main node |
-| `Native/` | The iPad's C++: the board session (world, library, saving, QUIC, tree sync) and the board renderer |
+| `Native/` | The iPad's C++: the board session (world, library, QUIC, tree sync) and the board renderer |
 | `Bridge/` | Plain C++ classes Swift calls (with a module map), so Swift never imports the core's template headers |
-| `Tests/App/` | Swift tests hosted by the app: the Keychain key, pairing links, finding the main node, folders, lifecycle, touch translation |
+| `Tests/App/` | Swift tests hosted by the app: the Keychain key, pairing links, finding the main node, files, lifecycle, the palette, touch translation |
 | `Tests/Native/` | The board session and renderer against a main node in the same process, over QUIC on the loopback address, drawn on the simulator's GPU |
 | `Tools/build-core.sh` | Builds the core for the iPad or the simulator with the core's own CMake |
 | `Tools/SceneShaders/` | A Linux tool that compiles the core's scene shaders for the tests' main node |
@@ -41,17 +41,19 @@ git add Vendor/DaVinci
   machine element and device number back. Beside it: the last launch's number, and the main node the iPad is paired with.
 - **Pairing.** The main node prints `davinci://join?address=<host:port>&key=<hex>`, also as a QR code. Opening it, or
   pasting it under "Pair with link…" in the menu at the top left, pins the main node's key; a node with another key is
-  refused. While the main node does not answer, the app looks for its key over Bonjour (`_davinci._udp`, TXT `key`) and
-  dials the address it finds; a main node advertises itself when it runs with `--all-interfaces`. The build setting `DAVINCI_NODE` (the link, or `host:port#key`) names a main node for an
-  iPad that is not paired yet.
+  refused. One pairing covers every board of that main node, which has one open at a time. While the main node does not
+  answer, the app looks for its key over Bonjour (`_davinci._udp`, TXT `key`) and dials the address it finds; a main
+  node advertises itself when it runs with `--all-interfaces`. The build setting `DAVINCI_NODE` (the link, or
+  `host:port#key`) names a main node for an iPad that is not paired yet.
 - **Its tree.** The iPad holds its own machine element's tree and no other element. It makes its touch, Pencil, screen and
   view elements once; the main node makes its board element, names the scene's shaders on it, and draws there what agent
   code asks for.
-- **Files.** `Application Support/DaVinci`, out of backups: `Identity/` for the stack's key files, and
-  `Boards/<main node key>-<iPad key>/<board id>/` with a board's saved world and sync session file. One pairing covers
-  every board of a main node, which has one open at a time. The iPad opens the board it had last, with or without the main
-  node; when another one is open there it goes to that board's folder by itself, and changes not sent yet wait in the first.
-  A new iPad asks which board is open before it saves anything.
+- **Nothing of a board is saved here.** Opening the app connects to the main node and gets the board open there; until
+  then there is no board, and the status at the top left says why. While the app is in memory, a dropped connection loses
+  nothing: drawing goes on, and every change is sent once when the main node is back, also after a trip to the background.
+  Changes the main node does not have yet are gone when the app is closed, or when the main node has opened another board,
+  which the iPad then shows. On disk there is only `Application Support/DaVinci/Identity/`, out of backups: the key's files
+  as the network stack reads them.
 - **Input.** Touch and the Pencil only. The board view reads every coalesced sample (predicted ones marked as preview
   only), Pencil hover, double-tap and squeeze, and the final values of estimated Pencil samples, and feeds the core's
   router, which runs the library's recognizers. Contact numbers carry the launch's number, so none repeats on the iPad.
@@ -61,8 +63,9 @@ git add Vendor/DaVinci
   on a Pencil squeeze or double-tap, and from the menu, and goes away when the board is touched or after 10 seconds unused.
 - **Drawing.** The core's renderer draws into a Metal layer in its working space (16-bit float, linear Display P3), one
   frame per display update, at the display's full rate. On iPadOS 18 it uses the low-latency mode while the Pencil is down.
-- **Background.** The app keeps stepping the board, under a background task, until the main node has saved its changes,
-  then closes the link and saves cleanly; it reconnects in the foreground.
+- **Background.** The app keeps stepping the board, under a background task, until the main node has saved its changes, then
+  closes the connection and its sockets, which iPadOS may take from a suspended app. The board stays in memory, and the app
+  connects again in the foreground.
 
 ## Build
 

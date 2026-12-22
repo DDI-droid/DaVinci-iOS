@@ -4,8 +4,9 @@ import Foundation
 import QuartzCore
 import UIKit
 
-/// The board this app shows: opened from this iPad's files, stepped by the display while in the foreground, and, before
-/// the app may be suspended, stepped until the main node has saved this iPad's changes, then closed until it returns.
+/// The board this app shows: the one its main node has open, stepped by the display while in the foreground, and, before the
+/// app may be suspended, stepped until the main node has saved this iPad's changes, then disconnected until it returns.
+/// It lives in memory only.
 @MainActor
 final class BoardHost {
     static let backgroundTaskName = "DaVinci: send the board's last changes to the main node"
@@ -26,15 +27,14 @@ final class BoardHost {
     }
 
     /// The board shared with this main node, or why it cannot open. Without a GPU it still runs, and `renderProblem` says so.
-    static func open(_ node: MainNode, service: String = DeviceKey.appService, files: BoardFiles? = nil,
+    static func open(_ node: MainNode, service: String = DeviceKey.appService, files: AppFiles? = nil,
                      browser: NodeBrowser? = nil) -> Result<BoardHost, Error> {
         Result {
             let device = DeviceKey(service: service)
             let key = try device.load()
             let launch = try device.nextLaunch()
-            let files = try files ?? BoardFiles()
-            let boards = files.boards(of: node, keyHash: DeviceKey.hash(of: key))
-            let board: dvb.Board = dvb.Board.open(key, launch, files.identity.path, boards.path, node.endpoint)
+            let files = try files ?? AppFiles()
+            let board: dvb.Board = dvb.Board.open(key, launch, files.identity.path, node.endpoint)
             board.setPencilOnlyDraws(UIPencilInteraction.prefersPencilOnlyDrawing)
             _ = board.openRenderer()
             return BoardHost(board: board, node: node, saved: SavedMainNode(service: service), browser: browser ?? BonjourBrowser())
@@ -96,7 +96,7 @@ final class BoardHost {
         foreground = true
     }
 
-    /// For good: another main node's board takes this one's place. Changes not sent yet wait in its session file.
+    /// For good: another main node's board takes this one's place. Changes not sent yet go with it.
     func close() {
         foreground = false
         finder?.stop()

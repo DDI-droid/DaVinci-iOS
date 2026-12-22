@@ -55,10 +55,6 @@
     [self runScenario:dvt::suspends_once_the_main_node_has_saved_everything_and_resumes];
 }
 
-- (void)testARelaunchSendsChangesMadeOfflineAndCatchesUp {
-    [self runScenario:dvt::a_relaunch_sends_changes_made_offline_and_catches_up];
-}
-
 - (void)testAMainNodeThatAnswersNothingIsReportedOnceAndJoinedWhenItComes {
     [self runScenario:dvt::a_main_node_that_answers_nothing_is_reported_once_and_joined_when_it_comes];
 }
@@ -69,6 +65,10 @@
 
 - (void)testAMainNodeFoundAtANewAddressIsTheSameBoard {
     [self runScenario:dvt::a_main_node_found_at_a_new_address_is_the_same_board];
+}
+
+- (void)testAStoppedMainNodeIsNoticedWithTheAppsOwnTimers {
+    [self runScenario:dvt::a_stopped_main_node_is_noticed_with_the_apps_own_timers];
 }
 
 - (void)testInputWaitsForTheViewAndCarriesTheStepOnScreen {
@@ -87,24 +87,20 @@
     [self runScenario:dvt::draws_what_the_main_node_makes_with_its_scene_over_the_boards_background];
 }
 
-- (void)testDrawsItsSavedBoardWithNoMainNode {
-    [self runScenario:dvt::draws_its_saved_board_with_no_main_node];
+- (void)testDrawsOnWhileItsMainNodeIsAway {
+    [self runScenario:dvt::draws_on_while_its_main_node_is_away];
 }
 
-- (void)testWorksAloneUntilItsMainNodeIsBack {
-    [self runScenario:dvt::works_alone_until_its_main_node_is_back];
+- (void)testDrawsOnThroughTheBackgroundWhileItsMainNodeIsAway {
+    [self runScenario:dvt::draws_on_through_the_background_while_its_main_node_is_away];
 }
 
-- (void)testANewIPadAsksWhichBoardIsOpenAndOpensItsFolder {
-    [self runScenario:dvt::a_new_ipad_asks_which_board_is_open_and_opens_its_folder];
+- (void)testShowsNoBoardUntilItsMainNodeIsThere {
+    [self runScenario:dvt::shows_no_board_until_its_main_node_is_there];
 }
 
 - (void)testTwoBoardsOfOneMainNodeStayApart {
     [self runScenario:dvt::two_boards_of_one_main_node_stay_apart];
-}
-
-- (void)testTheLastBoardOpensWithNoMainNode {
-    [self runScenario:dvt::the_last_board_opens_with_no_main_node];
 }
 
 - (void)testDrawsWhicheverBoardTheMainNodeHasOpen {

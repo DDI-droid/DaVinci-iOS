@@ -47,12 +47,12 @@ struct InputSample {
 // The board the app shows; Swift holds it by reference count. Every call is made on the thread that steps it.
 class Board {
 public:
-    // key is this iPad's private key and launch this launch's number; the stack reads the key from identityDir; boardsDir holds
-    // a folder for each of the main node's boards; mainNode is the main node as "host:port#key".
-    static Board* open(const char* key, uint32_t launch, const char* identityDir, const char* boardsDir, const char* mainNode) SWIFT_RETURNS_RETAINED;
+    // key is this iPad's private key and launch this launch's number; the stack reads the key from identityDir; mainNode is
+    // the main node as "host:port#key".
+    static Board* open(const char* key, uint32_t launch, const char* identityDir, const char* mainNode) SWIFT_RETURNS_RETAINED;
 
     void step();
-    // Before the app may be suspended: write the session file, close the link, stop saving cleanly.
+    // Before the app may be suspended: closes the connection; the board and its unsent changes stay in memory.
     void suspend();
     void resume();
     bool suspended() const;
@@ -60,6 +60,8 @@ public:
     bool drained() const;
     // The link is up and this iPad's tree holds the main node's copy.
     bool joined() const;
+    // This iPad has got the main node's open board; it keeps it when the link drops.
+    bool hasBoard() const;
     // Why the main node is not reached; empty while joined or before the first attempt ends.
     std::string problem() const;
     // Where the main node is dialed, "host:port", and a new place to find the same main node.

@@ -8,7 +8,7 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 - Build route: `Tools/build-core.sh` runs the core's own CMake; `Tools/SceneShaders` compiles the scene shaders for the tests on Linux. Both work in CI.
 - `Native/`: `network_setup` (key, certificate), `board_session` (world, QUIC, network, tree sync, saver, parts, router), `board_renderer`. `nw_link` is gone.
 - `Bridge/`: the board without a mouse or a dev link; keys and hashes.
-- `App/`: `Keychain`, `DeviceKey`, `MainNode`, `Pairing`, `NodeFinder`, `BoardFiles`, `BoardHost`, `BoardView`, `FrameLink`, `BoardViewController`.
+- `App/`: `Keychain`, `DeviceKey`, `MainNode`, `Pairing`, `NodeFinder`, `AppFiles`, `BoardHost`, `BoardView`, `FrameLink`, `BoardViewController`.
 - `Tests/Native`: `rig` (a main node and iPads in one process), `session_scenarios`, `drawing_scenarios`, `pictures` (PNG files).
 - `Tests/App`: key, links, finder, pairing, files, lifecycle, touch.
 
@@ -16,16 +16,22 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 
 - The identity sits in `Native/network_setup`.
 - No `buildMenu` item: "Pair with link…" is only in the status button's menu, which touch reaches.
-- `Boards/<main node key>-<iPad key hash>/<board id>` lives beside `Identity/` in `Application Support/DaVinci`.
 
 ## Step 3, on the same branch
 
-- Pinned to `pi/N7` 781ed4f (it contains `pi/N4`). The final pin moves to DaVinci's `main` once PR 33 and step 2 merge.
+- Pinned to `pi/N7` (it contains `pi/N4`). The final pin moves to DaVinci's `main` once PR 33 and step 2 merge.
 - The stand-ins are gone: pairing makes the board element (`machines::own_board`), `render::SceneShaders` on it names the scene, and `net::default_limits()` replaces the app's copy.
 - `BoardRenderer` reads the scene and the background from the board element each frame.
 - Drawing, pan and zoom, and erasing on the empty board run as ordinary tests; the `XCTExpectFailure` marks are gone.
-- The iPad alone (the user's rule: after its first connection it works with the main node off): `works_alone_until_its_main_node_is_back`, with a main node that really stops and loads its save.
 - `NodeFinder` looks afresh every 10 s until the node is reached, because Bonjour's listing says nothing when a listed node only changes address.
+
+## Step 3b, on the same branch: the iPad stores nothing of a board
+
+- Gone: the saver, the saved world, the session file, `Boards/`, `last`, and their tests. `Application Support/DaVinci` holds only `Identity/`.
+- `BoardSession` keeps its world, `TreeSync` and `Network` for as long as the board is open. `suspend()`/`resume()` are the core's `QuicStack::pause()`/`unpause()` (row 33), and a new address is `Network::set_main_endpoint` (row 34). Another board open on the main node: everything closes and opens again without a board.
+- Tests: `draws_on_while_its_main_node_is_away`, the same through the background, `shows_no_board_until_its_main_node_is_there`, `two_boards_of_one_main_node_stay_apart`, and `a_stopped_main_node_is_noticed_with_the_apps_own_timers` (row 32).
+- From the review of d060765: the status names Settings › Privacy & Security › Local Network while nothing has ever answered; the palette test hides it by a touch on the board.
+- Pinned to `pi/N7` 148fe2b, which has rows 32, 33 and 34; its own CI was still queued when the pin moved.
 
 ## State
 
@@ -34,7 +40,7 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 - Step 3 green on e5d292c (run 51018132518), on `pi/N7` 03d0505.
 - Pin moved to `pi/N7` cd388b3: green on 958f0e0 (run 51023578504), with `draws_its_saved_board_with_no_main_node`.
 - The works-alone test found that an iPad kept the main node's component numbers nowhere, so ink drawn after an offline start was lost. The core fixed it (`b550962`).
-- Row 31 and the works-alone test green on 0233068 (run 51055202439), on `pi/N7` 781ed4f: `BoardSession` keeps a folder per board under `Boards/<main node key>-<iPad key>/`, with the last one's id in `last`. A new iPad asks first (`board_id()` 0: no saver, no session file, no parts); one turned away opens `other_board()`'s folder. `BoardRenderer` keeps the GPU and moves between worlds.
+- Row 31 with a folder per board green on d060765 (run 51059630408), on `pi/N7` 781ed4f; reviewed clean, then replaced by step 3b. `BoardRenderer` keeps the GPU and moves between worlds.
 - PR 2 is open to `main`.
 
 ## Next

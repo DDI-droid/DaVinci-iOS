@@ -14,7 +14,6 @@
 #include "davinci/net/network.hpp"
 #include "davinci/net/quic/quic_stack.hpp"
 #include "davinci/render/world_data.hpp"
-#include "davinci/save.hpp"
 
 namespace dvb {
 
@@ -25,23 +24,20 @@ struct Launch {
     // This iPad's private key as PEM, and the folder the stack reads it from.
     std::string key;
     std::string identity_dir;
-    // The boards of one main node under one iPad key: a folder for each, with its saved world and session file.
-    std::string boards;
     // The main node, as "host:port#key".
     std::string main_node;
     // This launch's number, never reused on the iPad.
     uint32_t number = 0;
 };
 
-// This iPad's tree: its world and library, saved in a folder and kept in step with the main node's copy over the core's network.
-// The board opened last opens again, with or without the main node. A new iPad first asks which board is open, and one whose
-// main node has another board open goes to that one's folder; what it changed on the first waits there.
+// This iPad's tree: its world and library, kept in step with the main node's copy over the core's network, and only in memory.
+// It holds no board until it joins the main node and gets the one open there. When the connection drops the board stays, and
+// what changes meanwhile goes out once it is back. When the main node has another board open, this one goes and that one comes.
 // Every call is made on the thread that steps the board.
 class BoardSession {
 public:
     struct Settings {
         dv::sync::Timing timing;
-        dv::save::Config save;
         dv::input::RouterSettings input;
         dv::input::InteractSettings interact;
         dv::ink_input::Settings ink;
@@ -56,23 +52,23 @@ public:
     BoardSession& operator=(const BoardSession&) = delete;
 
     void step();
-    // Writes the session file, closes the link and stops saving cleanly, for an app about to be suspended.
+    // Closes the connection and stops stepping, for an app about to be suspended; the board and its unsent changes stay in memory.
     void suspend();
     void resume();
-    bool suspended() const { return !sync_; }
+    bool suspended() const { return suspended_; }
     // The same main node, found at another "host:port"; its key stays the one the connection must prove.
     void set_address(const std::string& address);
     const std::string& address() const { return address_; }
 
     // The link is up, and this iPad's tree holds the main node's copy and is live.
-    bool joined() const { return connected() && sync_->joined(); }
+    bool joined() const { return !suspended_ && connected() && sync_->joined(); }
     // The main node has saved every change this iPad made.
-    bool drained() const { return sync_ && sync_->outbox() == 0; }
+    bool drained() const { return sync_->outbox() == 0; }
     // Why the main node is not reached; empty while joined or before the first attempt ends.
     std::string problem() const;
 
-    // The main node's board this iPad has open; 0 while a new iPad asks which one that is, and then nothing is saved.
-    uint64_t board_id() const { return board_id_; }
+    // The main node's board this iPad has open; 0 until it joins.
+    uint64_t board_id() const { return sync_->board(); }
     // This iPad's machine element, and the board element the main node made under it; none until they are here.
     dv::Id machine() const;
     dv::Id board() const { return dv::machines::own_board(*world_); }
@@ -111,16 +107,11 @@ private:
         dv::Id touch, pencil, screen, view;
     };
 
-    bool connected() const { return network_ && network_->epoch(network_->main_link()) != 0; }
+    bool connected() const { return network_->epoch(network_->main_link()) != 0; }
+    std::string endpoint() const { return address_ + "#" + main_key_; }
     void open();
     void close();
-    void open_board(uint64_t id);
-    std::string folder() const;
-    std::unique_ptr<dv::World> saved_world();
-    void open_world();
     void open_link();
-    void close_link();
-    void open_saver();
     void tend_parts();
     Parts find_parts(dv::Id machine) const;
     void make_missing(dv::Id machine, Parts& parts);
@@ -138,13 +129,12 @@ private:
     Settings settings_;
     std::string identity_error_;
     dv::net::QuicIdentity identity_;
-    uint64_t board_id_ = 0;
     std::unique_ptr<dv::World> world_;
     std::unique_ptr<dv::net::QuicStack> stack_;
     std::unique_ptr<dv::net::Network> network_;
     std::unique_ptr<dv::sync::TreeSync> sync_;
     std::unique_ptr<dv::board::Library> library_;
-    std::unique_ptr<dv::save::Saver> saver_;
+    bool suspended_ = false;
     Parts parts_;
     bool parts_made_ = false;
     bool problem_reported_ = false;

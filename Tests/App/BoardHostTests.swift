@@ -30,6 +30,7 @@ final class BoardHostTests: XCTestCase {
         host.enterForeground()
         XCTAssertTrue(host.foreground)
         XCTAssertFalse(host.isSuspended)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: rig.files.root.path), ["Identity"])
     }
 
     func testAMainNodeThatDoesNotAnswerIsLookedForByItsKeyAndItsNewAddressIsKept() throws {
@@ -39,6 +40,9 @@ final class BoardHostTests: XCTestCase {
         let host = try rig.open(node).get()
         XCTAssertTrue(tick(host) { host.isLookingForNode })
         XCTAssertTrue(host.problem.contains(node.address), host.problem)
+        let status = BoardViewController(opened: .success(host)) { _ in }.statusText
+        XCTAssertTrue(status.hasPrefix("no board yet"), status)
+        XCTAssertTrue(status.contains("Settings › Privacy & Security › Local Network"), status)
 
         rig.browser.advertise(key: String(repeating: "ef", count: 32), at: "127.0.0.1:11")
         XCTAssertEqual(host.node, node)

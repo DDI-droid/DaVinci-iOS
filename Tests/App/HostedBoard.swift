@@ -6,14 +6,14 @@ import XCTest
 @MainActor
 final class HostedBoard {
     let service: String
-    let files: BoardFiles
+    let files: AppFiles
     let browser = StubBrowser()
     private let base: URL
 
     init(_ name: String) throws {
         service = "com.ddidroid.davinci.device.\(name)"
         base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        files = try BoardFiles(base: base)
+        files = try AppFiles(base: base)
         try Keychain(service: service).removeAll()
     }
 
