@@ -35,7 +35,7 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 - When the main node has another board open, the new session dials the address in use, not the one given: that one may be dead while another of the main node's addresses works (row 35). Test `another_board_opens_at_the_address_in_use_when_the_known_one_is_dead`.
 - An address found over Bonjour is dialed while the app runs and never saved: it holds on that network only. The saved address changes only from a pairing link.
 - `QuicStack::unpause()` can fail only on an address the stack listens on, and the app listens on none, so `resume()` does not try it again. Its dials open their own sockets and retry by themselves.
-- Pinned to `pi/N7` 6121e89, which has rows 32 to 36 and is green itself (ci 51101614522, quic 51101614502). Its network version is 2, so an older main node turns the app away and the status says why.
+- Pinned to `pi/N7` 8491e76, which has rows 32 to 37 and is green itself (ci 51124223396, quic 51124223554). Its network version is 2, so an older main node turns the app away and the status says why.
 
 ## State
 
@@ -47,6 +47,7 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 - Row 31 with a folder per board green on d060765 (run 51059630408), on `pi/N7` 781ed4f; reviewed clean, then replaced by step 3b. `BoardRenderer` keeps the GPU and moves between worlds.
 - Step 3b green on ff5dcbf (run 51072196144), on `pi/N7` 148fe2b. That core could stop or pause without sending its close while a record waited; e6a101c fixes it, so only the pin moved after.
 - The pin at e6a101c green on 6c2d4db (run 51081671305); its review found no wrong behaviour.
+- Red on afca303 (run 51112189992), on `pi/N7` 6121e89: a stroke cancelled before the iPad heard back from the main node came back unfinished. The core sent a new stroke before its order key, so the main node gave it one and then refused the delete. Fixed in the core (row 37); the app's test is unchanged.
 - PR 2 is open to `main`.
 
 ## Next
