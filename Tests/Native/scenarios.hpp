@@ -36,6 +36,7 @@ void a_key_is_read_back_and_named_by_its_hash(Checks& c);
 
 void draws_what_the_main_node_makes_with_its_scene_over_the_boards_background(Checks& c);
 void draws_its_saved_board_with_no_main_node(Checks& c);
+void works_alone_until_its_main_node_is_back(Checks& c);
 void draws_a_pencil_stroke_as_it_is_drawn(Checks& c);
 
 } // namespace dvt

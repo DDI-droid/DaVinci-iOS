@@ -6,6 +6,7 @@
 
 #include "board_renderer.hpp"
 #include "davinci/lib/ink.hpp"
+#include "davinci/lib/machines.hpp"
 #include "davinci/lib/media.hpp"
 #include "davinci/lib/text.hpp"
 #include "davinci/render/colour.hpp"
@@ -151,6 +152,28 @@ dv::Placement placed(double x, double y) {
     return p;
 }
 
+std::unique_ptr<dvb::BoardSession> open_at_canvas_size(const Folder& folder, const std::string& endpoint) {
+    auto ipad = open_ipad(folder, endpoint);
+    ipad->set_screen({float(kWidth), float(kHeight)}, 1, kRefresh);
+    return ipad;
+}
+
+bool shows_the_left_board(const Pixels& px) { return px.is({0, 0}, kRed) && px.is({0, 100}, kPaper); }
+
+// The iPad's first time with a main node, which gives it the scene, its paper and a red line; the app is closed once they show.
+bool leave_a_board(Checks& c, MainNode& node, const Folder& folder) {
+    auto ipad = open_at_canvas_size(folder, node.endpoint());
+    const dv::Id board = ready_board(c, node, *ipad);
+    if (!board || !give_scene(c, node)) return false;
+    node.world().set(board, dv::board::Background{kPaper});
+    line(node.world(), board, {-200, 0}, {200, 0}, kRed);
+    ipad->set_screen({float(kWidth), float(kHeight)}, 1, kRefresh);
+    Canvas canvas(c, *ipad);
+    if (!draw_until(c, &node, *ipad, canvas, "board-before-it-is-closed", shows_the_left_board)) return false;
+    ipad->suspend();
+    return true;
+}
+
 } // namespace
 
 void draws_what_the_main_node_makes_with_its_scene_over_the_boards_background(Checks& c) {
@@ -206,25 +229,59 @@ void draws_what_the_main_node_makes_with_its_scene_over_the_boards_background(Ch
 void draws_its_saved_board_with_no_main_node(Checks& c) {
     MainNode node;
     Folder folder;
-    const auto shows = [](const Pixels& px) { return px.is({0, 0}, kRed) && px.is({0, 100}, kPaper); };
-    {
-        auto ipad = open_ipad(folder, node.endpoint());
-        const dv::Id board = ready_board(c, node, *ipad);
-        if (!board || !give_scene(c, node)) return;
-        node.world().set(board, dv::board::Background{kPaper});
-        line(node.world(), board, {-200, 0}, {200, 0}, kRed);
-        ipad->set_screen({float(kWidth), float(kHeight)}, 1, kRefresh);
-        Canvas canvas(c, *ipad);
-        if (!draw_until(c, &node, *ipad, canvas, "board-before-it-is-closed", shows)) return;
-        ipad->suspend();
-    }
+    if (!leave_a_board(c, node, folder)) return;
     const std::string endpoint = node.endpoint();
     node.stop();
-    auto ipad = open_ipad(folder, endpoint);
-    ipad->set_screen({float(kWidth), float(kHeight)}, 1, kRefresh);
+    auto ipad = open_at_canvas_size(folder, endpoint);
     Canvas canvas(c, *ipad);
-    draw_until(c, nullptr, *ipad, canvas, "saved-board-with-no-main-node", shows);
+    draw_until(c, nullptr, *ipad, canvas, "alone-saved-board", shows_the_left_board);
     DVT_EXPECT(c, !ipad->joined());
+}
+
+void works_alone_until_its_main_node_is_back(Checks& c) {
+    MainNode node;
+    Folder folder;
+    if (!leave_a_board(c, node, folder)) return;
+    const std::string address = node.address(), endpoint = node.endpoint();
+    node.stop();
+
+    const PencilLine pencil{{kWidth / 2.0f - 200, kHeight / 2.0f + 150}, {kWidth / 2.0f + 200, kHeight / 2.0f + 250}};
+    const auto shows_its_start = [](const Pixels& px) { return shows_the_left_board(px) && px.is({-100, 175}, kBlack); };
+    const auto shows_all_of_it = [&](const Pixels& px) { return shows_its_start(px) && px.is({100, 225}, kBlack); };
+    dv::Id stroke;
+    {
+        auto ipad = open_at_canvas_size(folder, endpoint);
+        Canvas canvas(c, *ipad);
+        if (!draw_until(c, nullptr, *ipad, canvas, "alone-before-drawing", shows_the_left_board)) return;
+        ipad->frame_shown();
+        pencil.begin(*ipad);
+        for (dv::Id id : strokes_of(ipad->world()))
+            if (id.device() == ipad->machine().device()) stroke = id;
+        if (!DVT_EXPECT(c, stroke)) return;
+        if (!draw_until(c, nullptr, *ipad, canvas, "alone-stroke-being-drawn", shows_its_start)) return;
+        pencil.finish(*ipad);
+        if (!draw_until(c, nullptr, *ipad, canvas, "alone-stroke-finished", shows_all_of_it)) return;
+        DVT_EXPECT(c, !ipad->joined() && !ipad->drained());
+        ipad->suspend();
+    }
+
+    auto ipad = open_at_canvas_size(folder, endpoint);
+    Canvas canvas(c, *ipad);
+    if (!draw_until(c, nullptr, *ipad, canvas, "alone-opened-again", shows_all_of_it)) return;
+    DVT_EXPECT(c, !ipad->joined() && ipad->world().alive(stroke) && strokes_of(ipad->world()).size() == 2);
+
+    // The same main node, from its saved board; nobody tells the iPad.
+    node.start(address);
+    if (!give_scene(c, node) || !settle(c, node, *ipad)) return;
+    dv::World& w = node.world();
+    DVT_EXPECT(c, run_until(&node, *ipad, [&] {
+        const dv::ink::Stroke* there = w.get<dv::ink::Stroke>(stroke);
+        const dv::ink::Stroke* here = ipad->world().get<dv::ink::Stroke>(stroke);
+        return there && here && there->complete && there->outline == here->outline && w.payloads().get(there->outline);
+    }));
+    DVT_EXPECT(c, w.parent(stroke) == dv::machines::board_of(w, ipad->machine()));
+    DVT_EXPECT(c, strokes_of(w).size() == 2 && strokes_of(ipad->world()).size() == 2);
+    draw_until(c, &node, *ipad, canvas, "back-with-the-main-node", shows_all_of_it);
 }
 
 void draws_a_pencil_stroke_as_it_is_drawn(Checks& c) {

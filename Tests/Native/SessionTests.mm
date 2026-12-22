@@ -91,6 +91,10 @@
     [self runScenario:dvt::draws_its_saved_board_with_no_main_node];
 }
 
+- (void)testWorksAloneUntilItsMainNodeIsBack {
+    [self runScenario:dvt::works_alone_until_its_main_node_is_back];
+}
+
 - (void)testDrawsAPencilStrokeAsItIsDrawn {
     [self runScenario:dvt::draws_a_pencil_stroke_as_it_is_drawn];
 }
