@@ -49,7 +49,7 @@ final class BoardHostTests: XCTestCase {
 
         host.enterBackground()
         XCTAssertFalse(host.isLookingForNode)
-        XCTAssertEqual(rig.browser.stops, 1)
+        XCTAssertFalse(rig.browser.isRunning)
     }
 
     func testTheBoardOpensTheGPUItDrawsWith() throws {

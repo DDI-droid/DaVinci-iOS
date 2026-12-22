@@ -36,16 +36,19 @@ final class HostedBoard {
 @MainActor
 final class StubBrowser: NodeBrowser {
     private var changed: (@MainActor ([AdvertisedNode]) -> Void)?
-    private(set) var stops = 0
+    private var listed: [AdvertisedNode] = []
+    var isRunning: Bool { changed != nil }
 
-    func start(_ changed: @escaping @MainActor ([AdvertisedNode]) -> Void) { self.changed = changed }
-
-    func stop() {
-        changed = nil
-        stops += 1
+    func start(_ changed: @escaping @MainActor ([AdvertisedNode]) -> Void) {
+        self.changed = changed
+        if !listed.isEmpty { changed(listed) }
     }
 
-    func advertise(key: String, at address: String) {
-        changed?([AdvertisedNode(key: key) { found in found(address) }])
+    func stop() { changed = nil }
+
+    /// A node that moves is listed as before, so Bonjour says nothing.
+    func advertise(key: String, at address: String, moved: Bool = false) {
+        listed = [AdvertisedNode(key: key) { found in found(address) }]
+        if !moved { changed?(listed) }
     }
 }
