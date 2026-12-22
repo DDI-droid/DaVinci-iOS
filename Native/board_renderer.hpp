@@ -15,8 +15,8 @@ public:
     // Nothing, saying why, when the iPad's GPU does not open.
     static std::unique_ptr<BoardRenderer> open(dv::World& w, const dv::order::Index& order, std::string* error);
 
-    // The scene's render description, a payload the main node put in this iPad's tree; ink, text and images draw through it.
-    void set_scene(dv::Hash128 description) { renderer_.set_scene(description); }
+    // The scene's shader records, which the main node names in this iPad's tree; ink, text and images draw with them.
+    void use_scene(dv::Hash128 cull, dv::Hash128 draw);
 
     // Draws into a texture made outside the device, such as a display drawable's (an id<MTLTexture> of width x height
     // pixels in the working format); a texture the device cannot take is reported in the result's `failed`.
@@ -29,8 +29,10 @@ public:
 private:
     BoardRenderer(dv::World& w, std::unique_ptr<dv::render::MetalDevice> device, const dv::order::Index& order);
 
+    dv::World& world_;
     std::unique_ptr<dv::render::MetalDevice> device_;
     dv::render::Renderer renderer_;
+    dv::Hash128 cull_, draw_, scene_;
 };
 
 } // namespace dvb
