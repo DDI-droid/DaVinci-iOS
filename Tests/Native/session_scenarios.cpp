@@ -425,6 +425,10 @@ void two_boards_of_one_main_node_stay_apart(Checks& c) {
     // It is back with another board open: the iPad goes there by itself and leaves its changes behind.
     node.start(address, kSecondBoard);
     if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->board_id() == kSecondBoard; }))) return;
+    // The app may be killed before it joins, and must not open the first board again then.
+    uint64_t last = 0;
+    std::ifstream(folder.path + "/boards/last") >> std::hex >> last;
+    DVT_EXPECT(c, last == kSecondBoard && !ipad->joined());
     if (!settle(c, node, *ipad)) return;
     make_at(ipad->world(), ipad->machine(), kSecond);
     ipad->step();
