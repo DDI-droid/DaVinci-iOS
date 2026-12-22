@@ -173,6 +173,7 @@ void BoardSession::tend_parts() {
     }
     open_router();
     write_screen();
+    write_tool();
 }
 
 BoardSession::Parts BoardSession::find_parts(dv::Id machine) const {
@@ -251,8 +252,30 @@ void BoardSession::set_screen(dv::Vec2 points, float scale, float refresh_hz) {
 
 void BoardSession::write_screen() {
     if (!parts_.screen || !world_->alive(parts_.screen) || screen_.size.x <= 0 || screen_.size.y <= 0) return;
-    const dv::Screen* had = world_->get<dv::Screen>(parts_.screen);
-    if (!had || std::memcmp(had, &screen_, sizeof(screen_)) != 0) world_->set(parts_.screen, screen_);
+    put(parts_.screen, screen_);
+}
+
+void BoardSession::use_tool(const Tool& tool) {
+    tool_ = tool;
+    write_tool();
+}
+
+void BoardSession::write_tool() {
+    if (!tool_ || !parts_.view || !world_->alive(parts_.view)) return;
+    std::visit([&](const auto& tool) {
+        dv::Id element;
+        for (dv::Handle kid : world_->kids(parts_.view))
+            if (world_->has<std::decay_t<decltype(tool)>>(kid)) element = kid.id;
+        if (!element) element = world_->create(parts_.view);
+        put(element, tool);
+        put(parts_.view, dv::input::ActiveTool{element});
+    }, *tool_);
+}
+
+// Written only when it differs, so what stays the same is not sent again.
+template <class T> void BoardSession::put(dv::Id element, const T& value) {
+    const T* had = world_->get<T>(element);
+    if (!had || std::memcmp(had, &value, sizeof(value)) != 0) world_->set(element, value);
 }
 
 dv::render::ViewParams BoardSession::view() const {

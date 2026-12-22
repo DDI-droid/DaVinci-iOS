@@ -21,18 +21,22 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 
 ## Step 3 drops
 
-- `Tests/Native/stand_ins.hpp`, for the board element pairing makes (Q1) and the component that names the scene (Q2). `BoardSession` then reads that component and calls `BoardRenderer::set_scene`; until then a real iPad draws only the background.
-- The two `XCTExpectFailure` marks for row 25 in `Tests/Native/SessionTests.mm`.
-- `queue_limits()` in `Native/network_setup`, once the core shares one set (row 27).
+- `Tests/Native/stand_ins.hpp`, for the board element pairing makes (Q1) and the component that names the scene (Q2, `render::SceneShaders`). The app then reads that component on its board element and calls `BoardRenderer::use_scene`; `BoardSession::board()` finds the element by the core's tag (`machines::board_of`); until then a real iPad draws only the background.
+- The three `XCTExpectFailure` marks for row 25 (drawing, pan and zoom, erasers) in `Tests/Native/SessionTests.mm`.
+- `queue_limits()` in `Native/network_setup`, once the core shares one set (row 27, `net::default_limits`).
 
 ## For step 2 (core)
 
 - The scene's shader records and Metal code are payloads nested under the scene's description. Nothing references them, so the main node must keep them pinned.
 - Bonjour: `_davinci._udp`, TXT `key` = the main node's key hash in hex. The app resolves the service over IPv4.
 
+## State
+
+- Step 1's simulator tests are green on a320274 (run 51006320306), with row 25's two as expected failures.
+- Step 1b (row 29): `App/Palette`, `App/BoardTool`, `BoardSession::use_tool`, on this branch.
+
 ## Next
 
-1. `build.yml` green on this branch; open the PR to `main` with Design changes, the ledger and the picture artifact's link.
-2. Step 1b: `PKToolPicker` sets the active tool (row 29).
+`build.yml` green on the head, then the PR to `main` with Design changes, the ledger and the pictures' link.
 
 Recheck `git ls-remote https://github.com/DDI-droid/DaVinci refs/heads/pi/N4` and move the pin if it moved.

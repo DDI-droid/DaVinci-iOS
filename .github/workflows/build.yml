@@ -180,9 +180,11 @@ jobs:
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b
 
+      # The app is built for a main node that never answers, so it opens a board and its palette for the picture below.
       - name: Build for testing
         run: |
           xcodebuild build-for-testing -project DaVinci.xcodeproj -scheme DaVinci \
+            DAVINCI_NODE="127.0.0.1:9#$(printf 'ab%.0s' {1..32})" \
             -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build \
             2>&1 | tee build-tests.log | grep -E "error:|Undefined symbols|referenced from|TEST BUILD" || true
           grep -q "TEST BUILD SUCCEEDED" build-tests.log
@@ -206,6 +208,15 @@ jobs:
             2>&1 | tee reinstall.log | grep -E "Test Case|error:|DAVINCI_DEVICE_KEY|TEST EXECUTE" || true
           grep -q "TEST EXECUTE SUCCEEDED" reinstall.log
           grep -q "DAVINCI_DEVICE_KEY=$key" reinstall.log
+
+      - name: Pictures of the app with its palette
+        run: |
+          xcrun simctl launch "${{ steps.sim.outputs.udid }}" com.ddidroid.davinci
+          mkdir -p build/pictures
+          for shot in 1 2 3; do
+            sleep 3
+            xcrun simctl io "${{ steps.sim.outputs.udid }}" screenshot "build/pictures/app-palette-$shot.png"
+          done
 
       # What the drawing tests drew, for a person to look at.
       - uses: actions/upload-artifact@v7

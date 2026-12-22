@@ -8,6 +8,8 @@ final class BoardView: UIView {
     static let drawables = 3
 
     var touchInput: TouchInput?
+    /// Called when a contact goes down.
+    var touched: (() -> Void)?
     /// Called when the first Pencil contact goes down and when the last one lifts.
     var pencilDown: ((Bool) -> Void)?
     private var pencils = 0
@@ -29,6 +31,9 @@ final class BoardView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("BoardView is made in code") }
 
+    /// The palette shows while the board is the first responder.
+    override var canBecomeFirstResponder: Bool { true }
+
     /// The GPU the board draws with (an id<MTLDevice>), so the layer's drawables are its textures.
     func use(gpu: UnsafeMutableRawPointer?) {
         guard let gpu else { return }
@@ -43,6 +48,7 @@ final class BoardView: UIView {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        touched?()
         countPencils(touches, by: 1)
         touchInput?.contacts(touches, event: event, in: self)
     }

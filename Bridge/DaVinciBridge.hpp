@@ -80,6 +80,12 @@ public:
     // The person's system setting that only Apple Pencil draws.
     void setPencilOnlyDraws(bool on);
 
+    // The Pencil's tool from now on: a pen of the core's ink (colour in sRGB, thinning by pressure), an eraser of whole
+    // elements, or one that cuts strokes within a radius in points.
+    void usePen(float size, float thinning, float red, float green, float blue, float opacity);
+    void useElementEraser();
+    void useStrokeEraser(float radius);
+
     // Opens the GPU for drawing; false, with renderProblem() saying why, when it cannot.
     bool openRenderer();
     // The id<MTLDevice> the board draws with, for the display layer; null until openRenderer succeeds.
