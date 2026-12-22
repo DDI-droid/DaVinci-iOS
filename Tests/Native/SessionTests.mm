@@ -2,9 +2,6 @@
 
 #include "scenarios.hpp"
 
-// The core's router sends a touch that hits nothing to Root, which an iPad's tree lacks; DaVinci's N7 step 2 sends it to the board element.
-static NSString* const kRow25 = @"N7 ledger row 25: input on empty board space goes to the iPad's board element once the core's router does it";
-
 // Each test runs one scenario of the iPad's board session against a main node in this process.
 @interface SessionTests : XCTestCase
 @end
@@ -35,7 +32,6 @@ static NSString* const kRow25 = @"N7 ledger row 25: input on empty board space g
 }
 
 - (void)testAPencilStrokeOnTheEmptyBoardReachesTheMainNodeLiveAndFinished {
-    XCTExpectFailure(kRow25);
     [self runScenario:dvt::a_pencil_stroke_on_the_empty_board_reaches_the_main_node_live_and_finished];
 }
 
@@ -44,12 +40,10 @@ static NSString* const kRow25 = @"N7 ledger row 25: input on empty board space g
 }
 
 - (void)testErasersEraseOnTheBoard {
-    XCTExpectFailure(kRow25);
     [self runScenario:dvt::erasers_erase_on_the_board];
 }
 
 - (void)testTwoFingersPanAndZoomTheView {
-    XCTExpectFailure(kRow25);
     [self runScenario:dvt::two_fingers_pan_and_zoom_the_view];
 }
 

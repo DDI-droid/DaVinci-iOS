@@ -6,7 +6,7 @@
 #include <cstring>
 #include <filesystem>
 
-#include "davinci/lib/machines.hpp"
+#include "davinci/net/limits.hpp"
 #include "network_setup.hpp"
 
 namespace dvb {
@@ -69,7 +69,7 @@ void BoardSession::open_world() {
 // The stack only dials out; sync must exist before the library opens, so the library leaves the board's elements to the main node.
 void BoardSession::open_link() {
     dv::net::QuicConfig quic;
-    quic.limits = queue_limits();
+    quic.limits = dv::net::default_limits();
     quic.identity = identity_;
     quic.accept_peer = dv::net::Network::peer_hook(false);
     if (settings_.tune) settings_.tune(quic);
@@ -143,20 +143,6 @@ void BoardSession::report_problem() {
 dv::Id BoardSession::machine() const {
     const dv::Id own(world_->device(), 1);
     return world_->device() != dv::kLocalDevice && world_->alive(own) ? own : dv::Id{};
-}
-
-dv::Id BoardSession::board() const {
-    const dv::Id own = machine();
-    if (!own) return {};
-    for (dv::Handle kid : world_->kids(own))
-        if (world_->has<dv::input::Inkable>(kid)) return kid.id;
-    return {};
-}
-
-dv::Vec4 BoardSession::background() const {
-    const dv::Id at = board();
-    const dv::board::Background* b = at ? world_->get<dv::board::Background>(at) : nullptr;
-    return b ? b->color : dv::board::Background{}.color;
 }
 
 // The parts are found in this iPad's tree; what a new iPad lacks is made once its tree holds the main node's copy.

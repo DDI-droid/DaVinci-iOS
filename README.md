@@ -42,10 +42,11 @@ git add Vendor/DaVinci
 - **Pairing.** The main node prints `davinci://join?address=<host:port>&key=<hex>`, also as a QR code. Opening it, or
   pasting it under "Pair with link…" in the menu at the top left, pins the main node's key; a node with another key is
   refused. While the main node does not answer, the app looks for its key over Bonjour (`_davinci._udp`, TXT `key`) and
-  dials the address it finds. The build setting `DAVINCI_NODE` (the link, or `host:port#key`) names a main node for an
+  dials the address it finds; a main node advertises itself when it runs with `--all-interfaces`. The build setting `DAVINCI_NODE` (the link, or `host:port#key`) names a main node for an
   iPad that is not paired yet.
 - **Its tree.** The iPad holds its own machine element's tree and no other element. It makes its touch, Pencil, screen and
-  view elements once; the main node makes its board element and what agent code draws there.
+  view elements once; the main node makes its board element, names the scene's shaders on it, and draws there what agent
+  code asks for.
 - **Files.** `Application Support/DaVinci`, out of backups: `Identity/` for the stack's key files, and
   `Boards/<main node key>-<iPad key>/` with the saved world and the sync session file.
 - **Input.** Touch and the Pencil only. The board view reads every coalesced sample (predicted ones marked as preview

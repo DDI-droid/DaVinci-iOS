@@ -8,6 +8,7 @@
 #include "davinci/lib/board.hpp"
 #include "davinci/lib/ink_interact.hpp"
 #include "davinci/lib/interact.hpp"
+#include "davinci/lib/machines.hpp"
 #include "davinci/lib/tree_sync.hpp"
 #include "davinci/net/network.hpp"
 #include "davinci/net/quic/quic_stack.hpp"
@@ -69,9 +70,8 @@ public:
 
     // This iPad's machine element, and the board element the main node made under it; none until they are here.
     dv::Id machine() const;
-    dv::Id board() const;
+    dv::Id board() const { return dv::machines::own_board(*world_); }
     dv::Id view_element() const { return parts_.view; }
-    dv::Vec4 background() const;
 
     // One input record with its screen point, made by this iPad's touch or Pencil; dropped until its parts are here.
     void feed(dv::input::Input in, dv::input::Source category);

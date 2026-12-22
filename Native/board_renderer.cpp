@@ -1,7 +1,8 @@
 #include "board_renderer.hpp"
 
+#include "davinci/lib/board.hpp"
+#include "davinci/lib/machines.hpp"
 #include "davinci/render/colour.hpp"
-#include "davinci/render/gpu_scene.hpp"
 
 namespace dvb {
 
@@ -23,32 +24,33 @@ std::unique_ptr<BoardRenderer> BoardRenderer::open(dv::World& w, const dv::order
 }
 
 // The description is this iPad's own and no component names it, so it is pinned while in use.
-void BoardRenderer::use_scene(dv::Hash128 cull, dv::Hash128 draw) {
-    if (cull == cull_ && draw == draw_) return;
+void BoardRenderer::use_scene(const SceneShaders& scene) {
+    if (scene.cull == shaders_.cull && scene.draw == shaders_.draw) return;
     if (scene_) world_.payloads().pin(scene_, false);
-    cull_ = cull;
-    draw_ = draw;
-    scene_ = put(world_, scene_description(cull, draw, renderer_.scene().kinds()));
+    shaders_ = scene;
+    scene_ = put(world_, scene_description(scene.cull, scene.draw, renderer_.scene().kinds()));
     world_.payloads().pin(scene_, true);
     renderer_.set_scene(scene_);
 }
 
-RenderResult BoardRenderer::draw(const ViewParams& view, dv::Vec4 background, void* texture, uint32_t width, uint32_t height) {
+RenderResult BoardRenderer::draw(const ViewParams& view, void* texture, uint32_t width, uint32_t height) {
     DeviceHandle target = device_->adopt_texture(texture, {width, height, kWorkingFormat, kUseAttachment});
     if (target == kNoHandle) {
         RenderResult refused;
         refused.failed = "the display's texture is not a working-format target of this GPU";
         return refused;
     }
-    RenderResult result = draw(view, background, target, width, height);
+    RenderResult result = draw(view, target, width, height);
     device_->destroy(target);
     return result;
 }
 
 // The board's background first, then its elements over it; the renderer itself clears to transparent, as streams need.
-RenderResult BoardRenderer::draw(const ViewParams& view, dv::Vec4 background, DeviceHandle target, uint32_t width, uint32_t height) {
+RenderResult BoardRenderer::draw(const ViewParams& view, DeviceHandle target, uint32_t width, uint32_t height) {
+    const dv::Id board = dv::machines::own_board(world_);
+    if (const SceneShaders* scene = board ? world_.get<SceneShaders>(board) : nullptr) use_scene(*scene);
     RenderPassInfo under;
-    under.colors = {{target, Load::Clear, working_colour(background)}};
+    under.colors = {{target, Load::Clear, working_colour(dv::board::background(world_))}};
     under.uses = {{target, Access::Color}};
     under.width = width;
     under.height = height;

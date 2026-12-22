@@ -134,7 +134,7 @@ void* Board::gpu() const { return renderer_ ? renderer_->device().native_device(
 
 bool Board::draw(void* texture, uint32_t width, uint32_t height) {
     if (!renderer_) return false;
-    dv::render::RenderResult r = renderer_->draw(session_->view(), session_->background(), texture, width, height);
+    dv::render::RenderResult r = renderer_->draw(session_->view(), texture, width, height);
     problem_ = !r.failed.empty() ? r.failed : !r.refused.empty() ? r.refused.front().reason : std::string();
     return r.failed.empty();
 }
