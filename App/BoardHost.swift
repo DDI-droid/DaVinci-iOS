@@ -12,6 +12,7 @@ final class BoardHost {
     static let backgroundTaskName = "DaVinci: send the board's last changes to the main node"
 
     let board: dvb.Board
+    /// The main node as it was paired; the board may have found it at another address.
     private(set) var node: MainNode
     private(set) var foreground = true
     private let saved: SavedMainNode
@@ -23,7 +24,7 @@ final class BoardHost {
         self.board = board
         self.node = node
         self.saved = saved
-        finder = NodeFinder(key: node.key, browser: browser) { [weak self] address in self?.move(to: address) }
+        finder = NodeFinder(key: node.key, browser: browser) { [weak self] address in self?.board.setAddress(address) }
     }
 
     /// The board shared with this main node, or why it cannot open. Without a GPU it still runs, and `renderProblem` says so.
@@ -48,7 +49,7 @@ final class BoardHost {
     var isSuspended: Bool { board.suspended() }
     var isLookingForNode: Bool { finder?.looking ?? false }
 
-    /// The same main node at another address, kept for the next launch.
+    /// A pairing link named the same main node, at this address: dialed now, and kept for the next launch.
     func move(to address: String) {
         guard let moved = MainNode(address: address, key: node.key) else { return }
         board.setAddress(address)

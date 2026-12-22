@@ -33,10 +33,12 @@ final class BoardHostTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: rig.files.root.path), ["Identity"])
     }
 
-    func testAMainNodeThatDoesNotAnswerIsLookedForByItsKeyAndItsNewAddressIsKept() throws {
+    func testAMainNodeThatDoesNotAnswerIsDialedWhereItsKeyIsFoundAndThePairedAddressStays() throws {
         let rig = try HostedBoard("finder-tests")
         defer { rig.remove() }
         let node = try HostedBoard.unanswered()
+        let saved = SavedMainNode(service: rig.service)
+        try saved.save(node)
         let host = try rig.open(node).get()
         XCTAssertTrue(tick(host) { host.isLookingForNode })
         XCTAssertTrue(host.problem.contains(node.address), host.problem)
@@ -45,11 +47,15 @@ final class BoardHostTests: XCTestCase {
         XCTAssertTrue(status.contains("Settings › Privacy & Security › Local Network"), status)
 
         rig.browser.advertise(key: String(repeating: "ef", count: 32), at: "127.0.0.1:11")
-        XCTAssertEqual(host.node, node)
+        XCTAssertTrue(host.problem.contains("\(node.address) "), host.problem)
         rig.browser.advertise(key: node.key, at: "127.0.0.1:10")
-        XCTAssertEqual(host.node.address, "127.0.0.1:10")
-        XCTAssertEqual(try SavedMainNode(service: rig.service).load(), host.node)
         XCTAssertTrue(tick(host) { host.problem.contains("127.0.0.1:10 ") }, host.problem)
+        XCTAssertEqual(host.node, node)
+        XCTAssertEqual(try saved.load(), node)
+
+        // The pairing link again: its address is dialed, though it is the one already kept.
+        host.move(to: node.address)
+        XCTAssertTrue(tick(host) { host.problem.contains("\(node.address) ") }, host.problem)
 
         host.enterBackground()
         XCTAssertFalse(host.isLookingForNode)

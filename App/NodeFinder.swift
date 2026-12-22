@@ -15,7 +15,8 @@ protocol NodeBrowser: AnyObject {
 }
 
 /// Finds the paired main node by its key while it does not answer at the address this iPad knows. Bonjour says nothing when
-/// a node it lists moves to another address, so this looks afresh every few seconds until the node is reached.
+/// a node it lists moves to another address, so this looks afresh every few seconds until the node is reached. The address it
+/// finds holds on this network only, so it is dialed while the app runs and never kept.
 @MainActor
 final class NodeFinder {
     nonisolated static let again: TimeInterval = 10
