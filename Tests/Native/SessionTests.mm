@@ -87,6 +87,10 @@
     [self runScenario:dvt::draws_what_the_main_node_makes_with_its_scene_over_the_boards_background];
 }
 
+- (void)testDrawsItsSavedBoardWithNoMainNode {
+    [self runScenario:dvt::draws_its_saved_board_with_no_main_node];
+}
+
 - (void)testDrawsAPencilStrokeAsItIsDrawn {
     [self runScenario:dvt::draws_a_pencil_stroke_as_it_is_drawn];
 }
