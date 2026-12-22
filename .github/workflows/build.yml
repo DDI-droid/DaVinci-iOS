@@ -209,14 +209,17 @@ jobs:
           grep -q "TEST EXECUTE SUCCEEDED" reinstall.log
           grep -q "DAVINCI_DEVICE_KEY=$key" reinstall.log
 
+      # The palette hides after 10 s, which a slow screenshot can miss, so the app opens afresh for each of three.
       - name: Pictures of the app with its palette
         run: |
-          xcrun simctl launch "${{ steps.sim.outputs.udid }}" com.ddidroid.davinci
           mkdir -p build/pictures
           for shot in 1 2 3; do
-            sleep 3
+            xcrun simctl launch --terminate-running-process "${{ steps.sim.outputs.udid }}" com.ddidroid.davinci
+            sleep 2
             xcrun simctl io "${{ steps.sim.outputs.udid }}" screenshot "build/pictures/app-palette-$shot.png"
           done
+          sleep 12
+          xcrun simctl io "${{ steps.sim.outputs.udid }}" screenshot build/pictures/app-palette-hidden.png
 
       # What the drawing tests drew, for a person to look at.
       - uses: actions/upload-artifact@v7
