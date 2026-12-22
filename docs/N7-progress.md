@@ -20,7 +20,7 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 
 ## Step 3, on the same branch
 
-- Pinned to `pi/N7` head 03d0505 (it contains `pi/N4`). The final pin moves to DaVinci's `main` once PR 33 and step 2 merge.
+- Pinned to `pi/N7` head cd388b3 (it contains `pi/N4`). The final pin moves to DaVinci's `main` once PR 33 and step 2 merge.
 - The stand-ins are gone: pairing makes the board element (`machines::own_board`), `render::SceneShaders` on it names the scene, and `net::default_limits()` replaces the app's copy.
 - `BoardRenderer` reads the scene and the background from the board element each frame.
 - Drawing, pan and zoom, and erasing on the empty board run as ordinary tests; the `XCTExpectFailure` marks are gone.
@@ -28,9 +28,10 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 ## State
 
 - Step 1 green on a320274 (run 51006320306), on `pi/N4` ccc4ffd.
-- Step 1b (row 29): `App/Palette`, `App/BoardTool`, `BoardSession::use_tool`.
+- Step 1b (row 29) green on 83413d2 (run 51017972377): `App/Palette`, `App/BoardTool`, `BoardSession::use_tool`.
+- Step 3 green on e5d292c (run 51018132518), on `pi/N7` 03d0505.
 - PR 2 is open to `main`.
 
 ## Next
 
-`build.yml` green on the head with step 3, and the PR's ledger filled for it.
+`build.yml` green on the head, and the PR's ledger filled for it. Then the pin moves to DaVinci's `main` after PR 33 and step 2 merge.

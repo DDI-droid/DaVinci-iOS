@@ -62,8 +62,7 @@ bool give_scene(Checks& c, MainNode& node) {
     const auto cull = import_shader(w, c.resources + "/scene_cull.shader");
     const auto draw = import_shader(w, c.resources + "/scene.shader");
     if (!DVT_EXPECT(c, cull && draw)) return false;
-    share_scene(w, {*cull, *draw});
-    return true;
+    return DVT_EXPECT(c, share_scene(w, *cull, *draw).empty());
 }
 
 struct Pixels {
@@ -119,9 +118,9 @@ private:
 };
 
 // Steps and draws until the frame shows what the test waits for, then keeps that frame as a picture.
-template <class Shows> std::optional<Pixels> draw_until(Checks& c, MainNode& node, dvb::BoardSession& ipad, Canvas& canvas, const char* picture, Shows shows) {
+template <class Shows> std::optional<Pixels> draw_until(Checks& c, MainNode* node, dvb::BoardSession& ipad, Canvas& canvas, const char* picture, Shows shows) {
     std::optional<Pixels> frame;
-    const bool shown = run_until(&node, ipad, [&] {
+    const bool shown = run_until(node, ipad, [&] {
         frame = canvas.draw();
         return frame && shows(*frame);
     });
@@ -186,7 +185,7 @@ void draws_what_the_main_node_makes_with_its_scene_over_the_boards_background(Ch
             for (float x = -400; x < 100; ++x) covered += px.is({x, y}, kInkBlue) ? 1 : 0;
         return covered;
     };
-    const auto frame = draw_until(c, node, *ipad, canvas, "board-from-the-main-node", [&](const Pixels& px) {
+    const auto frame = draw_until(c, &node, *ipad, canvas, "board-from-the-main-node", [&](const Pixels& px) {
         return px.is({0, -250}, kRed) && px.is({-280, 140}, image_colour) && glyph_pixels(px) > kLeastGlyphPixels;
     });
     if (!frame) return;
@@ -199,9 +198,33 @@ void draws_what_the_main_node_makes_with_its_scene_over_the_boards_background(Ch
     const PencilLine under{{kWidth / 2.0f - 60, kHeight / 2.0f + 60}, {kWidth / 2.0f + 380, kHeight / 2.0f + 200}};
     under.begin(*ipad);
     under.finish(*ipad);
-    draw_until(c, node, *ipad, canvas, "board-with-ink-drawn-on-the-ipad", [&](const Pixels& px) {
+    draw_until(c, &node, *ipad, canvas, "board-with-ink-drawn-on-the-ipad", [&](const Pixels& px) {
         return px.is({160, 130}, kBlack) && px.is({0, -250}, kRed) && px.is({-280, 140}, image_colour) && glyph_pixels(px) > kLeastGlyphPixels;
     });
+}
+
+void draws_its_saved_board_with_no_main_node(Checks& c) {
+    MainNode node;
+    Folder folder;
+    const auto shows = [](const Pixels& px) { return px.is({0, 0}, kRed) && px.is({0, 100}, kPaper); };
+    {
+        auto ipad = open_ipad(folder, node.endpoint());
+        const dv::Id board = ready_board(c, node, *ipad);
+        if (!board || !give_scene(c, node)) return;
+        node.world().set(board, dv::board::Background{kPaper});
+        line(node.world(), board, {-200, 0}, {200, 0}, kRed);
+        ipad->set_screen({float(kWidth), float(kHeight)}, 1, kRefresh);
+        Canvas canvas(c, *ipad);
+        if (!draw_until(c, &node, *ipad, canvas, "board-before-it-is-closed", shows)) return;
+        ipad->suspend();
+    }
+    const std::string endpoint = node.endpoint();
+    node.stop();
+    auto ipad = open_ipad(folder, endpoint);
+    ipad->set_screen({float(kWidth), float(kHeight)}, 1, kRefresh);
+    Canvas canvas(c, *ipad);
+    draw_until(c, nullptr, *ipad, canvas, "saved-board-with-no-main-node", shows);
+    DVT_EXPECT(c, !ipad->joined());
 }
 
 void draws_a_pencil_stroke_as_it_is_drawn(Checks& c) {
@@ -214,15 +237,15 @@ void draws_a_pencil_stroke_as_it_is_drawn(Checks& c) {
     if (!give_scene(c, node)) return;
     node.world().set(board, dv::board::Background{kPaper});
     Canvas canvas(c, *ipad);
-    if (!draw_until(c, node, *ipad, canvas, "empty-board", [&](const Pixels& px) { return px.is({0, 0}, kPaper); })) return;
+    if (!draw_until(c, &node, *ipad, canvas, "empty-board", [&](const Pixels& px) { return px.is({0, 0}, kPaper); })) return;
     ipad->frame_shown();
 
     const PencilLine stroke{{kWidth / 2.0f - 200, kHeight / 2.0f - 100}, {kWidth / 2.0f + 200, kHeight / 2.0f + 100}};
     stroke.begin(*ipad);
     // Ink under the Pencil's path so far, before it lifts.
-    if (!draw_until(c, node, *ipad, canvas, "pencil-stroke-being-drawn", [&](const Pixels& px) { return px.is({-100, -50}, kBlack); })) return;
+    if (!draw_until(c, &node, *ipad, canvas, "pencil-stroke-being-drawn", [&](const Pixels& px) { return px.is({-100, -50}, kBlack); })) return;
     stroke.finish(*ipad);
-    const auto done = draw_until(c, node, *ipad, canvas, "pencil-stroke-finished", [&](const Pixels& px) { return px.is({100, 50}, kBlack); });
+    const auto done = draw_until(c, &node, *ipad, canvas, "pencil-stroke-finished", [&](const Pixels& px) { return px.is({100, 50}, kBlack); });
     if (done) DVT_EXPECT(c, done->is({100, -50}, kPaper));
 }
 
