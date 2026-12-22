@@ -47,6 +47,7 @@ final class PairingTests: XCTestCase {
         pairing.join(try HostedBoard.unanswered(port: 10))
         XCTAssertTrue(pairing.host === first)
         XCTAssertEqual(first.node.address, "127.0.0.1:10")
+        XCTAssertEqual(try SavedMainNode(service: rig.service).load(), first.node)
         XCTAssertEqual(shown.count, 1)
 
         pairing.join(try HostedBoard.unanswered(key: "cd"))
