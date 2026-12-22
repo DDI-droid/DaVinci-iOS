@@ -1,15 +1,20 @@
-import DaVinciBridge
-import MetalKit
 import UIKit
 
-final class BoardViewController: UIViewController, MTKViewDelegate {
-    private let opened: Result<BoardHost, Error>
-    private let status = UILabel()
-    private var queue: MTLCommandQueue?
-    private var touchInput: TouchInput?
+/// Shows the board at the display's full rate, stepping it once and drawing one frame per display update, with a small
+/// menu that says how the link to the main node is and pairs with another one.
+final class BoardViewController: UIViewController {
+    static let unpaired = "Open the pairing link your main node prints, or scan its QR code with the camera."
 
-    init(opened: Result<BoardHost, Error>) {
+    private let opened: Pairing.Opened?
+    private let pair: @MainActor (MainNode) -> Void
+    private let status = UIButton(type: .system)
+    private var touchInput: TouchInput?
+    private var frameLink: FrameLink?
+
+    /// `opened` is nil while this iPad is not paired.
+    init(opened: Pairing.Opened?, pair: @escaping @MainActor (MainNode) -> Void) {
         self.opened = opened
+        self.pair = pair
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -21,60 +26,104 @@ final class BoardViewController: UIViewController, MTKViewDelegate {
     /// The core's escape gesture swipes in from the left edge, so iPadOS's own gestures there wait, as in Moonlight.
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .left }
 
-    override func loadView() {
-        let device = MTLCreateSystemDefaultDevice()
-        let metalView = BoardView(frame: .zero, device: device)
-        metalView.colorPixelFormat = .bgra8Unorm
-        metalView.clearColor = MTLClearColor(red: 0.07, green: 0.07, blue: 0.08, alpha: 1)
-        metalView.preferredFramesPerSecond = 120
-        metalView.delegate = self
-        queue = device?.makeCommandQueue()
-        if case .success(let host) = opened { touchInput = TouchInput(board: host.board, view: metalView) }
-        view = metalView
-    }
+    private var host: BoardHost? { try? opened?.get() }
+    private var boardView: BoardView { view as! BoardView }
 
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        guard case .success(let host) = opened else { return }
-        host.board.setScreen(Float(view.bounds.width), Float(view.bounds.height), Float(view.contentScaleFactor))
+    override func loadView() {
+        let boardView = BoardView(frame: .zero)
+        boardView.backgroundColor = .white
+        if let host {
+            boardView.use(gpu: host.gpu)
+            touchInput = TouchInput(board: host.board, view: boardView)
+        }
+        boardView.pencilDown = { [weak self] down in self?.frameLink?.lowLatency = down }
+        view = boardView
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        status.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
-        status.textColor = UIColor(white: 1, alpha: 0.75)
-        status.numberOfLines = 0
+        var look = UIButton.Configuration.plain()
+        look.image = UIImage(systemName: "ellipsis.circle")
+        look.imagePadding = 8
+        look.baseForegroundColor = UIColor(white: 0.3, alpha: 0.75)
+        look.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { text in
+            var text = text
+            text.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+            return text
+        }
+        status.configuration = look
+        status.contentHorizontalAlignment = .leading
+        status.menu = UIMenu(children: [UIAction(title: "Pair with link…", image: UIImage(systemName: "link")) { [weak self] _ in self?.askForLink() }])
+        status.showsMenuAsPrimaryAction = true
         status.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(status)
+        let safe = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
-            status.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
-            status.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            status.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 8),
+            status.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -8),
+            status.topAnchor.constraint(equalTo: safe.topAnchor, constant: 8),
         ])
+        say(statusText)
     }
 
-    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard let screen = view.window?.windowScene?.screen else { return }
+        host?.board.setScreen(Float(view.bounds.width), Float(view.bounds.height), Float(view.traitCollection.displayScale),
+                              Float(screen.maximumFramesPerSecond))
+    }
 
-    func draw(in view: MTKView) {
+    /// The link follows the screen the view is on, which is known once it appears.
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard frameLink == nil, host != nil, let screen = view.window?.windowScene?.screen else { return }
+        frameLink = FrameLink(view: view, screen: screen) { [weak self] in self?.frame() }
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        frameLink?.stop()
+        frameLink = nil
+    }
+
+    private func frame() {
+        guard let host, host.foreground else { return }
+        host.displayTick()
+        if host.gpu != nil, let drawable = boardView.metalLayer.nextDrawable() { host.draw(drawable) }
+        say(statusText)
+    }
+
+    var statusText: String {
         switch opened {
-        case .success(let host):
-            host.displayTick()
-            status.text = BoardViewController.describe(host.board)
-        case .failure(let error):
-            status.text = "board not opened: \(error)"
+        case nil: return BoardViewController.unpaired
+        case .failure(let error)?: return "The board did not open: \(error)"
+        case .success(let host)?:
+            let link = host.board.joined() ? "joined · \(host.board.elementCount()) elements" : "joining"
+            return [link, host.problem, host.renderProblem].filter { !$0.isEmpty }.joined(separator: "\n")
         }
-        guard let pass = view.currentRenderPassDescriptor,
-              let drawable = view.currentDrawable,
-              let commands = queue?.makeCommandBuffer(),
-              let encoder = commands.makeRenderCommandEncoder(descriptor: pass)
-        else { return }
-        encoder.endEncoding()
-        commands.present(drawable)
-        commands.commit()
-        if case .success(let host) = opened { host.frameShown() }
     }
 
-    private static func describe(_ board: dvb.Board) -> String {
-        let link = board.suspended() ? "suspended" : board.joined() ? "joined" : board.online() ? "joining" : "offline"
-        return "device \(board.device()) · \(link) · \(board.elementCount()) elements · board step \(board.boardStep())"
+    private func say(_ text: String) {
+        if status.configuration?.title != text { status.configuration?.title = text }
+    }
+
+    private func askForLink() {
+        let alert = UIAlertController(title: "Pair with link", message: "Paste the link your main node prints.", preferredStyle: .alert)
+        alert.addTextField { field in
+            field.placeholder = "davinci://join?…"
+            field.keyboardType = .URL
+            field.autocapitalizationType = .none
+            field.autocorrectionType = .no
+        }
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Pair", style: .default) { [weak self, weak alert] _ in self?.pair(withText: alert?.textFields?.first?.text ?? "") })
+        present(alert, animated: true)
+    }
+
+    func pair(withText text: String) {
+        if let node = MainNode(text) { return pair(node) }
+        let alert = UIAlertController(title: "Not a pairing link", message: "It starts with davinci://join and holds the main node's address and key.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
     }
 }

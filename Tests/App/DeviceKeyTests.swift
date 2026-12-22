@@ -7,23 +7,24 @@ final class DeviceKeyTests: XCTestCase {
     private let key = DeviceKey(service: "com.ddidroid.davinci.device.tests")
 
     override func setUpWithError() throws {
-        try key.remove()
+        try key.keychain.removeAll()
     }
 
     override func tearDownWithError() throws {
-        try key.remove()
+        try key.keychain.removeAll()
     }
 
     func testMadeOnceThenReadBackByAnyInstance() throws {
         let first = try key.load()
-        XCTAssertNotEqual(first, 0)
+        XCTAssertTrue(first.contains("PRIVATE KEY"))
+        XCTAssertEqual(DeviceKey.hash(of: first).count, MainNode.keyLength)
         XCTAssertEqual(try key.load(), first)
-        XCTAssertEqual(try DeviceKey(service: key.service).load(), first)
+        XCTAssertEqual(try DeviceKey(service: key.keychain.service).load(), first)
     }
 
     func testKeptOnThisDeviceOnlyAndNeverSynced() throws {
         _ = try key.load()
-        let attributes = try key.attributes()
+        let attributes = try XCTUnwrap(key.keychain.attributes(DeviceKey.account))
         XCTAssertEqual(attributes[kSecAttrAccessible as String] as? String, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String)
         XCTAssertNotEqual(attributes[kSecAttrSynchronizable as String] as? Bool, true)
     }
@@ -32,19 +33,19 @@ final class DeviceKeyTests: XCTestCase {
         let stored = try key.load()
         let first = try key.nextLaunch()
         XCTAssertNotEqual(first, 0)
-        XCTAssertEqual(try DeviceKey(service: key.service).nextLaunch(), first + 1)
+        XCTAssertEqual(try DeviceKey(service: key.keychain.service).nextLaunch(), first + 1)
         XCTAssertEqual(try key.load(), stored)
     }
 
     func testARemovedKeyIsReplacedByAnotherOne() throws {
         let first = try key.load()
-        try key.remove()
+        try key.keychain.removeAll()
         XCTAssertNotEqual(try key.load(), first)
     }
 
-    /// CI runs this, uninstalls the app, then runs it again with the first run's key in DAVINCI_EXPECT_KEY.
+    /// CI runs this, uninstalls the app, then runs it again with the first run's key hash in DAVINCI_EXPECT_KEY.
     func testTheAppKeySurvivesAReinstall() throws {
-        let appKey = String(try DeviceKey().load(), radix: 16)
+        let appKey = DeviceKey.hash(of: try DeviceKey().load())
         print("DAVINCI_DEVICE_KEY=\(appKey)")
         if let expected = ProcessInfo.processInfo.environment["DAVINCI_EXPECT_KEY"] {
             XCTAssertEqual(appKey, expected)

@@ -7,11 +7,10 @@ final class TouchTranslatorTests: XCTestCase {
     private var records: [InputRecord] = []
     private lazy var translator = TouchTranslator { [unowned self] in self.records.append($0) }
     // Contacts stand in for UITouch objects, kept alive so their identities stay distinct.
-    private let contacts = [NSObject(), NSObject(), NSObject(), NSObject()]
+    private let contacts = [NSObject(), NSObject(), NSObject()]
     private var pencil: ObjectIdentifier { ObjectIdentifier(contacts[0]) }
     private var finger: ObjectIdentifier { ObjectIdentifier(contacts[1]) }
     private var otherFinger: ObjectIdentifier { ObjectIdentifier(contacts[2]) }
-    private var hoverSession: ObjectIdentifier { ObjectIdentifier(contacts[3]) }
 
     private func sample(_ contact: ObjectIdentifier, _ type: UITouch.TouchType, _ phase: UITouch.Phase, x: CGFloat = 10, time: TimeInterval = 1) -> TouchSample {
         TouchSample(contact: contact, type: type, phase: phase, location: CGPoint(x: x, y: 20), time: time,
@@ -64,14 +63,18 @@ final class TouchTranslatorTests: XCTestCase {
     }
 
     func testAHoverHasItsOwnNumberAndEnds() {
-        let session = hoverSession
-        translator.hover(HoverSample(session: session, type: .pencil, ended: false, location: .zero, time: 1))
-        translator.hover(HoverSample(session: session, type: .pencil, ended: false, location: .zero, time: 2))
-        translator.hover(HoverSample(session: session, type: .pencil, ended: true, location: .zero, time: 3))
-        translator.hover(HoverSample(session: session, type: .indirectPointer, ended: false, location: .zero, time: 4))
+        for (ended, time) in [(false, 1.0), (false, 2), (true, 3), (false, 4)] {
+            translator.hover(HoverSample(ended: ended, location: .zero, time: time))
+        }
         XCTAssertEqual(records.map { $0.phase }, [.hover, .hover, .hoverEnd, .hover])
         XCTAssertEqual(records.map { $0.pointer }, [1, 1, 1, 2])
-        XCTAssertEqual(records.last?.source, .mouse)
+        XCTAssertTrue(records.allSatisfy { $0.source == .pencil })
+    }
+
+    func testAMouseIsNoInputOfAnIPad() {
+        translator.contact(sample(finger, .indirectPointer, .began))
+        translator.contact(sample(finger, .indirectPointer, .ended))
+        XCTAssertTrue(records.isEmpty)
     }
 
     func testPencilTapAndSqueezeArePositionedOnlyWhenTheIPadReportsTheHoverPosition() {

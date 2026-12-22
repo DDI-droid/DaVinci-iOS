@@ -3,7 +3,7 @@ import UIKit
 /// One input record as the app makes it, before it crosses into C++.
 struct InputRecord: Equatable {
     enum Kind { case pointer, settle, pencilTap, pencilSqueeze }
-    enum Source { case finger, pencil, mouse }
+    enum Source { case finger, pencil }
     enum Phase { case down, move, up, cancel, hover, hoverEnd }
 
     var kind = Kind.pointer
@@ -40,10 +40,8 @@ struct TouchSample {
     var estimation: NSNumber?
 }
 
-/// A hover in progress, from a hover gesture recognizer.
+/// The Pencil hovering over the board.
 struct HoverSample {
-    var session: ObjectIdentifier
-    var type: UITouch.TouchType
     var ended: Bool
     var location: CGPoint
     var time: TimeInterval
@@ -52,8 +50,8 @@ struct HoverSample {
     var roll: CGFloat = 0
 }
 
-/// Turns UIKit samples into the board's input records: one number per contact or hover, never reused; predicted
-/// samples are marked; estimated Pencil values settle later.
+/// Turns UIKit samples of fingers and the Pencil, an iPad's only inputs, into the board's input records: one number per
+/// contact or hover, never reused; predicted samples are marked; estimated Pencil values settle later.
 final class TouchTranslator {
     /// Estimates still waiting for their final values; UIKit may never send some, so the oldest are forgotten.
     static let awaitingLimit = 256
@@ -61,7 +59,7 @@ final class TouchTranslator {
     private let send: (InputRecord) -> Void
     private var nextPointer: UInt32 = 1
     private var contacts: [ObjectIdentifier: UInt32] = [:]
-    private var hovers: [ObjectIdentifier: UInt32] = [:]
+    private var hovering: UInt32?
     private var awaiting: [UInt64: UInt32] = [:]
 
     init(send: @escaping (InputRecord) -> Void) {
@@ -69,8 +67,9 @@ final class TouchTranslator {
     }
 
     func contact(_ s: TouchSample, predicted: Bool = false) {
+        guard let source = TouchTranslator.source(of: s.type) else { return }
         let pointer = contacts[s.contact] ?? begin(s)
-        var record = pointerRecord(s, pointer: pointer)
+        var record = pointerRecord(s, source: source, pointer: pointer)
         record.phase = TouchTranslator.phase(of: s.phase)
         record.predicted = predicted
         if !predicted, s.expectingUpdates, let index = s.estimation?.uint64Value {
@@ -85,17 +84,17 @@ final class TouchTranslator {
     /// UIKit's later values for an estimated sample; the record goes out once nothing more is expected.
     func settled(_ s: TouchSample) {
         guard !s.expectingUpdates, let index = s.estimation?.uint64Value, let pointer = awaiting.removeValue(forKey: index) else { return }
-        var record = pointerRecord(s, pointer: pointer)
+        var record = pointerRecord(s, source: .pencil, pointer: pointer)
         record.kind = .settle
         record.estimation = index
         send(record)
     }
 
     func hover(_ s: HoverSample) {
-        let pointer = hovers[s.session] ?? newPointer()
-        hovers[s.session] = s.ended ? nil : pointer
+        let pointer = hovering ?? newPointer()
+        hovering = s.ended ? nil : pointer
         var record = InputRecord()
-        record.source = TouchTranslator.source(of: s.type)
+        record.source = .pencil
         record.phase = s.ended ? .hoverEnd : .hover
         record.pointer = pointer
         record.time = s.time
@@ -116,11 +115,11 @@ final class TouchTranslator {
         send(pencilRecord(kind: .pencilSqueeze, phase: phase, time: time, at: location))
     }
 
-    static func source(of type: UITouch.TouchType) -> InputRecord.Source {
+    static func source(of type: UITouch.TouchType) -> InputRecord.Source? {
         switch type {
         case .pencil: return .pencil
-        case .indirectPointer, .indirect: return .mouse
-        default: return .finger
+        case .direct: return .finger
+        default: return nil
         }
     }
 
@@ -151,9 +150,9 @@ final class TouchTranslator {
         if awaiting.count > TouchTranslator.awaitingLimit, let oldest = awaiting.keys.min() { awaiting[oldest] = nil }
     }
 
-    private func pointerRecord(_ s: TouchSample, pointer: UInt32) -> InputRecord {
+    private func pointerRecord(_ s: TouchSample, source: InputRecord.Source, pointer: UInt32) -> InputRecord {
         var record = InputRecord()
-        record.source = TouchTranslator.source(of: s.type)
+        record.source = source
         record.pointer = pointer
         record.time = s.time
         record.x = Float(s.location.x)

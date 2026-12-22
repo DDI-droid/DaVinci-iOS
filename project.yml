@@ -70,7 +70,11 @@ targets:
         UILaunchScreen: {}
         UIStatusBarHidden: true
         DaVinciNode: $(DAVINCI_NODE)
-        NSLocalNetworkUsageDescription: DaVinci connects to your DaVinci node to sync your boards.
+        NSLocalNetworkUsageDescription: DaVinci connects to your main node to keep your boards in step, and finds it again when its address changes.
+        NSBonjourServices: [_davinci._udp]
+        CFBundleURLTypes:
+          - CFBundleURLName: com.ddidroid.davinci.pairing
+            CFBundleURLSchemes: [davinci]
         UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationPortraitUpsideDown
