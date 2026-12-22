@@ -77,7 +77,7 @@ template <class Done> bool run_until(MainNode* node, dvb::BoardSession& ipad, Do
 void run_for(MainNode* node, dvb::BoardSession& ipad, Clock::duration span);
 // Joined, with nothing left for the main node to save; says what stands in the way when it does not come to that.
 bool settle(Checks& c, MainNode& node, dvb::BoardSession& ipad);
-// Settled with its view laid out, the test's board element in its tree, and the screen showing the latest board step; the board, or none.
+// Settled with its view laid out, its board element in its tree, and the screen showing the latest board step; the board, or none.
 dv::Id ready_board(Checks& c, MainNode& node, dvb::BoardSession& ipad);
 
 dv::input::Input touch(dv::input::Phase phase, uint32_t pointer, float x, float y, uint64_t time_ns, float pressure = -1);

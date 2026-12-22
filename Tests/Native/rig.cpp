@@ -4,8 +4,9 @@
 #include <cstdio>
 #include <filesystem>
 
+#include "davinci/lib/machines.hpp"
+#include "davinci/net/limits.hpp"
 #include "network_setup.hpp"
-#include "stand_ins.hpp"
 
 namespace dvt {
 
@@ -51,7 +52,7 @@ MainNode::MainNode(std::string key, const std::string& listen) : key_(key.empty(
 
 void MainNode::start(const std::string& listen) {
     dv::net::QuicConfig quic;
-    quic.limits = dvb::queue_limits();
+    quic.limits = dv::net::default_limits();
     dvb::write_identity(key_, folder_.path + "/identity", quic.identity);
     quic.accept_peer = dv::net::Network::peer_hook(true);
     quic.listen = {listen};
@@ -104,8 +105,8 @@ bool settle(Checks& c, MainNode& node, dvb::BoardSession& ipad) {
 dv::Id ready_board(Checks& c, MainNode& node, dvb::BoardSession& ipad) {
     ipad.set_screen(kScreen, kScale, kRefresh);
     if (!settle(c, node, ipad)) return {};
-    const dv::Id board = make_board(node.world(), ipad.machine());
-    if (!DVT_EXPECT(c, run_until(&node, ipad, [&] { return ipad.board() == board && ipad.router(); }))) return {};
+    const dv::Id board = dv::machines::board_of(node.world(), ipad.machine());
+    if (!DVT_EXPECT(c, run_until(&node, ipad, [&] { return board && ipad.board() == board && ipad.router(); }))) return {};
     run_for(&node, ipad, std::chrono::milliseconds(50));
     ipad.frame_shown();
     return board;
