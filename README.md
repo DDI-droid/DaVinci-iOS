@@ -52,6 +52,9 @@ git add Vendor/DaVinci
   only), Pencil hover, double-tap and squeeze, and the final values of estimated Pencil samples, and feeds the core's
   router, which runs the library's recognizers. Contact numbers carry the launch's number, so none repeats on the iPad.
   The system's "Only Draw with Apple Pencil" setting feeds the router's setting of the same name.
+- **Tools.** Apple's tool picker is the palette: pens, a marker, colours, and an eraser for whole elements or parts of
+  strokes. It only sets the active tool on the iPad's view element; the core's ink draws. It comes up when the board opens,
+  on a Pencil squeeze or double-tap, and from the menu, and goes away when the board is touched or after 10 seconds unused.
 - **Drawing.** The core's renderer draws into a Metal layer in its working space (16-bit float, linear Display P3), one
   frame per display update, at the display's full rate. On iPadOS 18 it uses the low-latency mode while the Pencil is down.
 - **Background.** The app keeps stepping the board, under a background task, until the main node has saved its changes,
@@ -61,7 +64,7 @@ git add Vendor/DaVinci
 
 GitHub Actions builds an unsigned `DaVinci.ipa` on every push (`.github/workflows/build.yml`, artifact `DaVinci-ipa`), runs
 both test bundles on an iPad simulator and checks that the key survives uninstalling the app. The drawing tests' renderings
-are the artifact `board-pictures`.
+and screenshots of the app are the artifact `board-pictures`.
 
 On a Mac (CMake, Ninja and XcodeGen from Homebrew):
 

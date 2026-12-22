@@ -21,6 +21,8 @@ void a_relaunch_with_the_same_key_is_the_same_machine(Checks& c);
 void makes_its_parts_once_under_its_machine_element(Checks& c);
 void a_pencil_stroke_over_an_image_reaches_the_main_node_live_and_finished(Checks& c);
 void a_pencil_stroke_on_the_empty_board_reaches_the_main_node_live_and_finished(Checks& c);
+void the_palettes_tool_is_used_and_kept_once(Checks& c);
+void erasers_erase_on_the_board(Checks& c);
 void two_fingers_pan_and_zoom_the_view(Checks& c);
 void ink_text_and_an_image_from_the_main_node_arrive(Checks& c);
 void suspends_once_the_main_node_has_saved_everything_and_resumes(Checks& c);

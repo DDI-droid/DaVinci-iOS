@@ -109,6 +109,22 @@ void Board::setPencilOnlyDraws(bool on) {
     session_->set_input_settings(s);
 }
 
+void Board::usePen(float size, float thinning, float red, float green, float blue, float opacity) {
+    dv::ink::Brush brush;
+    brush.size = size;
+    brush.thinning = thinning;
+    brush.color = {red, green, blue, opacity};
+    session_->use_tool(dv::ink_input::InkTool{brush});
+}
+
+void Board::useElementEraser() { session_->use_tool(dv::input::ObjectEraser{}); }
+
+void Board::useStrokeEraser(float radius) {
+    dv::ink_input::PartialEraser eraser;
+    if (radius > 0) eraser.radius = radius;
+    session_->use_tool(eraser);
+}
+
 bool Board::openRenderer() {
     if (!renderer_) renderer_ = BoardRenderer::open(session_->world(), session_->library().order(), &problem_).release();
     return renderer_ != nullptr;

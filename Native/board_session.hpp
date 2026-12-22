@@ -1,7 +1,9 @@
 #pragma once
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
+#include <variant>
 
 #include "davinci/lib/board.hpp"
 #include "davinci/lib/ink_interact.hpp"
@@ -80,6 +82,9 @@ public:
     dv::render::ViewParams view() const;
     const dv::input::RouterSettings& input_settings() const { return settings_.input; }
     void set_input_settings(const dv::input::RouterSettings& s);
+    // The Pencil's tool from now on: the ready-made tool element of its kind, a child of this iPad's view, active on that view.
+    using Tool = std::variant<dv::ink_input::InkTool, dv::input::ObjectEraser, dv::ink_input::PartialEraser>;
+    void use_tool(const Tool& tool);
     // Nanoseconds since the session opened, from the platform's uptime clock in seconds (UIKit's event clock).
     uint64_t input_time(double uptime_seconds) const;
     // A contact's pointer for the life of the board: this launch's number above the app's count of this launch's contacts.
@@ -106,6 +111,8 @@ private:
     dv::Id make_source(dv::Id machine, dv::input::Source category);
     void open_router();
     void write_screen();
+    void write_tool();
+    template <class T> void put(dv::Id element, const T& value);
     void report_problem();
 
     static constexpr unsigned kContactBits = 32;
@@ -128,6 +135,7 @@ private:
     std::unique_ptr<dv::input::LocalHolds> holds_;
     std::unique_ptr<dv::input::Router> router_;
     dv::Screen screen_;
+    std::optional<Tool> tool_;
     uint64_t opened_ns_;
 };
 

@@ -210,6 +210,62 @@ void a_pencil_stroke_on_the_empty_board_reaches_the_main_node_live_and_finished(
     if (const dv::Id board = ready_board(c, node, *ipad)) draws_a_stroke_the_main_node_gets(c, node, *ipad, board);
 }
 
+void the_palettes_tool_is_used_and_kept_once(Checks& c) {
+    MainNode node;
+    Folder folder;
+    dv::ink::Brush red;
+    red.size = 7;
+    red.color = {1, 0, 0, 0.5f};
+    const auto tools = [&](dv::World& w, dv::Id view) { return children_with<dv::ink_input::InkTool>(w, view); };
+    for (int launch = 0; launch < 2; ++launch) {
+        auto ipad = open_ipad(folder, node.endpoint());
+        // Picked before the view is here, as the palette does when the app opens.
+        ipad->use_tool(dv::ink_input::InkTool{});
+        ipad->use_tool(dv::ink_input::InkTool{red});
+        const dv::Id board = ready_board(c, node, *ipad);
+        if (!board) return;
+        const dv::Id view = ipad->view_element();
+        const auto pens = tools(ipad->world(), view);
+        if (!DVT_EXPECT(c, pens.size() == 1)) return;
+        DVT_EXPECT(c, run_until(&node, *ipad, [&] {
+            const dv::input::ActiveTool* active = node.world().get<dv::input::ActiveTool>(view);
+            const dv::ink_input::InkTool* pen = active ? node.world().get<dv::ink_input::InkTool>(active->tool) : nullptr;
+            return pen && active->tool == pens.front() && pen->brush.size == red.size;
+        }));
+        if (launch) return;
+
+        const dv::Id image = centred_image(node.world(), board, 400, 300);
+        if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->world().alive(image) && ipad->world().get<dv::Bounds>(image); }))) return;
+        run_for(&node, *ipad, 50ms);
+        ipad->frame_shown();
+        const PencilLine line{{450, 400}, {550, 440}};
+        line.begin(*ipad);
+        line.finish(*ipad);
+        const auto drawn = strokes_of(ipad->world());
+        if (!DVT_EXPECT(c, drawn.size() == 1)) return;
+        const dv::ink::Brush& brush = ipad->world().get<dv::ink::Stroke>(drawn.front())->brush;
+        DVT_EXPECT(c, brush.size == red.size && brush.color.x == 1 && brush.color.w == 0.5f);
+        settle(c, node, *ipad);
+    }
+}
+
+void erasers_erase_on_the_board(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_ipad(folder, node.endpoint());
+    const dv::Id board = ready_board(c, node, *ipad);
+    if (!board) return;
+    const dv::Id stroke = dv::ink::create(node.world(), pen_line(40), dv::ink::Brush{}, {}, dv::Placement{}, board);
+    if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->world().alive(stroke) && ipad->world().get<dv::Bounds>(stroke); }))) return;
+    ipad->use_tool(dv::input::ObjectEraser{});
+    run_for(&node, *ipad, 50ms);
+    ipad->frame_shown();
+    const PencilLine across{{530, 360}, {530, 440}};
+    across.begin(*ipad);
+    across.finish(*ipad);
+    DVT_EXPECT(c, run_until(&node, *ipad, [&] { return !node.world().alive(stroke); }, 3s));
+}
+
 void two_fingers_pan_and_zoom_the_view(Checks& c) {
     MainNode node;
     Folder folder;

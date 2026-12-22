@@ -9,6 +9,7 @@ final class BoardViewController: UIViewController {
     private let pair: @MainActor (MainNode) -> Void
     private let status = UIButton(type: .system)
     private var touchInput: TouchInput?
+    private var palette: Palette?
     private var frameLink: FrameLink?
 
     /// `opened` is nil while this iPad is not paired.
@@ -34,7 +35,11 @@ final class BoardViewController: UIViewController {
         boardView.backgroundColor = .white
         if let host {
             boardView.use(gpu: host.gpu)
-            touchInput = TouchInput(board: host.board, view: boardView)
+            let board = host.board
+            touchInput = TouchInput(board: board, view: boardView)
+            touchInput?.pencilAsked = { [weak self] in self?.palette?.show() }
+            palette = Palette(view: boardView) { tool in tool.use(on: board) }
+            boardView.touched = { [weak self] in self?.palette?.hide() }
         }
         boardView.pencilDown = { [weak self] down in self?.frameLink?.lowLatency = down }
         view = boardView
@@ -53,7 +58,9 @@ final class BoardViewController: UIViewController {
         }
         status.configuration = look
         status.contentHorizontalAlignment = .leading
-        status.menu = UIMenu(children: [UIAction(title: "Pair with link…", image: UIImage(systemName: "link")) { [weak self] _ in self?.askForLink() }])
+        let pens = UIAction(title: "Pens and erasers", image: UIImage(systemName: "pencil.tip.crop.circle")) { [weak self] _ in self?.palette?.show() }
+        let link = UIAction(title: "Pair with link…", image: UIImage(systemName: "link")) { [weak self] _ in self?.askForLink() }
+        status.menu = UIMenu(children: host == nil ? [link] : [pens, link])
         status.showsMenuAsPrimaryAction = true
         status.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(status)
@@ -78,12 +85,14 @@ final class BoardViewController: UIViewController {
         super.viewDidAppear(animated)
         guard frameLink == nil, host != nil, let screen = view.window?.windowScene?.screen else { return }
         frameLink = FrameLink(view: view, screen: screen) { [weak self] in self?.frame() }
+        palette?.show()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         frameLink?.stop()
         frameLink = nil
+        palette?.hide()
     }
 
     private func frame() {

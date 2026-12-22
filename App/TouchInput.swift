@@ -6,6 +6,8 @@ import UIKit
 @MainActor
 final class TouchInput: NSObject, UIPencilInteractionDelegate {
     private let translator: TouchTranslator
+    /// The person double-tapped or squeezed the Pencil, unless their settings say it does nothing.
+    var pencilAsked: (() -> Void)?
 
     init(board: dvb.Board, view: BoardView) {
         translator = TouchTranslator { record in board.feed(TouchInput.sample(of: record)) }
@@ -51,16 +53,19 @@ final class TouchInput: NSObject, UIPencilInteractionDelegate {
     @available(iOS 17.5, *)
     func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
         translator.pencilTap(time: tap.timestamp, at: tap.hoverPose?.location)
+        if UIPencilInteraction.preferredTapAction != .ignore { pencilAsked?() }
     }
 
     @available(iOS 17.5, *)
     func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
         translator.pencilSqueeze(TouchInput.phase(of: squeeze.phase), time: squeeze.timestamp, at: squeeze.hoverPose?.location)
+        if squeeze.phase == .ended, UIPencilInteraction.preferredSqueezeAction != .ignore { pencilAsked?() }
     }
 
     /// Before iPadOS 17.5 a double-tap arrives here, without a time of its own.
     func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
         translator.pencilTap(time: CACurrentMediaTime())
+        if UIPencilInteraction.preferredTapAction != .ignore { pencilAsked?() }
     }
 
     @available(iOS 17.5, *)
