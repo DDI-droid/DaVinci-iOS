@@ -1,0 +1,232 @@
+#include <cmath>
+#include <cstring>
+#include <fstream>
+#include <iterator>
+#include <optional>
+
+#include "board_renderer.hpp"
+#include "davinci/lib/ink.hpp"
+#include "davinci/lib/media.hpp"
+#include "davinci/lib/text.hpp"
+#include "davinci/render/colour.hpp"
+#include "davinci/render/gpu_scene.hpp"
+#include "davinci/render/shader.hpp"
+#include "pictures.hpp"
+#include "rig.hpp"
+#include "stand_ins.hpp"
+
+// The iPad's tree drawn by the core's renderer on the simulator's GPU, checked by pixels the tests work out.
+namespace dvt {
+
+namespace {
+
+using namespace dv::render;
+
+// The view in points, one pixel each, with the board's origin at its centre.
+constexpr uint32_t kWidth = 1024, kHeight = 768;
+constexpr float kTolerance = 2e-3f;
+constexpr float kStrokeSize = 8;
+constexpr float kGlyphSize = 96;
+constexpr int kLeastGlyphPixels = 200;
+constexpr const char* kFont = "InterVariable.ttf";
+constexpr dv::Vec4 kPaper{0.97f, 0.95f, 0.88f, 1}, kRed{0.85f, 0.1f, 0.1f, 1}, kInkBlue{0.1f, 0.2f, 0.7f, 1};
+constexpr uint8_t kGreen[3] = {40, 160, 90};
+
+std::vector<char> read_file(const std::string& path) {
+    std::ifstream f(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+}
+
+// A shader as CI's Linux job wrote it: its record, then each payload it names, every part behind its 64-bit length. Kept for the iPad to ask for.
+std::optional<dv::Hash128> import_shader(dv::World& w, const std::string& path) {
+    const std::vector<char> file = read_file(path);
+    std::vector<std::span<const std::byte>> parts;
+    for (size_t at = 0; at + sizeof(uint64_t) <= file.size();) {
+        uint64_t length;
+        std::memcpy(&length, file.data() + at, sizeof(length));
+        at += sizeof(length);
+        if (length > file.size() - at) return std::nullopt;
+        parts.push_back(std::as_bytes(std::span(file)).subspan(at, length));
+        at += length;
+    }
+    std::optional<Shader> shader = parts.empty() ? std::nullopt : decode_shader(parts.front());
+    if (!shader) return std::nullopt;
+    for (size_t i = 1; i < parts.size(); ++i) w.payloads().pin(w.payloads().put(parts[i].data(), parts[i].size(), w.step_number()), true);
+    const dv::Hash128 record = put(w, *shader);
+    w.payloads().pin(record, true);
+    return record;
+}
+
+// The main node's part of the scene: it names the description on the iPad's board element.
+bool give_scene(Checks& c, MainNode& node, dv::Id board) {
+    dv::World& w = node.world();
+    const auto cull = import_shader(w, c.resources + "/scene_cull.shader");
+    const auto draw = import_shader(w, c.resources + "/scene.shader");
+    if (!DVT_EXPECT(c, cull && draw)) return false;
+    dv::order::Index order;
+    GpuScene kinds(w, order);
+    add_ready_made_makers(kinds);
+    w.set(board, SceneName{put(w, scene_description(*cull, *draw, kinds.kinds()))});
+    return true;
+}
+
+struct Pixels {
+    std::vector<float> rgba;
+    dv::Vec4 at(dv::Vec2 board) const {
+        const float* p = &rgba[(size_t(board.y + kHeight / 2.0f) * kWidth + size_t(board.x + kWidth / 2.0f)) * 4];
+        return {p[0], p[1], p[2], p[3]};
+    }
+    bool is(dv::Vec2 board, dv::Vec4 srgb) const {
+        const dv::Vec4 got = at(board), want = working_colour(srgb);
+        return std::abs(got.x - want.x) < kTolerance && std::abs(got.y - want.y) < kTolerance && std::abs(got.z - want.z) < kTolerance &&
+               std::abs(got.w - want.w) < kTolerance;
+    }
+};
+
+// The iPad's own drawing of its board, read back from a texture instead of shown.
+class Canvas {
+public:
+    Canvas(Checks& c, dvb::BoardSession& ipad) : c_(c), ipad_(ipad) {
+        std::string error;
+        renderer_ = dvb::BoardRenderer::open(ipad.world(), ipad.library().order(), &error);
+        if (!renderer_) c.failures.push_back("the GPU did not open: " + error);
+        else target_ = renderer_->device().create_texture({kWidth, kHeight, kWorkingFormat, kUseAttachment});
+    }
+    ~Canvas() {
+        if (renderer_) renderer_->device().destroy(target_);
+    }
+
+    // One frame with everything in it drawn, or nothing while something still has to arrive; `last` says what.
+    std::optional<Pixels> draw() {
+        const SceneName* scene = ipad_.world().get<SceneName>(ipad_.board());
+        if (!renderer_ || !scene) return std::nullopt;
+        renderer_->set_scene(scene->description);
+        const RenderResult result = renderer_->draw(ipad_.view(), ipad_.background(), target_, kWidth, kHeight);
+        last = !result.failed.empty() ? result.failed : !result.refused.empty() ? result.refused.front().reason : std::string();
+        if (!last.empty()) return std::nullopt;
+        std::vector<std::byte> bytes;
+        if (!DVT_EXPECT(c_, renderer_->device().read_texture(target_, bytes))) return std::nullopt;
+        Pixels px;
+        px.rgba.resize(bytes.size() / sizeof(uint16_t));
+        for (size_t i = 0; i < px.rgba.size(); ++i) {
+            uint16_t half;
+            std::memcpy(&half, bytes.data() + i * sizeof(half), sizeof(half));
+            px.rgba[i] = from_half(half);
+        }
+        return px;
+    }
+    std::string last;
+
+private:
+    Checks& c_;
+    dvb::BoardSession& ipad_;
+    std::unique_ptr<dvb::BoardRenderer> renderer_;
+    DeviceHandle target_ = kNoHandle;
+};
+
+// Steps and draws until the frame shows what the test waits for, then keeps that frame as a picture.
+template <class Shows> std::optional<Pixels> draw_until(Checks& c, MainNode& node, dvb::BoardSession& ipad, Canvas& canvas, const char* picture, Shows shows) {
+    std::optional<Pixels> frame;
+    const bool shown = run_until(&node, ipad, [&] {
+        frame = canvas.draw();
+        return frame && shows(*frame);
+    });
+    if (frame) keep_picture(picture, frame->rgba, kWidth, kHeight);
+    if (!shown) c.failures.push_back(std::string("never drew ") + picture + (canvas.last.empty() ? "" : ": " + canvas.last));
+    return shown ? frame : std::nullopt;
+}
+
+// An even, opaque line that follows the pen exactly.
+dv::Id line(dv::World& w, dv::Id parent, dv::Vec2 from, dv::Vec2 to, dv::Vec4 colour) {
+    constexpr int kPoints = 200;
+    std::vector<dv::ink::Sample> pen;
+    for (int i = 0; i <= kPoints; ++i) {
+        const float t = float(i) / kPoints;
+        pen.push_back({from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, 0.5f, float(i) * 4});
+    }
+    dv::ink::Brush brush;
+    brush.size = kStrokeSize;
+    brush.thinning = 0;
+    brush.streamline = 0;
+    brush.color = colour;
+    return dv::ink::create(w, pen, brush, {}, dv::Placement{}, parent);
+}
+
+dv::Placement placed(double x, double y) {
+    dv::Placement p;
+    p.pos = {x, y, 0};
+    return p;
+}
+
+} // namespace
+
+void draws_what_the_main_node_makes_with_its_scene_over_the_boards_background(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_ipad(folder, node.endpoint());
+    const dv::Id board = ready_board(c, node, *ipad);
+    if (!board) return;
+    ipad->set_screen({float(kWidth), float(kHeight)}, 1, kRefresh);
+    Canvas canvas(c, *ipad);
+    dv::World& w = node.world();
+    if (!give_scene(c, node, board)) return;
+    w.set(board, dv::board::Background{kPaper});
+
+    line(w, board, {-400, -250}, {400, -250}, kRed);
+    const std::vector<char> font = read_file(c.resources + "/" + kFont);
+    if (!DVT_EXPECT(c, !font.empty())) return;
+    dv::text::Style style;
+    style.size = kGlyphSize;
+    style.color = kInkBlue;
+    dv::text::create(w, "DaVinci", dv::text::add_font(w, font.data(), font.size()), style, placed(-400, -180), board);
+    constexpr uint32_t kImageWidth = 240, kImageHeight = 160;
+    std::vector<uint8_t> green;
+    for (uint32_t i = 0; i < kImageWidth * kImageHeight; ++i) green.insert(green.end(), {kGreen[0], kGreen[1], kGreen[2], 255});
+    const std::vector<std::byte> file = png(green, kImageWidth, kImageHeight);
+    dv::image::create(w, file.data(), file.size(), placed(-400, 60), board);
+
+    const dv::Vec4 image_colour{kGreen[0] / 255.0f, kGreen[1] / 255.0f, kGreen[2] / 255.0f, 1};
+    const auto glyph_pixels = [](const Pixels& px) {
+        int covered = 0;
+        for (float y = -180; y < -40; ++y)
+            for (float x = -400; x < 100; ++x) covered += px.is({x, y}, kInkBlue) ? 1 : 0;
+        return covered;
+    };
+    const auto frame = draw_until(c, node, *ipad, canvas, "board-from-the-main-node", [&](const Pixels& px) {
+        return px.is({0, -250}, kRed) && px.is({-280, 140}, image_colour) && glyph_pixels(px) > kLeastGlyphPixels;
+    });
+    if (!frame) return;
+    DVT_EXPECT(c, frame->is({0, -250 + 4 * kStrokeSize}, kPaper));
+    DVT_EXPECT(c, frame->is({-400 - 3 * kStrokeSize, -250}, kPaper));
+    DVT_EXPECT(c, frame->is({300, 300}, kPaper));
+}
+
+void draws_a_pencil_stroke_as_it_is_drawn(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_ipad(folder, node.endpoint());
+    const dv::Id board = ready_board(c, node, *ipad);
+    if (!board) return;
+    ipad->set_screen({float(kWidth), float(kHeight)}, 1, kRefresh);
+    if (!give_scene(c, node, board)) return;
+    // An image to draw on: the core's router does not route touches on the empty board yet (row 25).
+    std::vector<uint8_t> white(size_t(800) * 600 * 4, 255);
+    const std::vector<std::byte> file = png(white, 800, 600);
+    const dv::Id sheet = dv::image::create(node.world(), file.data(), file.size(), placed(-400, -300), board);
+    node.world().set(board, dv::board::Background{kPaper});
+    Canvas canvas(c, *ipad);
+    const dv::Vec4 paper_white{1, 1, 1, 1};
+    if (!draw_until(c, node, *ipad, canvas, "sheet", [&](const Pixels& px) { return ipad->world().get<dv::Bounds>(sheet) && px.is({0, 0}, paper_white); })) return;
+    ipad->frame_shown();
+
+    const PencilLine stroke{{kWidth / 2.0f - 200, kHeight / 2.0f - 100}, {kWidth / 2.0f + 200, kHeight / 2.0f + 100}};
+    stroke.begin(*ipad);
+    // Black ink (the library's brush) under the Pencil's path so far, before it lifts.
+    const dv::Vec4 black{0, 0, 0, 1};
+    if (!draw_until(c, node, *ipad, canvas, "pencil-stroke-being-drawn", [&](const Pixels& px) { return px.is({-100, -50}, black); })) return;
+    stroke.finish(*ipad);
+    const auto done = draw_until(c, node, *ipad, canvas, "pencil-stroke-finished", [&](const Pixels& px) { return px.is({100, 50}, black); });
+    if (done) DVT_EXPECT(c, done->is({100, -50}, paper_white));
+}
+
+} // namespace dvt

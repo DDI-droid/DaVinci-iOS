@@ -1,478 +1,404 @@
-#include "session_scenarios.hpp"
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
-#include <atomic>
-#include <chrono>
+#include <algorithm>
 #include <cmath>
-#include <cstdio>
-#include <filesystem>
-#include <thread>
+#include <cstring>
+#include <fstream>
+#include <iterator>
 
-#include "board_session.hpp"
-#include "davinci/lib/board.hpp"
 #include "davinci/lib/ink.hpp"
-#include "davinci/sync_server.hpp"
-#include "davinci/tcp.hpp"
+#include "davinci/lib/machines.hpp"
+#include "davinci/lib/media.hpp"
+#include "davinci/lib/text.hpp"
+#include "network_setup.hpp"
+#include "pictures.hpp"
+#include "rig.hpp"
 
 namespace dvt {
 
 using namespace std::chrono_literals;
-using Clock = std::chrono::steady_clock;
-
-bool Checks::expect(bool ok, const char* what, int line) {
-    if (!ok) failures.push_back("line " + std::to_string(line) + ": " + what);
-    return ok;
-}
 
 namespace {
 
-constexpr const char* kLoopback = "127.0.0.1";
-constexpr uint64_t kBoardId = 7;
-constexpr uint64_t kKey = 0xD1;
-constexpr uint64_t kOtherKey = 0xD2;
-// Longest a scenario waits for something that should happen; retries are capped well below it.
-constexpr auto kPatience = 20s;
-constexpr auto kTick = 2ms;
-constexpr double kQuickRetryCap = 1;
-constexpr size_t kProbeBytes = 3 << 20;
-constexpr dv::Vec2 kScreen{1000, 800};
-constexpr float kScale = 2;
-constexpr uint64_t kSampleGapNs = 4'000'000;
-
-dv::sync::Timing timing() { return dv::sync::Timing{60, 2, 2}; }
-
-dvb::BoardSession::Settings settings() {
-    dvb::BoardSession::Settings s;
-    s.timing = timing();
-    s.link.retry_cap_s = kQuickRetryCap;
-    s.report = [](const std::string& m) { std::fprintf(stderr, "session report: %s\n", m.c_str()); };
-    return s;
-}
-
-dv::Placement at(double x) {
-    dv::Placement p;
-    p.pos.x = x;
-    return p;
-}
+constexpr const char* kFont = "InterVariable.ttf";
 
 double x_of(dv::World& w, dv::Id id) {
-    const dv::Placement* p = w.get<dv::Placement>(id);
-    return p ? p->pos.x : -1;
+    const dv::Placement* p = w.alive(id) ? w.get<dv::Placement>(id) : nullptr;
+    return p ? p->pos.x : NAN;
 }
 
-// A folder of its own under the temporary directory, removed afterwards.
-struct Folder {
-    std::string path;
-    Folder() {
-        static std::atomic<uint32_t> made{0};
-        auto stamp = std::to_string(Clock::now().time_since_epoch().count()) + "-" + std::to_string(made++);
-        path = (std::filesystem::temp_directory_path() / ("dvt-board-" + stamp)).string();
-    }
-    ~Folder() {
-        std::error_code ignored;
-        std::filesystem::remove_all(path, ignored);
-    }
-};
-
-// The node's end of a link, which the test can also close, as a dropped connection would.
-class SharedLink : public dv::sync::Link {
-public:
-    explicit SharedLink(std::shared_ptr<dv::sync::Link> inner) : inner_(std::move(inner)) {}
-    bool send(const std::byte* p, size_t n) override { return inner_->send(p, n); }
-    void recv(std::vector<std::byte>& into) override { inner_->recv(into); }
-    void recv_upto(std::vector<std::byte>& into, size_t most) override { inner_->recv_upto(into, most); }
-    bool up() const override { return inner_->up(); }
-    void close() override { inner_->close(); }
-    int fd() const override { return inner_->fd(); }
-    void on_arrival(std::function<void()> f) override { inner_->on_arrival(std::move(f)); }
-    size_t unsent() const override { return inner_->unsent(); }
-    void limit(size_t max_unsent) override { inner_->limit(max_unsent); }
-
-private:
-    std::shared_ptr<dv::sync::Link> inner_;
-};
-
-// A node in this process: one board served over the core's TCP listener on the loopback address.
-class LoopNode {
-public:
-    LoopNode() : world_(dv::World::create(dv::kNodeDevice)), library_(*world_) {
-        root_ = library_.open();
-        start(0);
-    }
-    ~LoopNode() { stop(); }
-
-    void start(uint16_t port) {
-        server_ = std::make_unique<dv::sync::Server>(*world_, kBoardId, timing());
-        listener_ = dv::sync::TcpListener::listen(port);
-        port_ = listener_ ? listener_->port() : 0;
-    }
-    void stop() {
-        listener_.reset();
-        server_.reset();
-        links_.clear();
-    }
-    void step() {
-        if (listener_)
-            while (std::unique_ptr<dv::sync::Link> link = listener_->accept()) attach(std::move(link));
-        world_->step();
-    }
-    void drop_links() {
-        for (auto& weak : links_)
-            if (auto link = weak.lock()) link->close();
-    }
-    dv::World& world() { return *world_; }
-    dv::Id root() const { return root_; }
-    uint16_t port() const { return port_; }
-    uint32_t accepted() const { return accepted_; }
-
-private:
-    void attach(std::unique_ptr<dv::sync::Link> link) {
-        std::shared_ptr<dv::sync::Link> shared = std::move(link);
-        links_.push_back(shared);
-        accepted_ += 1;
-        server_->attach(std::make_unique<SharedLink>(shared));
-    }
-
-    std::unique_ptr<dv::World> world_;
-    dv::board::Library library_;
-    dv::Id root_;
-    std::unique_ptr<dv::sync::Server> server_;
-    std::unique_ptr<dv::sync::TcpListener> listener_;
-    std::vector<std::weak_ptr<dv::sync::Link>> links_;
-    uint16_t port_ = 0;
-    uint32_t accepted_ = 0;
-};
-
-template <class Done> bool run_until(LoopNode& node, dvb::BoardSession& pad, Done done) {
-    for (auto deadline = Clock::now() + kPatience; Clock::now() < deadline; std::this_thread::sleep_for(kTick)) {
-        node.step();
-        pad.step();
-        if (done()) return true;
-    }
-    return false;
+void place(dv::World& w, dv::Id id, double x) {
+    dv::Placement p;
+    p.pos.x = x;
+    w.set(id, p);
 }
 
-void run_for(LoopNode& node, dvb::BoardSession& pad, Clock::duration span) {
-    for (auto end = Clock::now() + span; Clock::now() < end; std::this_thread::sleep_for(kTick)) {
-        node.step();
-        pad.step();
-    }
-}
-
-// Each session opens as a launch of its own, as the app's Keychain counter numbers them.
-uint32_t next_launch() {
-    static std::atomic<uint32_t> launches{0};
-    return ++launches;
-}
-
-std::unique_ptr<dvb::BoardSession> open_pad(uint64_t key, const Folder& folder, const LoopNode& node) {
-    auto pad = std::make_unique<dvb::BoardSession>(key, next_launch(), folder.path, settings());
-    pad->set_node(dvb::NodeAddress{kLoopback, node.port()});
-    return pad;
-}
-
-bool settled(dvb::BoardSession& pad) { return pad.client().joined() && pad.drained(); }
-
-// A joined iPad whose view is laid out and whose screen shows the latest board step.
-bool ready_for_input(LoopNode& node, dvb::BoardSession& pad) {
-    if (!run_until(node, pad, [&] { return settled(pad) && pad.router(); })) return false;
-    pad.set_screen(kScreen, kScale);
-    run_for(node, pad, 50ms);
-    pad.frame_shown();
-    return true;
-}
-
-dv::input::Input touch(dv::input::Source source, dv::input::Phase phase, uint32_t pointer, float x, float y, uint64_t time_ns) {
-    dv::input::Input in;
-    in.kind = dv::input::Kind::Pointer;
-    in.source = source;
-    in.phase = phase;
-    in.pointer = pointer;
-    in.screen = {x, y};
-    in.time_ns = time_ns;
-    in.pressure = source == dv::input::Source::Pencil ? 0.5f : -1;
-    return in;
-}
-
-std::vector<dv::Id> strokes_of(dv::World& w, uint16_t device) {
-    std::vector<dv::Id> found;
-    w.query<const dv::ink::Stroke>().each([&](dv::Id id, const dv::ink::Stroke&) {
-        if (id.device() == device) found.push_back(id);
-    });
-    return found;
-}
-
-// An element this iPad makes under the board's root.
-dv::Id make_element(dvb::BoardSession& pad, double x) {
-    dv::World& w = pad.world();
-    dv::Id id = w.create(dv::root(w));
-    w.set(id, at(x));
+dv::Id make_at(dv::World& w, dv::Id parent, double x) {
+    const dv::Id id = w.create(parent);
+    place(w, id, x);
     return id;
 }
 
+template <class T> std::vector<dv::Id> children_with(dv::World& w, dv::Id parent) {
+    std::vector<dv::Id> found;
+    for (dv::Handle kid : w.kids(parent))
+        if (w.has<T>(kid)) found.push_back(kid.id);
+    return found;
+}
+
+std::vector<dv::Id> strokes_of(dv::World& w) {
+    std::vector<dv::Id> found;
+    w.query<const dv::ink::Stroke>().each([&](dv::Id id, const dv::ink::Stroke&) { found.push_back(id); });
+    return found;
+}
+
+std::vector<dv::ink::Sample> pen_line(int n) {
+    std::vector<dv::ink::Sample> out;
+    for (int i = 0; i < n; ++i) out.push_back({float(i) * 3, std::sin(float(i) * 0.2f) * 20, 0.5f, float(i) * 4});
+    return out;
+}
+
+// A picture of one colour, as a PNG file's bytes.
+std::vector<std::byte> plain_png(uint32_t width, uint32_t height) {
+    std::vector<uint8_t> rgba;
+    for (uint32_t i = 0; i < width * height; ++i) rgba.insert(rgba.end(), {40, 160, 90, 255});
+    return png(rgba, width, height);
+}
+
+// An image centred on the board's origin, as the main node makes it.
+dv::Id centred_image(dv::World& w, dv::Id board, uint32_t width, uint32_t height) {
+    const std::vector<std::byte> file = plain_png(width, height);
+    dv::Placement at;
+    at.pos = {-double(width) / 2, -double(height) / 2, 0};
+    return dv::image::create(w, file.data(), file.size(), at, board);
+}
+
+// Drawn through the router on this iPad, the stroke is on the main node while it is drawn, then finished there.
+void draws_a_stroke_the_main_node_gets(Checks& c, MainNode& node, dvb::BoardSession& ipad, dv::Id board) {
+    const PencilLine line{{450, 400}, {550, 440}};
+    line.begin(ipad);
+    const std::vector<dv::Id> drawn = strokes_of(ipad.world());
+    if (!DVT_EXPECT(c, drawn.size() == 1)) return;
+    const dv::Id stroke = drawn.front();
+    DVT_EXPECT(c, ipad.world().parent(stroke) == board);
+    DVT_EXPECT(c, stroke.device() == ipad.machine().device());
+    DVT_EXPECT(c, run_until(&node, ipad, [&] {
+        return node.world().alive(stroke) && node.world().has<dv::ink::Unfinished>(stroke) && !dv::ink::outline(node.world(), stroke).empty();
+    }));
+    line.finish(ipad);
+    DVT_EXPECT(c, run_until(&node, ipad, [&] {
+        const dv::ink::Stroke* there = node.world().get<dv::ink::Stroke>(stroke);
+        const dv::ink::Stroke* here = ipad.world().get<dv::ink::Stroke>(stroke);
+        return there && here && there->complete && there->outline == here->outline && node.world().payloads().get(there->outline);
+    }));
+    DVT_EXPECT(c, node.world().parent(stroke) == board);
+}
+
+// A UDP port that takes every packet and answers none, as a network that blocks QUIC looks to the iPad.
+class SilentPort {
+public:
+    SilentPort() : socket_(::socket(AF_INET, SOCK_DGRAM, 0)) {
+        sockaddr_in at{};
+        at.sin_family = AF_INET;
+        at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        ::bind(socket_, reinterpret_cast<sockaddr*>(&at), sizeof(at));
+        socklen_t size = sizeof(at);
+        ::getsockname(socket_, reinterpret_cast<sockaddr*>(&at), &size);
+        address = "127.0.0.1:" + std::to_string(ntohs(at.sin_port));
+    }
+    ~SilentPort() { ::close(socket_); }
+    std::string address;
+
+private:
+    int socket_;
+};
+
 } // namespace
 
-void joins_and_syncs_both_ways(Checks& c) {
-    LoopNode node;
+void joins_as_an_ipad_with_its_commit(Checks& c) {
+    MainNode node;
     Folder folder;
-    auto pad = open_pad(kKey, folder, node);
-    if (!DVT_EXPECT(c, run_until(node, *pad, [&] { return pad->client().joined(); }))) return;
-    DVT_EXPECT(c, pad->client().device() != dv::kNodeDevice);
-
-    dv::Id mine = make_element(*pad, 1);
-    dv::Id theirs = node.world().create(node.root());
-    node.world().set(theirs, at(2));
-    DVT_EXPECT(c, run_until(node, *pad, [&] {
-        return x_of(node.world(), mine) == 1 && x_of(pad->world(), theirs) == 2 && pad->drained();
-    }));
+    auto ipad = open_ipad(folder, node.endpoint());
+    DVT_EXPECT(c, !ipad->machine());
+    if (!settle(c, node, *ipad)) return;
+    const dv::Id machine = ipad->machine();
+    dv::World& w = node.world();
+    DVT_EXPECT(c, machine && machine != dv::kMainMachine && machine.device() == ipad->world().device());
+    DVT_EXPECT(c, w.has<dv::IPad>(machine));
+    const dv::Version* version = w.get<dv::Version>(machine);
+    DVT_EXPECT(c, version && std::string(dv::net::build_commit()) == std::string(version->commit, sizeof(version->commit)));
+    // Its world holds its own tree and nothing else.
+    ipad->world().query<const dv::MachineKey>().each([&](dv::Id id, const dv::MachineKey&) { DVT_EXPECT(c, id == machine); });
+    DVT_EXPECT(c, !dv::root(ipad->world()));
 }
 
-void reconnects_after_the_link_drops(Checks& c) {
-    LoopNode node;
-    Folder folder;
-    auto pad = open_pad(kKey, folder, node);
-    if (!DVT_EXPECT(c, run_until(node, *pad, [&] { return settled(*pad); }))) return;
-    uint16_t device = pad->client().device();
-    dv::Id mine = make_element(*pad, 1);
-    if (!DVT_EXPECT(c, run_until(node, *pad, [&] { return x_of(node.world(), mine) == 1; }))) return;
-
-    node.drop_links();
-    pad->world().set(mine, at(5));
-    DVT_EXPECT(c, run_until(node, *pad, [&] { return node.accepted() >= 2 && settled(*pad) && x_of(node.world(), mine) == 5; }));
-    DVT_EXPECT(c, pad->client().device() == device);
-}
-
-void waits_for_a_node_that_is_not_up_yet(Checks& c) {
-    LoopNode node;
-    uint16_t port = node.port();
-    node.stop();
-    Folder folder;
-    auto pad = open_pad(kKey, folder, node);
-    run_for(node, *pad, 1500ms);
-    DVT_EXPECT(c, !pad->client().online());
-
-    node.start(port);
-    if (!DVT_EXPECT(c, node.port() == port)) return;
-    DVT_EXPECT(c, run_until(node, *pad, [&] { return pad->client().joined(); }));
-}
-
-void suspend_closes_the_link_and_resume_catches_up(Checks& c) {
-    LoopNode node;
-    Folder folder;
-    auto pad = open_pad(kKey, folder, node);
-    if (!DVT_EXPECT(c, run_until(node, *pad, [&] { return settled(*pad); }))) return;
-    dv::Id mine = make_element(*pad, 1);
-    pad->step();
-
-    pad->suspend();
-    DVT_EXPECT(c, pad->suspended());
-    DVT_EXPECT(c, !pad->client().online());
-    uint64_t frozen = pad->world().step_number();
-    dv::Id theirs = node.world().create(node.root());
-    node.world().set(theirs, at(3));
-    run_for(node, *pad, 200ms);
-    DVT_EXPECT(c, pad->world().step_number() == frozen);
-    DVT_EXPECT(c, !pad->world().alive(theirs));
-
-    pad->resume();
-    DVT_EXPECT(c, !pad->suspended());
-    DVT_EXPECT(c, run_until(node, *pad, [&] {
-        return settled(*pad) && x_of(node.world(), mine) == 1 && x_of(pad->world(), theirs) == 3;
-    }));
-}
-
-void a_relaunch_sends_changes_made_offline(Checks& c) {
-    LoopNode node;
-    Folder folder;
-    dv::Id mine;
+void a_relaunch_with_the_same_key_is_the_same_machine(Checks& c) {
+    MainNode node;
+    Folder folder, reinstalled, other;
+    dv::Id machine;
     {
-        auto pad = open_pad(kKey, folder, node);
-        if (!DVT_EXPECT(c, run_until(node, *pad, [&] { return settled(*pad); }))) return;
-        mine = make_element(*pad, 1);
-        if (!DVT_EXPECT(c, run_until(node, *pad, [&] { return x_of(node.world(), mine) == 1 && pad->drained(); }))) return;
-        pad->set_node({});
-        pad->world().set(mine, at(9));
-        run_for(node, *pad, 100ms);
-        DVT_EXPECT(c, !pad->drained());
+        auto ipad = open_ipad(folder, node.endpoint());
+        if (!settle(c, node, *ipad)) return;
+        machine = ipad->machine();
     }
-    auto pad = std::make_unique<dvb::BoardSession>(kKey, next_launch(), folder.path, settings());
-    DVT_EXPECT(c, x_of(pad->world(), mine) == 9);
-    DVT_EXPECT(c, !pad->drained());
-    pad->set_node(dvb::NodeAddress{kLoopback, node.port()});
-    DVT_EXPECT(c, run_until(node, *pad, [&] { return settled(*pad) && x_of(node.world(), mine) == 9; }));
+    for (const Folder* at : {&folder, &reinstalled}) {
+        auto ipad = open_ipad(*at, node.endpoint());
+        if (!settle(c, node, *ipad)) return;
+        DVT_EXPECT(c, ipad->machine() == machine);
+    }
+    auto another = open_ipad(other, node.endpoint(), dvb::make_key());
+    if (!settle(c, node, *another)) return;
+    DVT_EXPECT(c, another->machine() != machine);
 }
 
-void a_reinstall_keeps_the_device_number(Checks& c) {
-    LoopNode node;
-    uint16_t device = 0;
-    dv::Id before;
-    {
-        Folder first;
-        auto pad = open_pad(kKey, first, node);
-        if (!DVT_EXPECT(c, run_until(node, *pad, [&] { return settled(*pad); }))) return;
-        device = pad->client().device();
-        before = make_element(*pad, 1);
-        if (!DVT_EXPECT(c, run_until(node, *pad, [&] { return x_of(node.world(), before) == 1 && pad->drained(); }))) return;
+void makes_its_parts_once_under_its_machine_element(Checks& c) {
+    MainNode node;
+    dv::World& w = node.world();
+    Folder folder, reinstalled;
+    std::vector<dv::Id> first;
+    for (const Folder* at : {&folder, &folder, &reinstalled}) {
+        auto ipad = open_ipad(*at, node.endpoint());
+        ipad->set_screen(kScreen, kScale, kRefresh);
+        if (!settle(c, node, *ipad)) return;
+        run_for(&node, *ipad, 100ms);
+        if (!settle(c, node, *ipad)) return;
+        const dv::Id machine = ipad->machine();
+        const auto sources = children_with<dv::InputSource>(w, machine);
+        const auto screens = children_with<dv::OutputPort>(w, machine);
+        const auto views = children_with<dv::ViewState>(w, machine);
+        if (!DVT_EXPECT(c, sources.size() == 2 && screens.size() == 1 && views.size() == 1)) return;
+        uint32_t categories = 0;
+        for (dv::Id source : sources) {
+            if (const auto category = dv::input::source_category(w, source)) categories |= dv::input::bit(*category);
+            const dv::InputBinding* binding = w.get<dv::InputBinding>(source);
+            DVT_EXPECT(c, binding && binding->target == dv::InputBindingTarget::UnderPointer);
+        }
+        DVT_EXPECT(c, categories == dv::input::kPointerSources);
+        const dv::Screen* screen = w.get<dv::Screen>(screens.front());
+        DVT_EXPECT(c, screen && screen->size.x == kScreen.x && screen->size.y == kScreen.y && screen->scale == kScale && screen->refresh_hz == kRefresh);
+        const dv::ScreenView* shows = w.get<dv::ScreenView>(screens.front());
+        DVT_EXPECT(c, shows && shows->view == views.front() && ipad->view_element() == views.front());
+
+        std::vector<dv::Id> parts = sources;
+        parts.push_back(screens.front());
+        parts.push_back(views.front());
+        if (first.empty()) first = parts;
+        DVT_EXPECT(c, std::is_permutation(parts.begin(), parts.end(), first.begin(), first.end()));
     }
-    Folder fresh;
-    auto pad = open_pad(kKey, fresh, node);
-    if (!DVT_EXPECT(c, run_until(node, *pad, [&] { return settled(*pad); }))) return;
-    DVT_EXPECT(c, pad->client().device() == device);
-    dv::Id after = make_element(*pad, 2);
-    DVT_EXPECT(c, after != before);
-    DVT_EXPECT(c, run_until(node, *pad, [&] { return x_of(node.world(), after) == 2 && x_of(pad->world(), before) == 1; }));
 }
 
-void a_folder_of_another_key_starts_over(Checks& c) {
-    LoopNode node;
+void a_pencil_stroke_over_an_image_reaches_the_main_node_live_and_finished(Checks& c) {
+    MainNode node;
     Folder folder;
-    uint16_t device = 0;
-    dv::Id mine;
-    {
-        auto pad = open_pad(kKey, folder, node);
-        if (!DVT_EXPECT(c, run_until(node, *pad, [&] { return settled(*pad); }))) return;
-        device = pad->client().device();
-        mine = make_element(*pad, 1);
-        if (!DVT_EXPECT(c, run_until(node, *pad, [&] { return x_of(node.world(), mine) == 1 && pad->drained(); }))) return;
-    }
-    auto pad = open_pad(kOtherKey, folder, node);
-    DVT_EXPECT(c, !pad->world().alive(mine));
-    if (!DVT_EXPECT(c, run_until(node, *pad, [&] { return settled(*pad); }))) return;
-    DVT_EXPECT(c, pad->client().device() != device);
-    DVT_EXPECT(c, run_until(node, *pad, [&] { return x_of(pad->world(), mine) == 1; }));
+    auto ipad = open_ipad(folder, node.endpoint());
+    const dv::Id board = ready_board(c, node, *ipad);
+    if (!board) return;
+    const dv::Id image = centred_image(node.world(), board, 400, 300);
+    if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->world().alive(image) && ipad->world().get<dv::Bounds>(image); }))) return;
+    run_for(&node, *ipad, 50ms);
+    ipad->frame_shown();
+    draws_a_stroke_the_main_node_gets(c, node, *ipad, board);
 }
 
-void a_link_carries_bytes_both_ways_and_ends_with_its_peer(Checks& c) {
-    auto listener = dv::sync::TcpListener::listen(0);
-    if (!DVT_EXPECT(c, listener != nullptr)) return;
-    dvb::Dialer dialer(kLoopback, listener->port());
-    dialer.dial();
-    std::atomic<uint32_t> arrivals{0};
-    std::unique_ptr<dvb::NwLink> link;
-    std::unique_ptr<dv::sync::Link> peer;
-    for (auto deadline = Clock::now() + kPatience; (!link || !peer) && Clock::now() < deadline; std::this_thread::sleep_for(kTick)) {
-        if (!link) link = dialer.take();
-        if (!peer) peer = listener->accept();
-    }
-    if (!DVT_EXPECT(c, link && peer && link->up())) return;
-    link->on_arrival([&] { arrivals += 1; });
-
-    std::vector<std::byte> out(kProbeBytes);
-    for (size_t i = 0; i < out.size(); ++i) out[i] = std::byte(i * 31);
-    DVT_EXPECT(c, link->send(out.data(), out.size()));
-    std::vector<std::byte> got;
-    for (auto deadline = Clock::now() + kPatience; got.size() < out.size() && Clock::now() < deadline; std::this_thread::sleep_for(kTick))
-        peer->recv(got);
-    DVT_EXPECT(c, got == out);
-    for (auto deadline = Clock::now() + kPatience; link->unsent() && Clock::now() < deadline;) std::this_thread::sleep_for(kTick);
-    DVT_EXPECT(c, link->unsent() == 0);
-
-    const std::byte back[] = {std::byte{1}, std::byte{2}, std::byte{3}};
-    peer->send(back, sizeof(back));
-    std::vector<std::byte> in;
-    for (auto deadline = Clock::now() + kPatience; in.size() < sizeof(back) && Clock::now() < deadline; std::this_thread::sleep_for(kTick))
-        link->recv(in);
-    DVT_EXPECT(c, in == std::vector<std::byte>(back, back + sizeof(back)));
-    DVT_EXPECT(c, arrivals.load() > 0);
-
-    peer.reset();
-    for (auto deadline = Clock::now() + kPatience; link->up() && Clock::now() < deadline;) std::this_thread::sleep_for(kTick);
-    DVT_EXPECT(c, !link->up());
-    DVT_EXPECT(c, !link->send(back, sizeof(back)));
-}
-
-void a_path_counts_as_gone_only_after_its_grace(Checks& c) {
-    dvb::LinkPath path;
-    DVT_EXPECT(c, !path.unviable_for(0));
-    path.set_viable(false);
-    DVT_EXPECT(c, path.unviable_for(0));
-    DVT_EXPECT(c, !path.unviable_for(3600));
-    path.set_viable(true);
-    DVT_EXPECT(c, !path.unviable_for(0));
-    path.set_better(true);
-    DVT_EXPECT(c, path.better());
-}
-
-void input_waits_for_the_viewer_and_carries_the_step_on_screen(Checks& c) {
-    LoopNode node;
+void a_pencil_stroke_on_the_empty_board_reaches_the_main_node_live_and_finished(Checks& c) {
+    MainNode node;
     Folder folder;
-    auto pad = open_pad(kKey, folder, node);
-    DVT_EXPECT(c, pad->router() == nullptr);
-    pad->feed(touch(dv::input::Source::Pencil, dv::input::Phase::Down, 1, 500, 400, 0));
-    if (!DVT_EXPECT(c, ready_for_input(node, *pad))) return;
-    DVT_EXPECT(c, pad->router()->viewer() == pad->client().viewer());
-    DVT_EXPECT(c, pad->router()->screen_step() == pad->world().board_step());
-    DVT_EXPECT(c, pad->input_time(0) == 0);
-}
-
-void a_pencil_stroke_becomes_ink_on_the_node(Checks& c) {
-    LoopNode node;
-    Folder folder;
-    auto pad = open_pad(kKey, folder, node);
-    if (!DVT_EXPECT(c, ready_for_input(node, *pad))) return;
-    uint16_t device = pad->client().device();
-    using dv::input::Phase;
-    using dv::input::Source;
-    constexpr int kSamples = 24;
-    pad->feed(touch(Source::Pencil, Phase::Down, 1, 500, 400, 0));
-    for (int i = 1; i <= kSamples; ++i) pad->feed(touch(Source::Pencil, Phase::Move, 1, 500 + 4.f * float(i), 400 + 2.f * float(i), kSampleGapNs * uint64_t(i)));
-    pad->feed(touch(Source::Pencil, Phase::Up, 1, 500 + 4.f * kSamples, 400 + 2.f * kSamples, kSampleGapNs * (kSamples + 1)));
-    if (!DVT_EXPECT(c, run_until(node, *pad, [&] { return strokes_of(pad->world(), device).size() == 1; }))) return;
-    dv::Id stroke = strokes_of(pad->world(), device).front();
-    const dv::Placement* at = pad->world().get<dv::Placement>(stroke);
-    DVT_EXPECT(c, at && std::abs(at->pos.x) < 1e-6 && std::abs(at->pos.y) < 1e-6);
-    DVT_EXPECT(c, run_until(node, *pad, [&] { return node.world().alive(stroke) && settled(*pad); }));
-}
-
-void pointers_are_never_reused_across_launches(Checks& c) {
-    Folder folder;
-    constexpr uint32_t kContact = 7;
-    uint32_t launch = next_launch();
-    dv::input::PointerId first;
-    {
-        dvb::BoardSession pad(kKey, launch, folder.path, settings());
-        first = pad.pointer(kContact);
-        DVT_EXPECT(c, first >> 32 == launch && (first & 0xFFFFFFFFu) == kContact);
-        DVT_EXPECT(c, pad.pointer(kContact + 1) != first);
-    }
-    dvb::BoardSession relaunched(kKey, next_launch(), folder.path, settings());
-    DVT_EXPECT(c, relaunched.pointer(kContact) != first);
+    auto ipad = open_ipad(folder, node.endpoint());
+    if (const dv::Id board = ready_board(c, node, *ipad)) draws_a_stroke_the_main_node_gets(c, node, *ipad, board);
 }
 
 void two_fingers_pan_and_zoom_the_view(Checks& c) {
-    LoopNode node;
+    MainNode node;
     Folder folder;
-    auto pad = open_pad(kKey, folder, node);
-    if (!DVT_EXPECT(c, ready_for_input(node, *pad))) return;
-    uint16_t device = pad->client().device();
+    auto ipad = open_ipad(folder, node.endpoint());
+    if (!ready_board(c, node, *ipad)) return;
     using dv::input::Phase;
-    using dv::input::Source;
-    pad->feed(touch(Source::Finger, Phase::Down, 1, 400, 400, 0));
-    pad->feed(touch(Source::Finger, Phase::Down, 2, 600, 400, 0));
-    pad->feed(touch(Source::Finger, Phase::Move, 1, 300, 400, kSampleGapNs));
-    pad->feed(touch(Source::Finger, Phase::Move, 2, 700, 400, kSampleGapNs));
-    pad->feed(touch(Source::Finger, Phase::Up, 1, 300, 400, 2 * kSampleGapNs));
-    pad->feed(touch(Source::Finger, Phase::Up, 2, 700, 400, 2 * kSampleGapNs));
-    dv::Id viewer = pad->client().viewer();
-    auto zoom_of = [&](dv::World& w) {
-        const dv::Viewer* v = w.get<dv::Viewer>(viewer);
-        return v ? v->zoom : 0;
+    const auto finger = [&](Phase phase, uint32_t pointer, float x, uint64_t sample) {
+        ipad->feed(touch(phase, pointer, x, 400, sample * kSampleGapNs), dv::input::Source::Finger);
     };
-    DVT_EXPECT(c, std::abs(zoom_of(pad->world()) - 2) < 1e-4);
-    DVT_EXPECT(c, strokes_of(pad->world(), device).empty());
-    DVT_EXPECT(c, run_until(node, *pad, [&] { return std::abs(zoom_of(node.world()) - 2) < 1e-4; }));
+    finger(Phase::Down, 1, 400, 0);
+    finger(Phase::Down, 2, 600, 0);
+    finger(Phase::Move, 1, 300, 1);
+    finger(Phase::Move, 2, 700, 1);
+    finger(Phase::Up, 1, 300, 2);
+    finger(Phase::Up, 2, 700, 2);
+    const auto zoomed = [&](dv::World& w) {
+        const dv::ViewState* view = w.get<dv::ViewState>(ipad->view_element());
+        return view && std::abs(view->zoom - 2) < 1e-4;
+    };
+    DVT_EXPECT(c, strokes_of(ipad->world()).empty());
+    if (!DVT_EXPECT(c, zoomed(ipad->world()))) return;
+    DVT_EXPECT(c, run_until(&node, *ipad, [&] { return zoomed(node.world()); }));
 }
 
-void the_view_size_reaches_the_viewer_element(Checks& c) {
-    LoopNode node;
+void ink_text_and_an_image_from_the_main_node_arrive(Checks& c) {
+    MainNode node;
     Folder folder;
-    auto pad = open_pad(kKey, folder, node);
-    pad->set_screen(kScreen, kScale);
-    if (!DVT_EXPECT(c, ready_for_input(node, *pad))) return;
-    dv::Id viewer = pad->client().viewer();
-    DVT_EXPECT(c, run_until(node, *pad, [&] {
-        const dv::Viewer* v = node.world().get<dv::Viewer>(viewer);
-        return v && v->screen.x == kScreen.x && v->screen.y == kScreen.y && v->scale == kScale;
-    }));
+    auto ipad = open_ipad(folder, node.endpoint());
+    const dv::Id board = ready_board(c, node, *ipad);
+    if (!board) return;
+    std::ifstream file(c.resources + "/" + kFont, std::ios::binary);
+    const std::vector<char> font{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    if (!DVT_EXPECT(c, !font.empty())) return;
+    dv::World& w = node.world();
+    dv::World& mine = ipad->world();
+    const dv::Id stroke = dv::ink::create(w, pen_line(40), dv::ink::Brush{}, {}, dv::Placement{}, board);
+    const dv::Id text = dv::text::create(w, "DaVinci", dv::text::add_font(w, font.data(), font.size()), dv::text::Style{24}, dv::Placement{}, board);
+    const dv::Id image = centred_image(w, board, 64, 48);
+    DVT_EXPECT(c, run_until(&node, *ipad, [&] { return mine.alive(stroke) && dv::ink::outline(mine, stroke).size() == w.get<dv::ink::Stroke>(stroke)->noutline; }));
+    // The iPad lays the text out, as it is in its tree, and the main node gets the layout.
+    DVT_EXPECT(c, run_until(&node, *ipad, [&] { return mine.alive(text) && dv::text::glyph_runs(mine, text).glyphs.size() == 7; }));
+    DVT_EXPECT(c, run_until(&node, *ipad, [&] { return dv::text::glyph_runs(w, text).glyphs.size() == 7; }));
+    // The image's file comes when the iPad asks for it, as drawing does.
+    const auto bytes = [&] {
+        const dv::image::Image* i = mine.alive(image) ? mine.get<dv::image::Image>(image) : nullptr;
+        return i ? mine.payloads().fetch(i->encoded, mine.step_number()) : nullptr;
+    };
+    if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return bytes() != nullptr; }))) return;
+    std::vector<uint8_t> rgba;
+    uint32_t width = 0, height = 0;
+    DVT_EXPECT(c, dv::image::decode_rgba(*bytes(), rgba, width, height) && width == 64 && height == 48);
+}
+
+void suspends_once_the_main_node_has_saved_everything_and_resumes(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_ipad(folder, node.endpoint());
+    if (!settle(c, node, *ipad)) return;
+    const dv::Id mine = make_at(ipad->world(), ipad->machine(), 1);
+    ipad->step();
+    DVT_EXPECT(c, !ipad->drained());
+    if (!settle(c, node, *ipad)) return;
+    DVT_EXPECT(c, x_of(node.world(), mine) == 1);
+
+    ipad->suspend();
+    DVT_EXPECT(c, ipad->suspended() && !ipad->joined());
+    const uint64_t frozen = ipad->world().step_number();
+    const dv::Id theirs = make_at(node.world(), ipad->machine(), 3);
+    run_for(&node, *ipad, 200ms);
+    DVT_EXPECT(c, ipad->world().step_number() == frozen && !ipad->world().alive(theirs));
+
+    ipad->resume();
+    DVT_EXPECT(c, !ipad->suspended());
+    DVT_EXPECT(c, run_until(&node, *ipad, [&] { return x_of(ipad->world(), theirs) == 3 && ipad->joined(); }));
+    DVT_EXPECT(c, x_of(node.world(), mine) == 1);
+}
+
+void a_relaunch_sends_changes_made_offline_and_catches_up(Checks& c) {
+    MainNode node;
+    Folder folder;
+    dv::Id mine, theirs, machine;
+    {
+        auto ipad = open_ipad(folder, node.endpoint());
+        if (!settle(c, node, *ipad)) return;
+        machine = ipad->machine();
+        mine = make_at(ipad->world(), machine, 1);
+        ipad->step();
+        if (!settle(c, node, *ipad)) return;
+        // Out of reach: what it does now waits in its session file.
+        SilentPort nowhere;
+        ipad->set_address(nowhere.address);
+        place(ipad->world(), mine, 9);
+        ipad->step();
+        DVT_EXPECT(c, !ipad->drained());
+        theirs = make_at(node.world(), machine, 4);
+        node.step();
+    }
+    auto ipad = open_ipad(folder, node.endpoint());
+    DVT_EXPECT(c, ipad->machine() == machine && x_of(ipad->world(), mine) == 9 && !ipad->drained());
+    if (!settle(c, node, *ipad)) return;
+    DVT_EXPECT(c, x_of(node.world(), mine) == 9);
+    DVT_EXPECT(c, x_of(ipad->world(), theirs) == 4);
+}
+
+void a_main_node_that_answers_nothing_is_reported_once_and_joined_when_it_comes(Checks& c) {
+    const std::string key = dvb::make_key();
+    Folder folder;
+    std::vector<std::string> reports;
+    auto silent = std::make_unique<SilentPort>();
+    const std::string address = silent->address;
+    auto ipad = open_ipad(folder, address + "#" + dvb::key_hash(key), ipad_key(), [&](const std::string& m) {
+        if (m.starts_with("network:")) reports.push_back(m);
+    });
+    DVT_EXPECT(c, run_until(nullptr, *ipad, [&] { return !ipad->problem().empty(); }));
+    DVT_EXPECT(c, ipad->problem().find(address) != std::string::npos && ipad->problem().find("UDP") != std::string::npos);
+    // Later attempts fail without another word.
+    run_for(nullptr, *ipad, 4s);
+    DVT_EXPECT(c, reports.size() == 1);
+    DVT_EXPECT(c, !ipad->joined());
+
+    silent.reset();
+    MainNode node(key, address);
+    if (!settle(c, node, *ipad)) return;
+    DVT_EXPECT(c, ipad->problem().empty());
+}
+
+void a_main_node_with_another_key_is_refused(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_ipad(folder, node.address() + "#" + dvb::key_hash(dvb::make_key()));
+    DVT_EXPECT(c, run_until(&node, *ipad, [&] { return !ipad->problem().empty(); }));
+    run_for(&node, *ipad, 1s);
+    DVT_EXPECT(c, !ipad->joined() && !ipad->machine());
+    if (ipad->problem().find("key is not accepted") == std::string::npos) c.failures.push_back("the refusal does not name the key: " + ipad->problem());
+}
+
+void a_main_node_found_at_a_new_address_is_the_same_board(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_ipad(folder, node.endpoint());
+    if (!settle(c, node, *ipad)) return;
+    const dv::Id machine = ipad->machine();
+    const dv::Id mine = make_at(ipad->world(), machine, 1);
+    ipad->step();
+    if (!settle(c, node, *ipad)) return;
+
+    const std::string before = node.address();
+    node.stop();
+    node.start("127.0.0.1:0");
+    if (!DVT_EXPECT(c, node.address() != before)) return;
+    ipad->set_address(node.address());
+    DVT_EXPECT(c, ipad->address() == node.address());
+    if (!settle(c, node, *ipad)) return;
+    DVT_EXPECT(c, ipad->machine() == machine && x_of(ipad->world(), mine) == 1);
+}
+
+void input_waits_for_the_view_and_carries_the_step_on_screen(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_ipad(folder, node.endpoint());
+    DVT_EXPECT(c, !ipad->router());
+    ipad->feed(touch(dv::input::Phase::Down, 1, 500, 400, 0, 0.5f), dv::input::Source::Pencil);
+    if (!ready_board(c, node, *ipad)) return;
+    DVT_EXPECT(c, ipad->router()->viewer() == ipad->view_element());
+    DVT_EXPECT(c, ipad->router()->screen_step() == ipad->world().board_step());
+    DVT_EXPECT(c, ipad->input_time(0) == 0);
+}
+
+void pointers_are_never_reused_across_launches(Checks& c) {
+    MainNode node;
+    Folder folder;
+    constexpr uint32_t kContact = 7;
+    dv::input::PointerId first;
+    {
+        auto ipad = open_ipad(folder, node.endpoint());
+        first = ipad->pointer(kContact);
+        DVT_EXPECT(c, (first & 0xFFFFFFFFu) == kContact && ipad->pointer(kContact + 1) != first);
+    }
+    DVT_EXPECT(c, open_ipad(folder, node.endpoint())->pointer(kContact) != first);
+}
+
+void a_key_is_read_back_and_named_by_its_hash(Checks& c) {
+    const std::string key = dvb::make_key();
+    DVT_EXPECT(c, key.find("PRIVATE KEY") != std::string::npos);
+    DVT_EXPECT(c, dvb::key_hash(key).size() == 64 && dvb::key_hash(key) != dvb::key_hash(dvb::make_key()));
+    DVT_EXPECT(c, dvb::key_hash("no key").empty());
+    // The stack names itself by the same hash, so a pin made from it matches.
+    MainNode node(key);
+    DVT_EXPECT(c, node.endpoint().ends_with("#" + dvb::key_hash(key)));
 }
 
 } // namespace dvt

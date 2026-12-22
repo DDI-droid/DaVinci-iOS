@@ -1,6 +1,8 @@
 #include "DaVinciBridge.hpp"
 
+#include "board_renderer.hpp"
 #include "board_session.hpp"
+#include "network_setup.hpp"
 
 namespace dvb {
 
@@ -20,7 +22,6 @@ dv::input::Source source_of(InputSource s) {
     switch (s) {
     case InputSource::finger: return dv::input::Source::Finger;
     case InputSource::pencil: return dv::input::Source::Pencil;
-    case InputSource::mouse: return dv::input::Source::Mouse;
     }
     return dv::input::Source::Finger;
 }
@@ -43,13 +44,18 @@ uint8_t flags_of(const InputSample& s) {
 
 } // namespace
 
-Board* Board::open(uint64_t deviceKey, uint32_t launch, const char* folder) {
-    return new Board(new BoardSession(deviceKey, launch, folder, BoardSession::Settings{}));
+std::string makeKey() { return make_key(); }
+
+std::string keyHash(const std::string& pem) { return key_hash(pem); }
+
+Board* Board::open(const char* key, uint32_t launch, const char* identityDir, const char* folder, const char* mainNode) {
+    return new Board(new BoardSession(Launch{key, identityDir, folder, mainNode, launch}, BoardSession::Settings{}));
 }
 
-Board::~Board() { delete session_; }
-
-void Board::setNode(const char* host, uint16_t port) { session_->set_node(NodeAddress{host, port}); }
+Board::~Board() {
+    delete renderer_;
+    delete session_;
+}
 
 void Board::step() { session_->step(); }
 
@@ -61,11 +67,15 @@ bool Board::suspended() const { return session_->suspended(); }
 
 bool Board::drained() const { return session_->drained(); }
 
-bool Board::online() const { return session_->client().online(); }
+bool Board::joined() const { return session_->joined(); }
 
-bool Board::joined() const { return session_->client().joined(); }
+std::string Board::problem() const { return session_->problem(); }
 
-uint16_t Board::device() const { return session_->client().device(); }
+std::string Board::address() const { return session_->address(); }
+
+void Board::setAddress(const char* address) { session_->set_address(address); }
+
+uint16_t Board::device() const { return session_->world().device(); }
 
 uint64_t Board::elementCount() const { return session_->world().store().index.live; }
 
@@ -76,7 +86,6 @@ float Board::stepsPerSecond() const { return dv::steps_per_second(session_->worl
 void Board::feed(const InputSample& sample) {
     dv::input::Input in;
     in.kind = kind_of(sample.kind);
-    in.source = source_of(sample.source);
     in.phase = phase_of(sample.phase);
     in.flags = flags_of(sample);
     in.pointer = session_->pointer(sample.pointer);
@@ -87,18 +96,34 @@ void Board::feed(const InputSample& sample) {
     in.altitude = sample.altitude;
     in.azimuth = sample.azimuth;
     in.roll = sample.roll;
-    session_->feed(in);
+    session_->feed(in, source_of(sample.source));
 }
 
 void Board::frameShown() { session_->frame_shown(); }
 
-void Board::setScreen(float width, float height, float scale) { session_->set_screen({width, height}, scale); }
+void Board::setScreen(float width, float height, float scale, float refresh) { session_->set_screen({width, height}, scale, refresh); }
 
 void Board::setPencilOnlyDraws(bool on) {
     dv::input::RouterSettings s = session_->input_settings();
     s.pencil_only_draws = on;
     session_->set_input_settings(s);
 }
+
+bool Board::openRenderer() {
+    if (!renderer_) renderer_ = BoardRenderer::open(session_->world(), session_->library().order(), &problem_).release();
+    return renderer_ != nullptr;
+}
+
+void* Board::gpu() const { return renderer_ ? renderer_->device().native_device() : nullptr; }
+
+bool Board::draw(void* texture, uint32_t width, uint32_t height) {
+    if (!renderer_) return false;
+    dv::render::RenderResult r = renderer_->draw(session_->view(), session_->background(), texture, width, height);
+    problem_ = !r.failed.empty() ? r.failed : !r.refused.empty() ? r.refused.front().reason : std::string();
+    return r.failed.empty();
+}
+
+std::string Board::renderProblem() const { return problem_; }
 
 } // namespace dvb
 

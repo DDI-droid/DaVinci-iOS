@@ -6,94 +6,128 @@
 #include "davinci/lib/board.hpp"
 #include "davinci/lib/ink_interact.hpp"
 #include "davinci/lib/interact.hpp"
+#include "davinci/lib/tree_sync.hpp"
+#include "davinci/net/network.hpp"
+#include "davinci/net/quic/quic_stack.hpp"
+#include "davinci/render/world_data.hpp"
 #include "davinci/save.hpp"
-#include "davinci/sync_client.hpp"
-#include "nw_link.hpp"
 
 namespace dvb {
 
-// Where the node listens for this iPad; an empty host keeps the board offline.
-struct NodeAddress {
-    std::string host;
-    uint16_t port = 0;
-};
-
 void log_to_system(const std::string& message);
 
-// The iPad's copy of one board: its world and library, saved in a folder, kept in step with the node over the dev link.
+// What one launch opens the board with.
+struct Launch {
+    // This iPad's private key as PEM, and the folder the stack reads it from.
+    std::string key;
+    std::string identity_dir;
+    // Holds the saved world and the session file; it belongs to one main node and one iPad key.
+    std::string folder;
+    // The main node, as "host:port#key".
+    std::string main_node;
+    // This launch's number, never reused on the iPad.
+    uint32_t number = 0;
+};
+
+// This iPad's tree: its world and library, saved in a folder and kept in step with the main node's copy over the core's network.
 // Every call is made on the thread that steps the board.
 class BoardSession {
 public:
     struct Settings {
-        LinkSettings link;
         dv::sync::Timing timing;
         dv::save::Config save;
         dv::input::RouterSettings input;
         dv::input::InteractSettings interact;
         dv::ink_input::Settings ink;
+        // Tests only: the app runs the stack on the core's own settings.
+        std::function<void(dv::net::QuicConfig&)> tune;
         std::function<void(const std::string&)> report = log_to_system;
     };
 
-    // device_key is this iPad's lasting id and launch this launch's number, never reused on the iPad; the folder holds
-    // the saved world and the session file and belongs to one key.
-    BoardSession(uint64_t device_key, uint32_t launch, std::string folder, Settings settings);
+    BoardSession(Launch launch, Settings settings);
     ~BoardSession();
     BoardSession(const BoardSession&) = delete;
     BoardSession& operator=(const BoardSession&) = delete;
 
-    void set_node(NodeAddress node);
     void step();
-    // Stops dialing, closes the link and makes everything durable, for an app about to be suspended.
+    // Writes the session file, closes the link and stops saving cleanly, for an app about to be suspended.
     void suspend();
     void resume();
     bool suspended() const { return !saver_; }
-    // The node holds every change this iPad made, on disk.
-    bool drained() const { return client_->outbox() == 0; }
+    // The same main node, found at another "host:port"; its key stays the one the connection must prove.
+    void set_address(const std::string& address);
+    const std::string& address() const { return address_; }
 
-    // One input record with its screen point; routed once this iPad has its viewer element, else dropped.
-    void feed(dv::input::Input in);
+    // The link is up, and this iPad's tree holds the main node's copy and is live.
+    bool joined() const { return connected() && sync_->joined(); }
+    // The main node has saved every change this iPad made.
+    bool drained() const { return sync_ && sync_->outbox() == 0; }
+    // Why the main node is not reached; empty while joined or before the first attempt ends.
+    std::string problem() const;
+
+    // This iPad's machine element, and the board element the main node made under it; none until they are here.
+    dv::Id machine() const;
+    dv::Id board() const;
+    dv::Id view_element() const { return parts_.view; }
+    dv::Vec4 background() const;
+
+    // One input record with its screen point, made by this iPad's touch or Pencil; dropped until its parts are here.
+    void feed(dv::input::Input in, dv::input::Source category);
     // A frame went to the screen: records fed from now on carry the board step it showed.
     void frame_shown();
-    // The view's size in points and pixels per point, kept on this iPad's viewer element.
-    void set_screen(dv::Vec2 points, float scale);
+    // The view's size in points, its pixels per point and its refresh rate, kept on this iPad's screen part.
+    void set_screen(dv::Vec2 points, float scale, float refresh_hz);
+    dv::render::ViewParams view() const;
     const dv::input::RouterSettings& input_settings() const { return settings_.input; }
     void set_input_settings(const dv::input::RouterSettings& s);
     // Nanoseconds since the session opened, from the platform's uptime clock in seconds (UIKit's event clock).
     uint64_t input_time(double uptime_seconds) const;
     // A contact's pointer for the life of the board: this launch's number above the app's count of this launch's contacts.
-    dv::input::PointerId pointer(uint32_t contact) const { return dv::input::PointerId(launch_) << kContactBits | contact; }
+    dv::input::PointerId pointer(uint32_t contact) const { return dv::input::PointerId(launch_.number) << kContactBits | contact; }
 
     dv::World& world() { return *world_; }
-    dv::sync::Client& client() { return *client_; }
+    dv::board::Library& library() { return *library_; }
+    dv::sync::TreeSync* sync() { return sync_.get(); }
     dv::input::Router* router() { return router_.get(); }
-    const std::string& folder() const { return folder_; }
 
 private:
-    void claim_folder();
+    // This iPad's inputs, screen and view, children of its machine element.
+    struct Parts {
+        dv::Id touch, pencil, screen, view;
+    };
+
+    bool connected() const { return network_ && network_->epoch(network_->main_link()) != 0; }
     void open_world();
-    void open_saver();
-    void tend_link();
-    void tend_router();
+    void open_link();
+    void close_link();
+    void tend_parts();
+    Parts find_parts(dv::Id machine) const;
+    void make_missing(dv::Id machine, Parts& parts);
+    dv::Id make_source(dv::Id machine, dv::input::Source category);
+    void open_router();
     void write_screen();
+    void report_problem();
 
     static constexpr unsigned kContactBits = 32;
 
-    uint64_t key_;
-    uint32_t launch_;
-    std::string folder_;
+    Launch launch_;
+    std::string address_, main_key_;
     Settings settings_;
+    std::string identity_error_;
+    dv::net::QuicIdentity identity_;
     std::unique_ptr<dv::World> world_;
-    std::unique_ptr<dv::sync::Client> client_;
+    std::unique_ptr<dv::net::QuicStack> stack_;
+    std::unique_ptr<dv::net::Network> network_;
+    std::unique_ptr<dv::sync::TreeSync> sync_;
     std::unique_ptr<dv::board::Library> library_;
     std::unique_ptr<dv::save::Saver> saver_;
-    std::unique_ptr<Dialer> dialer_;
-    std::shared_ptr<const LinkPath> path_;
+    Parts parts_;
+    bool parts_made_ = false;
+    bool problem_reported_ = false;
     // Holds outlive the router whose recognizers claim them.
     std::unique_ptr<dv::input::LocalHolds> holds_;
     std::unique_ptr<dv::input::Router> router_;
-    // Unknown until the view lays out.
-    dv::Vec2 screen_{};
-    float scale_ = 1;
+    dv::Screen screen_;
     uint64_t opened_ns_;
 };
 

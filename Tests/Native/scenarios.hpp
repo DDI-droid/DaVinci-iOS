@@ -1,0 +1,38 @@
+#pragma once
+#include <string>
+#include <vector>
+
+// The iPad's board session and renderer against a main node in the same process, over real QUIC on the loopback address.
+namespace dvt {
+
+struct Checks {
+    // The test bundle's resources: the font, and the scene's shaders as CI's Linux job compiled them.
+    std::string resources;
+    std::vector<std::string> failures;
+    bool expect(bool ok, const char* what, int line);
+};
+
+#define DVT_EXPECT(checks, condition) (checks).expect((condition), #condition, __LINE__)
+
+using Scenario = void (*)(Checks&);
+
+void joins_as_an_ipad_with_its_commit(Checks& c);
+void a_relaunch_with_the_same_key_is_the_same_machine(Checks& c);
+void makes_its_parts_once_under_its_machine_element(Checks& c);
+void a_pencil_stroke_over_an_image_reaches_the_main_node_live_and_finished(Checks& c);
+void a_pencil_stroke_on_the_empty_board_reaches_the_main_node_live_and_finished(Checks& c);
+void two_fingers_pan_and_zoom_the_view(Checks& c);
+void ink_text_and_an_image_from_the_main_node_arrive(Checks& c);
+void suspends_once_the_main_node_has_saved_everything_and_resumes(Checks& c);
+void a_relaunch_sends_changes_made_offline_and_catches_up(Checks& c);
+void a_main_node_that_answers_nothing_is_reported_once_and_joined_when_it_comes(Checks& c);
+void a_main_node_with_another_key_is_refused(Checks& c);
+void a_main_node_found_at_a_new_address_is_the_same_board(Checks& c);
+void input_waits_for_the_view_and_carries_the_step_on_screen(Checks& c);
+void pointers_are_never_reused_across_launches(Checks& c);
+void a_key_is_read_back_and_named_by_its_hash(Checks& c);
+
+void draws_what_the_main_node_makes_with_its_scene_over_the_boards_background(Checks& c);
+void draws_a_pencil_stroke_as_it_is_drawn(Checks& c);
+
+} // namespace dvt
