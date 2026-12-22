@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 
@@ -40,6 +41,13 @@ dv::Id make_at(dv::World& w, dv::Id parent, double x) {
     const dv::Id id = w.create(parent);
     place(w, id, x);
     return id;
+}
+
+// How many elements stand at x.
+size_t count_at(dv::World& w, double x) {
+    size_t found = 0;
+    w.query<const dv::Placement>().each([&](dv::Id, const dv::Placement& p) { found += p.pos.x == x ? 1 : 0; });
+    return found;
 }
 
 template <class T> std::vector<dv::Id> children_with(dv::World& w, dv::Id parent) {
@@ -362,6 +370,102 @@ void a_relaunch_sends_changes_made_offline_and_catches_up(Checks& c) {
     if (!settle(c, node, *ipad)) return;
     DVT_EXPECT(c, x_of(node.world(), mine) == 9);
     DVT_EXPECT(c, x_of(ipad->world(), theirs) == 4);
+}
+
+void a_new_ipad_asks_which_board_is_open_and_opens_its_folder(Checks& c) {
+    MainNode node;
+    Folder folder;
+    const std::string boards = folder.path + "/boards";
+    {
+        auto ipad = open_ipad(folder, node.endpoint());
+        ipad->set_screen(kScreen, kScale, kRefresh);
+        run_for(nullptr, *ipad, 100ms);
+        DVT_EXPECT(c, ipad->board_id() == 0 && !ipad->router());
+        DVT_EXPECT(c, !std::filesystem::exists(boards));
+        // A new iPad may be closed and opened before it knows its board.
+        ipad->suspend();
+        DVT_EXPECT(c, ipad->suspended());
+        ipad->resume();
+        DVT_EXPECT(c, !ipad->suspended() && !std::filesystem::exists(boards));
+        if (!ready_board(c, node, *ipad) || !settle(c, node, *ipad)) return;
+        DVT_EXPECT(c, ipad->board_id() == kFirstBoard);
+        // The parts are of the world it keeps, made once.
+        DVT_EXPECT(c, children_with<dv::InputSource>(node.world(), ipad->machine()).size() == 2);
+        DVT_EXPECT(c, children_with<dv::ViewState>(node.world(), ipad->machine()).size() == 1);
+    }
+    DVT_EXPECT(c, dv::save::load(boards + "/000000000000000a/world").board_id == kFirstBoard);
+    node.stop();
+    auto ipad = open_ipad(folder, "127.0.0.1:9#" + dvb::key_hash(ipad_key()));
+    DVT_EXPECT(c, ipad->board_id() == kFirstBoard && ipad->machine());
+}
+
+void two_boards_of_one_main_node_stay_apart(Checks& c) {
+    MainNode node;
+    Folder folder;
+    constexpr double kSaved = 101, kOffline = 102, kTurnedAway = 103, kSecond = 104;
+    const std::string address = node.address(), endpoint = node.endpoint();
+    dv::Id mine;
+    {
+        auto ipad = open_ipad(folder, endpoint);
+        if (!settle(c, node, *ipad)) return;
+        mine = make_at(ipad->world(), ipad->machine(), kSaved);
+        ipad->step();
+        if (!settle(c, node, *ipad)) return;
+        // The main node goes, and the iPad works on.
+        node.stop();
+        place(ipad->world(), mine, kOffline);
+        run_for(nullptr, *ipad, 50ms);
+        DVT_EXPECT(c, !ipad->drained());
+    }
+    auto ipad = open_ipad(folder, endpoint);
+    DVT_EXPECT(c, ipad->board_id() == kFirstBoard && x_of(ipad->world(), mine) == kOffline);
+    make_at(ipad->world(), ipad->machine(), kTurnedAway);
+    run_for(nullptr, *ipad, 50ms);
+
+    // It is back with another board open: the iPad goes there by itself and leaves its changes behind.
+    node.start(address, kSecondBoard);
+    if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->board_id() == kSecondBoard; }))) return;
+    if (!settle(c, node, *ipad)) return;
+    make_at(ipad->world(), ipad->machine(), kSecond);
+    ipad->step();
+    if (!settle(c, node, *ipad)) return;
+    for (dv::World* w : {&node.world(), &ipad->world()}) {
+        DVT_EXPECT(c, count_at(*w, kSaved) == 0 && count_at(*w, kOffline) == 0 && count_at(*w, kTurnedAway) == 0);
+        DVT_EXPECT(c, count_at(*w, kSecond) == 1);
+    }
+
+    // The first board again, while the iPad runs: its own changes come now, once, and nothing of the second.
+    switch_board(node, kFirstBoard);
+    if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->board_id() == kFirstBoard; }))) return;
+    if (!settle(c, node, *ipad)) return;
+    DVT_EXPECT(c, x_of(node.world(), mine) == kOffline);
+    for (dv::World* w : {&node.world(), &ipad->world()}) {
+        DVT_EXPECT(c, count_at(*w, kSaved) == 0 && count_at(*w, kOffline) == 1 && count_at(*w, kTurnedAway) == 1);
+        DVT_EXPECT(c, count_at(*w, kSecond) == 0);
+    }
+}
+
+void the_last_board_opens_with_no_main_node(Checks& c) {
+    MainNode node;
+    Folder folder;
+    const std::string endpoint = node.endpoint();
+    const auto x_on = [](uint64_t board) { return board == kFirstBoard ? 1.0 : 2.0; };
+    {
+        auto ipad = open_ipad(folder, endpoint);
+        for (const uint64_t board : {kFirstBoard, kSecondBoard}) {
+            if (board != kFirstBoard) switch_board(node, board);
+            if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->board_id() == board; }))) return;
+            if (!settle(c, node, *ipad)) return;
+            make_at(ipad->world(), ipad->machine(), x_on(board));
+            ipad->step();
+            if (!settle(c, node, *ipad)) return;
+        }
+    }
+    node.stop();
+    auto ipad = open_ipad(folder, endpoint);
+    run_for(nullptr, *ipad, 50ms);
+    DVT_EXPECT(c, ipad->board_id() == kSecondBoard && !ipad->joined());
+    DVT_EXPECT(c, count_at(ipad->world(), x_on(kSecondBoard)) == 1 && count_at(ipad->world(), x_on(kFirstBoard)) == 0);
 }
 
 void a_main_node_that_answers_nothing_is_reported_once_and_joined_when_it_comes(Checks& c) {

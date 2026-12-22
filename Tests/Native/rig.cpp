@@ -13,8 +13,9 @@ namespace dvt {
 
 namespace {
 
-// Each iPad's stack retries sooner than the app's, so a test does not wait seconds between attempts.
+// Each iPad's stack notices a main node gone and retries sooner than the app's, so a test does not wait seconds for it.
 void retry_quickly(dv::net::QuicConfig& quic) {
+    quic.idle_timeout_ms = 2000;
     quic.handshake_timeout_ms = 1500;
     quic.reconnect_min_ms = 50;
     quic.reconnect_max_ms = 500;
@@ -22,7 +23,6 @@ void retry_quickly(dv::net::QuicConfig& quic) {
 
 void print(const std::string& m) { std::fprintf(stderr, "session report: %s\n", m.c_str()); }
 
-constexpr uint64_t kBoardId = 7;
 constexpr int kSamples = 24;
 constexpr int kFirstSamples = 16;
 constexpr float kPressure = 0.5f;
@@ -48,14 +48,14 @@ Folder::~Folder() {
 
 MainNode::MainNode(std::string key, const std::string& listen) : key_(key.empty() ? dvb::make_key() : std::move(key)) { start(listen); }
 
-void MainNode::start(const std::string& listen) {
-    const std::string board = folder_.path + "/board";
+void MainNode::start(const std::string& listen, uint64_t board) {
+    const std::string saved = folder_.path + "/board-" + std::to_string(board);
     const auto fresh = [] { return dv::World::create(dv::kNodeDevice); };
-    dv::save::Loaded loaded = dv::save::load(board, fresh);
+    dv::save::Loaded loaded = dv::save::load(saved, fresh);
     if (!loaded.error.empty()) print("the main node: " + loaded.error);
     world_ = loaded.world ? std::move(loaded.world) : fresh();
     world_->on_error = print;
-    world_->payloads().backing = dv::save::payload_reader(board);
+    world_->payloads().backing = dv::save::payload_reader(saved);
     dv::register_framework(*world_);
     dv::net::QuicConfig quic;
     quic.limits = dv::net::default_limits();
@@ -69,9 +69,10 @@ void MainNode::start(const std::string& listen) {
     network_ = std::make_unique<dv::net::Network>(*world_, *stack_, network);
     library_ = std::make_unique<dv::board::Library>(*world_);
     library_->open();
-    saver_ = std::make_unique<dv::save::Saver>(*world_, board, kBoardId);
+    saver_ = std::make_unique<dv::save::Saver>(*world_, saved, board);
     dv::sync::SyncConfig sync;
     sync.main = true;
+    sync.board = board;
     sync_ = std::make_unique<dv::sync::TreeSync>(*world_, *network_, sync);
 }
 
@@ -95,7 +96,7 @@ std::unique_ptr<dvb::BoardSession> open_ipad(const Folder& folder, const std::st
     dvb::BoardSession::Settings settings;
     settings.tune = retry_quickly;
     settings.report = report ? std::move(report) : print;
-    return std::make_unique<dvb::BoardSession>(dvb::Launch{key, folder.path + "/identity", folder.path + "/board", endpoint, ++launches}, settings);
+    return std::make_unique<dvb::BoardSession>(dvb::Launch{key, folder.path + "/identity", folder.path + "/boards", endpoint, ++launches}, settings);
 }
 
 void run_for(MainNode* node, dvb::BoardSession& ipad, Clock::duration span) {
@@ -117,6 +118,12 @@ dv::Id ready_board(Checks& c, MainNode& node, dvb::BoardSession& ipad) {
     run_for(&node, ipad, std::chrono::milliseconds(50));
     ipad.frame_shown();
     return board;
+}
+
+void switch_board(MainNode& node, uint64_t board) {
+    const std::string address = node.address();
+    node.stop();
+    node.start(address, board);
 }
 
 std::vector<dv::Id> strokes_of(dv::World& w) {

@@ -5,6 +5,7 @@
 #include <string>
 #include <variant>
 
+#include "board_renderer.hpp"
 #include "davinci/lib/board.hpp"
 #include "davinci/lib/ink_interact.hpp"
 #include "davinci/lib/interact.hpp"
@@ -24,8 +25,8 @@ struct Launch {
     // This iPad's private key as PEM, and the folder the stack reads it from.
     std::string key;
     std::string identity_dir;
-    // Holds the saved world and the session file; it belongs to one main node and one iPad key.
-    std::string folder;
+    // The boards of one main node under one iPad key: a folder for each, with its saved world and session file.
+    std::string boards;
     // The main node, as "host:port#key".
     std::string main_node;
     // This launch's number, never reused on the iPad.
@@ -33,6 +34,8 @@ struct Launch {
 };
 
 // This iPad's tree: its world and library, saved in a folder and kept in step with the main node's copy over the core's network.
+// The board opened last opens again, with or without the main node. A new iPad first asks which board is open, and one whose
+// main node has another board open goes to that one's folder; what it changed on the first waits there.
 // Every call is made on the thread that steps the board.
 class BoardSession {
 public:
@@ -56,7 +59,7 @@ public:
     // Writes the session file, closes the link and stops saving cleanly, for an app about to be suspended.
     void suspend();
     void resume();
-    bool suspended() const { return !saver_; }
+    bool suspended() const { return !sync_; }
     // The same main node, found at another "host:port"; its key stays the one the connection must prove.
     void set_address(const std::string& address);
     const std::string& address() const { return address_; }
@@ -68,6 +71,8 @@ public:
     // Why the main node is not reached; empty while joined or before the first attempt ends.
     std::string problem() const;
 
+    // The main node's board this iPad has open; 0 while a new iPad asks which one that is, and then nothing is saved.
+    uint64_t board_id() const { return board_id_; }
     // This iPad's machine element, and the board element the main node made under it; none until they are here.
     dv::Id machine() const;
     dv::Id board() const { return dv::machines::own_board(*world_); }
@@ -90,6 +95,11 @@ public:
     // A contact's pointer for the life of the board: this launch's number above the app's count of this launch's contacts.
     dv::input::PointerId pointer(uint32_t contact) const { return dv::input::PointerId(launch_.number) << kContactBits | contact; }
 
+    // Opens the GPU, once; false, saying why, when it cannot. The renderer then draws whichever board is open.
+    bool open_renderer(std::string* error);
+    BoardRenderer* renderer() { return renderer_.get(); }
+
+    // These go when another board opens.
     dv::World& world() { return *world_; }
     dv::board::Library& library() { return *library_; }
     dv::sync::TreeSync* sync() { return sync_.get(); }
@@ -102,9 +112,15 @@ private:
     };
 
     bool connected() const { return network_ && network_->epoch(network_->main_link()) != 0; }
+    void open();
+    void close();
+    void open_board(uint64_t id);
+    std::string folder() const;
+    std::unique_ptr<dv::World> saved_world();
     void open_world();
     void open_link();
     void close_link();
+    void open_saver();
     void tend_parts();
     Parts find_parts(dv::Id machine) const;
     void make_missing(dv::Id machine, Parts& parts);
@@ -122,6 +138,7 @@ private:
     Settings settings_;
     std::string identity_error_;
     dv::net::QuicIdentity identity_;
+    uint64_t board_id_ = 0;
     std::unique_ptr<dv::World> world_;
     std::unique_ptr<dv::net::QuicStack> stack_;
     std::unique_ptr<dv::net::Network> network_;
@@ -134,6 +151,7 @@ private:
     // Holds outlive the router whose recognizers claim them.
     std::unique_ptr<dv::input::LocalHolds> holds_;
     std::unique_ptr<dv::input::Router> router_;
+    std::unique_ptr<BoardRenderer> renderer_;
     dv::Screen screen_;
     std::optional<Tool> tool_;
     uint64_t opened_ns_;

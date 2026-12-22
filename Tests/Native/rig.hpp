@@ -23,6 +23,8 @@ constexpr dv::Vec2 kScreen{1000, 800};
 constexpr float kScale = 2;
 constexpr float kRefresh = 120;
 constexpr uint64_t kSampleGapNs = 4'000'000;
+// Two boards of one main node.
+constexpr uint64_t kFirstBoard = 0xA, kSecondBoard = 0xB;
 
 // A folder of its own under the temporary directory, removed afterwards.
 struct Folder {
@@ -38,8 +40,8 @@ class MainNode {
 public:
     explicit MainNode(std::string key = {}, const std::string& listen = "127.0.0.1:0");
     ~MainNode() { stop(); }
-    // From its saved board, when it has one.
-    void start(const std::string& listen);
+    // With this board open, from its save when it has one; the key is the same whichever board it is.
+    void start(const std::string& listen, uint64_t board = kFirstBoard);
     // The program ends: nothing of the board stays in memory.
     void stop();
     void step() { world_->step(); }
@@ -81,6 +83,9 @@ void run_for(MainNode* node, dvb::BoardSession& ipad, Clock::duration span);
 bool settle(Checks& c, MainNode& node, dvb::BoardSession& ipad);
 // Settled with its view laid out, its board element in its tree, and the screen showing the latest board step; the board, or none.
 dv::Id ready_board(Checks& c, MainNode& node, dvb::BoardSession& ipad);
+
+// The main node's program ends and starts again at the same address with another board open; nobody tells the iPad.
+void switch_board(MainNode& node, uint64_t board);
 
 std::vector<dv::Id> strokes_of(dv::World& w);
 

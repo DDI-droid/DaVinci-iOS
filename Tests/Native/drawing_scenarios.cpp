@@ -79,27 +79,26 @@ struct Pixels {
     }
 };
 
-// The iPad's own drawing of its board, read back from a texture instead of shown.
+// What the iPad's renderer draws of the board it has open, read back from a texture instead of shown.
 class Canvas {
 public:
     Canvas(Checks& c, dvb::BoardSession& ipad) : c_(c), ipad_(ipad) {
         std::string error;
-        renderer_ = dvb::BoardRenderer::open(ipad.world(), ipad.library().order(), &error);
-        if (!renderer_) c.failures.push_back("the GPU did not open: " + error);
-        else target_ = renderer_->device().create_texture({kWidth, kHeight, kWorkingFormat, kUseAttachment});
+        if (!ipad.open_renderer(&error)) c.failures.push_back("the GPU did not open: " + error);
+        else target_ = ipad.renderer()->device().create_texture({kWidth, kHeight, kWorkingFormat, kUseAttachment});
     }
     ~Canvas() {
-        if (renderer_) renderer_->device().destroy(target_);
+        if (ipad_.renderer()) ipad_.renderer()->device().destroy(target_);
     }
 
     // One frame with everything in it drawn, or nothing while something still has to arrive; `last` says what.
     std::optional<Pixels> draw() {
-        if (!renderer_) return std::nullopt;
-        const RenderResult result = renderer_->draw(ipad_.view(), target_, kWidth, kHeight);
+        if (!ipad_.renderer()) return std::nullopt;
+        const RenderResult result = ipad_.renderer()->draw(ipad_.view(), target_, kWidth, kHeight);
         last = !result.failed.empty() ? result.failed : !result.refused.empty() ? result.refused.front().reason : std::string();
         if (!last.empty()) return std::nullopt;
         std::vector<std::byte> bytes;
-        if (!DVT_EXPECT(c_, renderer_->device().read_texture(target_, bytes))) return std::nullopt;
+        if (!DVT_EXPECT(c_, ipad_.renderer()->device().read_texture(target_, bytes))) return std::nullopt;
         Pixels px;
         px.rgba.resize(bytes.size() / sizeof(uint16_t));
         for (size_t i = 0; i < px.rgba.size(); ++i) {
@@ -114,7 +113,6 @@ public:
 private:
     Checks& c_;
     dvb::BoardSession& ipad_;
-    std::unique_ptr<dvb::BoardRenderer> renderer_;
     DeviceHandle target_ = kNoHandle;
 };
 
@@ -286,6 +284,32 @@ void works_alone_until_its_main_node_is_back(Checks& c) {
     DVT_EXPECT(c, w.parent(stroke) == dv::machines::board_of(w, ipad->machine()));
     DVT_EXPECT(c, strokes_of(w).size() == 2 && strokes_of(ipad->world()).size() == 2);
     draw_until(c, &node, *ipad, canvas, "back-with-the-main-node", shows_all_of_it);
+}
+
+void draws_whichever_board_the_main_node_has_open(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_ipad(folder, node.endpoint());
+    // The app draws from its first frame, before it knows its board.
+    Canvas canvas(c, *ipad);
+    if (!DVT_EXPECT(c, canvas.draw().has_value())) return;
+    const struct {
+        uint64_t id;
+        dv::Vec4 ink;
+        const char* picture;
+    } boards[] = {{kFirstBoard, kRed, "first-board"}, {kSecondBoard, kInkBlue, "second-board"}, {kFirstBoard, kRed, "first-board-again"}};
+    for (const auto& board : boards) {
+        const bool running = ipad->board_id() != 0;
+        if (running) switch_board(node, board.id);
+        if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return canvas.draw() && ipad->board_id() == board.id; }))) return;
+        const dv::Id element = ready_board(c, node, *ipad);
+        if (!element || !give_scene(c, node)) return;
+        ipad->set_screen({float(kWidth), float(kHeight)}, 1, kRefresh);
+        node.world().set(element, dv::board::Background{kPaper});
+        if (strokes_of(node.world()).empty()) line(node.world(), element, {-200, 0}, {200, 0}, board.ink);
+        if (!draw_until(c, &node, *ipad, canvas, board.picture, [&](const Pixels& px) { return px.is({0, 0}, board.ink) && px.is({0, 100}, kPaper); })) return;
+        DVT_EXPECT(c, strokes_of(ipad->world()).size() == 1);
+    }
 }
 
 void draws_a_pencil_stroke_as_it_is_drawn(Checks& c) {
