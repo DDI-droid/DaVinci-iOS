@@ -3,24 +3,21 @@ import XCTest
 @testable import DaVinci
 
 final class BoardFilesTests: XCTestCase {
-    func testBoardsLiveUnderApplicationSupportOutOfBackups() throws {
+    func testEverythingLivesUnderApplicationSupportOutOfBackups() throws {
         let files = try BoardFiles()
-        XCTAssertTrue(files.root.path.hasSuffix("Application Support/DaVinci/Boards"))
+        XCTAssertTrue(files.root.path.hasSuffix("Application Support/DaVinci"))
         XCTAssertEqual(try files.root.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+        XCTAssertTrue(files.identity.path.hasPrefix(files.root.path))
     }
 
-    func testABoardIsNamedByItsNodeAddress() {
-        XCTAssertEqual(BoardFiles.boardName(for: NodeAddress(host: "10.0.0.2", port: 7700)), "10.0.0.2-7700")
-        XCTAssertEqual(BoardFiles.boardName(for: NodeAddress(host: "fe80::1", port: 7700)), "fe80__1-7700")
-        XCTAssertEqual(BoardFiles.boardName(for: nil), BoardFiles.offlineBoard)
-    }
-
-    func testNodeAddressesParse() {
-        XCTAssertEqual(NodeAddress("node.local:7700"), NodeAddress(host: "node.local", port: 7700))
-        XCTAssertEqual(NodeAddress("[::1]:7700"), NodeAddress(host: "::1", port: 7700))
-        XCTAssertNil(NodeAddress(""))
-        XCTAssertNil(NodeAddress("node.local"))
-        XCTAssertNil(NodeAddress("node.local:0"))
-        XCTAssertNil(NodeAddress(":7700"))
+    func testABoardFolderBelongsToOneMainNodeAndOneIPadKey() throws {
+        let files = try BoardFiles()
+        let key = String(repeating: "ab", count: 32), other = String(repeating: "cd", count: 32)
+        let node = try XCTUnwrap(MainNode(address: "10.0.0.2:7700", key: key))
+        let moved = try XCTUnwrap(MainNode(address: "10.0.0.3:7700", key: key))
+        let another = try XCTUnwrap(MainNode(address: "10.0.0.2:7700", key: other))
+        XCTAssertEqual(files.board(on: node, keyHash: "me"), files.board(on: moved, keyHash: "me"))
+        XCTAssertNotEqual(files.board(on: node, keyHash: "me"), files.board(on: another, keyHash: "me"))
+        XCTAssertNotEqual(files.board(on: node, keyHash: "me"), files.board(on: node, keyHash: "someone"))
     }
 }

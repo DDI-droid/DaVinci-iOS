@@ -1,17 +1,26 @@
+import CxxStdlib
 import XCTest
 
 @testable import DaVinci
 
+@MainActor
 final class BoardHostTests: XCTestCase {
-    @MainActor
-    func testWithoutANodeTheBoardClosesAtOnceInTheBackgroundAndReopensInTheForeground() throws {
-        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let key = DeviceKey(service: "com.ddidroid.davinci.device.host-tests")
-        defer {
-            try? key.remove()
-            try? FileManager.default.removeItem(at: base)
+    private let patience: TimeInterval = 20
+
+    private func tick(_ host: BoardHost, until done: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(patience)
+        while !done() {
+            if Date() > deadline { return false }
+            host.displayTick()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.005))
         }
-        let host = try BoardHost.open(key: key, node: nil, files: BoardFiles(base: base)).get()
+        return true
+    }
+
+    func testOutOfReachTheBoardClosesAtOnceInTheBackgroundAndReopensInTheForeground() throws {
+        let rig = try HostedBoard("background-tests")
+        defer { rig.remove() }
+        let host = try rig.open(HostedBoard.unanswered()).get()
         host.displayTick()
         XCTAssertFalse(host.isSuspended)
 
@@ -22,5 +31,32 @@ final class BoardHostTests: XCTestCase {
         host.enterForeground()
         XCTAssertTrue(host.foreground)
         XCTAssertFalse(host.isSuspended)
+    }
+
+    func testAMainNodeThatDoesNotAnswerIsLookedForByItsKeyAndItsNewAddressIsKept() throws {
+        let rig = try HostedBoard("finder-tests")
+        defer { rig.remove() }
+        let node = try HostedBoard.unanswered()
+        let host = try rig.open(node).get()
+        XCTAssertTrue(tick(host) { host.isLookingForNode })
+        XCTAssertTrue(host.problem.contains(node.address), host.problem)
+
+        rig.browser.advertise(key: String(repeating: "ef", count: 32), at: "127.0.0.1:11")
+        XCTAssertEqual(host.node, node)
+        rig.browser.advertise(key: node.key, at: "127.0.0.1:10")
+        XCTAssertEqual(host.node.address, "127.0.0.1:10")
+        XCTAssertEqual(String(host.board.address()), "127.0.0.1:10")
+        XCTAssertEqual(try SavedMainNode(service: rig.service).load(), host.node)
+
+        host.enterBackground()
+        XCTAssertFalse(host.isLookingForNode)
+        XCTAssertEqual(rig.browser.stops, 1)
+    }
+
+    func testTheBoardOpensTheGPUItDrawsWith() throws {
+        let rig = try HostedBoard("gpu-tests")
+        defer { rig.remove() }
+        let host = try rig.open(HostedBoard.unanswered()).get()
+        XCTAssertNotNil(host.gpu, host.renderProblem)
     }
 }

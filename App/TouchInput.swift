@@ -1,31 +1,5 @@
 import DaVinciBridge
-import MetalKit
 import UIKit
-
-/// The board's Metal view, which also takes the board's touches.
-final class BoardView: MTKView {
-    var touchInput: TouchInput?
-
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        touchInput?.contacts(touches, event: event, in: self)
-    }
-
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        touchInput?.contacts(touches, event: event, in: self)
-    }
-
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        touchInput?.contacts(touches, event: event, in: self)
-    }
-
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        touchInput?.contacts(touches, event: event, in: self)
-    }
-
-    override func touchesEstimatedPropertiesUpdated(_ touches: Set<UITouch>) {
-        touchInput?.estimatesUpdated(touches, in: self)
-    }
-}
 
 /// UIKit's touches, hover and Pencil gestures on the board view, read into samples for the board: every coalesced
 /// sample, predicted ones marked, and estimated Pencil values settled when UIKit sends their final values.
@@ -38,11 +12,9 @@ final class TouchInput: NSObject, UIPencilInteractionDelegate {
         super.init()
         view.isMultipleTouchEnabled = true
         view.touchInput = self
-        for type in [UITouch.TouchType.pencil, .indirectPointer] {
-            let hover = UIHoverGestureRecognizer(target: self, action: #selector(hovered(_:)))
-            hover.allowedTouchTypes = [NSNumber(value: type.rawValue)]
-            view.addGestureRecognizer(hover)
-        }
+        let hover = UIHoverGestureRecognizer(target: self, action: #selector(hovered(_:)))
+        hover.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+        view.addGestureRecognizer(hover)
         let pencil = UIPencilInteraction()
         pencil.delegate = self
         view.addInteraction(pencil)
@@ -66,17 +38,12 @@ final class TouchInput: NSObject, UIPencilInteractionDelegate {
     }
 
     @objc private func hovered(_ recognizer: UIHoverGestureRecognizer) {
-        guard let view = recognizer.view, recognizer.state != .possible, recognizer.state != .failed,
-              let rawType = recognizer.allowedTouchTypes.first?.intValue, let type = UITouch.TouchType(rawValue: rawType)
-        else { return }
-        var sample = HoverSample(session: ObjectIdentifier(recognizer), type: type,
-                                 ended: recognizer.state == .ended || recognizer.state == .cancelled,
+        guard let view = recognizer.view, recognizer.state != .possible, recognizer.state != .failed else { return }
+        var sample = HoverSample(ended: recognizer.state == .ended || recognizer.state == .cancelled,
                                  location: recognizer.location(in: view), time: CACurrentMediaTime())
-        if type == .pencil {
-            sample.altitude = recognizer.altitudeAngle
-            sample.azimuth = recognizer.azimuthAngle(in: view)
-            if #available(iOS 17.5, *) { sample.roll = recognizer.rollAngle }
-        }
+        sample.altitude = recognizer.altitudeAngle
+        sample.azimuth = recognizer.azimuthAngle(in: view)
+        if #available(iOS 17.5, *) { sample.roll = recognizer.rollAngle }
         translator.hover(sample)
     }
 
@@ -117,7 +84,6 @@ final class TouchInput: NSObject, UIPencilInteractionDelegate {
         switch r.source {
         case .finger: s.source = .finger
         case .pencil: s.source = .pencil
-        case .mouse: s.source = .mouse
         }
         switch r.phase {
         case .down: s.phase = .down

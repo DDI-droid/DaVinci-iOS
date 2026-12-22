@@ -1,0 +1,48 @@
+import Foundation
+
+/// Which main node this iPad is paired with, and the board open on it. A pairing link moves the open board when it names
+/// the same main node at another address, and opens another board when it names another main node.
+@MainActor
+final class Pairing {
+    typealias Opened = Result<BoardHost, Error>
+
+    private(set) var host: BoardHost?
+    private let saved: SavedMainNode
+    private let open: @MainActor (MainNode) -> Opened
+    private let show: @MainActor (Opened?) -> Void
+
+    /// `show` gets the opened board, why it could not open, or nil while this iPad is not paired.
+    init(saved: SavedMainNode = SavedMainNode(), open: @escaping @MainActor (MainNode) -> Opened = { BoardHost.open($0) },
+         show: @escaping @MainActor (Opened?) -> Void) {
+        self.saved = saved
+        self.open = open
+        self.show = show
+    }
+
+    /// At launch: the link that started the app, or the main node it was paired with, or the one its build names.
+    func start(link: MainNode?, bundled: MainNode? = SavedMainNode.fromBundle()) {
+        if let link { return join(link) }
+        do {
+            guard let node = try saved.load() ?? bundled else { return show(nil) }
+            present(open(node))
+        } catch {
+            present(.failure(error))
+        }
+    }
+
+    func join(_ node: MainNode) {
+        if let host, host.node.key == node.key { return host.move(to: node.address) }
+        do {
+            try saved.save(node)
+        } catch {
+            return present(.failure(error))
+        }
+        present(open(node))
+    }
+
+    private func present(_ opened: Opened) {
+        host?.close()
+        host = try? opened.get()
+        show(opened)
+    }
+}

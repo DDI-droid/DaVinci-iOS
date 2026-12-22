@@ -2,23 +2,32 @@ import UIKit
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
-    private var host: BoardHost?
+    private lazy var pairing = Pairing(show: { [weak self] opened in
+        self?.window?.rootViewController = BoardViewController(opened: opened) { node in self?.pairing.join(node) }
+    })
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
-        let opened = BoardHost.open()
-        host = try? opened.get()
         let window = UIWindow(windowScene: windowScene)
-        window.rootViewController = BoardViewController(opened: opened)
-        window.makeKeyAndVisible()
         self.window = window
+        pairing.start(link: SceneDelegate.node(in: connectionOptions.urlContexts))
+        window.makeKeyAndVisible()
+    }
+
+    /// The main node's pairing link, from the camera, AirDrop or a tap.
+    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
+        if let node = SceneDelegate.node(in: contexts) { pairing.join(node) }
     }
 
     func sceneWillEnterForeground(_ scene: UIScene) {
-        host?.enterForeground()
+        pairing.host?.enterForeground()
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {
-        host?.enterBackground()
+        pairing.host?.enterBackground()
+    }
+
+    private static func node(in contexts: Set<UIOpenURLContext>) -> MainNode? {
+        contexts.lazy.compactMap { MainNode(link: $0.url) }.first
     }
 }
