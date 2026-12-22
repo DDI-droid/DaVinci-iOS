@@ -35,12 +35,12 @@ static NSString* const kRow25 = @"N7 ledger row 25: input on empty board space g
 }
 
 - (void)testAPencilStrokeOnTheEmptyBoardReachesTheMainNodeLiveAndFinished {
-    XCTExpectFailure(@"%@", kRow25);
+    XCTExpectFailure(kRow25);
     [self runScenario:dvt::a_pencil_stroke_on_the_empty_board_reaches_the_main_node_live_and_finished];
 }
 
 - (void)testTwoFingersPanAndZoomTheView {
-    XCTExpectFailure(@"%@", kRow25);
+    XCTExpectFailure(kRow25);
     [self runScenario:dvt::two_fingers_pan_and_zoom_the_view];
 }
 
