@@ -274,6 +274,10 @@ void works_alone_until_its_main_node_is_back(Checks& c) {
     node.start(address);
     if (!give_scene(c, node) || !settle(c, node, *ipad)) return;
     dv::World& w = node.world();
+    DVT_EXPECT(c, w.alive(stroke));
+    DVT_EXPECT(c, w.has<dv::ink::Stroke>(stroke));
+    DVT_EXPECT(c, ipad->world().alive(stroke));
+    DVT_EXPECT(c, ipad->world().has<dv::ink::Stroke>(stroke));
     DVT_EXPECT(c, run_until(&node, *ipad, [&] {
         const dv::ink::Stroke* there = w.get<dv::ink::Stroke>(stroke);
         const dv::ink::Stroke* here = ipad->world().get<dv::ink::Stroke>(stroke);
