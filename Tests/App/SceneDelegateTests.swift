@@ -13,11 +13,14 @@ final class SceneDelegateTests: XCTestCase {
         defer { window.isHidden = true }
         delegate.window = window
         delegate.pairing = Pairing(saved: SavedMainNode(service: rig.service), open: rig.open, show: { [unowned delegate] in delegate.show($0) })
-        delegate.pairing.start(link: nil, bundled: nil)
+        autoreleasepool { delegate.pairing.start(link: nil, bundled: nil) }
 
-        weak var first = window.rootViewController
-        XCTAssertNotNil(first)
-        autoreleasepool { delegate.show(nil) }
+        weak var first: UIViewController?
+        autoreleasepool {
+            first = window.rootViewController
+            XCTAssertNotNil(first)
+            delegate.show(nil)
+        }
         XCTAssertTrue(wait { first == nil }, "a screen with nothing over it stayed")
 
         weak var unpaired: BoardViewController?

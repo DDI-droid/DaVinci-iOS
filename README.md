@@ -57,16 +57,17 @@ git add Vendor/DaVinci
   Changes the main node does not have yet are gone when the app is closed, or when the main node has opened another board,
   which the iPad then shows. On disk there is only `Application Support/DaVinci/Identity/`, out of backups: the key's files
   as the network stack reads them.
-- **Input.** Touch and the Pencil only. The app has no text field. Apple's palette still shows its colour wheel, whose
-  colour picker has some; PencilKit has no public switch for it. The board view reads every coalesced sample (predicted ones marked as preview only), Pencil hover,
-  double-tap and squeeze, and the final values of estimated Pencil samples, and feeds the core's router, which runs the
-  library's recognizers. Contact numbers carry the launch's number, so none repeats on the iPad. The system's "Only Draw
-  with Apple Pencil" setting feeds the router's setting of the same name.
+- **Input.** Touch and the Pencil only: the app has no text field. The board view reads every coalesced sample (predicted
+  ones marked as preview only), Pencil hover, double-tap and squeeze, and the final values of estimated Pencil samples,
+  and feeds the core's router, which runs the library's recognizers. Contact numbers carry the launch's number, so none
+  repeats on the iPad. The system's "Only Draw with Apple Pencil" setting feeds the router's setting of the same name.
 - **Tools.** Apple's tool picker is the palette: a black, a blue, a red and a green pen, a black monoline, a yellow and
   a pink marker, and an eraser for whole entities or parts of strokes. Each ink's colour is fixed and its thickness is
-  not. The first start picks the black pen, later ones the tool used last. The palette only sets the active tool on the
-  iPad's view entity; the core's ink draws. It comes up when the board opens, on a Pencil squeeze or double-tap, and
-  from the menu, and goes away when the board is touched or after 10 seconds unused.
+  not. Apple's palette still shows its own colours and colour wheel beside them, and a touch on those does nothing
+  (iPadOS 26.5); PencilKit has no public switch for them. The first start picks the black pen, later ones the tool used
+  last. The palette only sets the active tool on the iPad's view entity; the core's ink draws. It comes up when the
+  board opens, on a Pencil squeeze or double-tap, and from the menu, and goes away when the board is touched or after 10
+  seconds unused.
 - **Drawing.** The core's renderer draws into a Metal layer in its working space (16-bit float, linear Display P3), one
   frame per display update, at the display's full rate. It uses iPadOS's low-latency mode while the Pencil is down.
 - **Background.** The app keeps stepping the board, under a background task, until the main node has saved its changes, then
