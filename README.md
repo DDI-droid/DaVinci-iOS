@@ -63,11 +63,11 @@ git add Vendor/DaVinci
   repeats on the iPad. The system's "Only Draw with Apple Pencil" setting feeds the router's setting of the same name.
 - **Tools.** Apple's tool picker is the palette: a black, a blue, a red and a green pen, a black monoline, a yellow and
   a pink marker, and an eraser for whole entities or parts of strokes. Each ink's colour is fixed and its thickness is
-  not. Apple's palette still shows its own colours and colour wheel beside them, and a touch on those does nothing
-  (iPadOS 26.5); PencilKit has no public switch for them. The first start picks the black pen, later ones the tool used
-  last. The palette only sets the active tool on the iPad's view entity; the core's ink draws. It comes up when the
-  board opens, on a Pencil squeeze or double-tap, and from the menu, and goes away when the board is touched or after 10
-  seconds unused.
+  not. Apple's palette still shows its own colours and colour wheel beside them, and a second touch on the wheel opens
+  Apple's colour picker, which has text fields; PencilKit has no public switch for them. The first start picks the black
+  pen, later ones the tool used last. The palette only sets the active tool on the iPad's view entity; the core's ink
+  draws. It comes up when the board opens, on a Pencil squeeze or double-tap, and from the menu, and goes away when the
+  board is touched or after 10 seconds unused.
 - **Drawing.** The core's renderer draws into a Metal layer in its working space (16-bit float, linear Display P3), one
   frame per display update, at the display's full rate. It uses iPadOS's low-latency mode while the Pencil is down.
 - **Background.** The app keeps stepping the board, under a background task, until the main node has saved its changes, then

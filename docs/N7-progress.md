@@ -46,7 +46,7 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 
 ## After the review of a486e97, which was clean
 
-- OPEN, the colour wheel (user, 12-24: "remove the wheel"). `allowsColorSelection = false` on every ink, which Apple documents as "Present color selection UI to the user", does not hide the colours or the wheel beside the tools: on iPadOS 26.5 (run 51604101288) both are still there. PencilKit has no public switch for them. In the simulator with 26.5 a touch on a colour or on the wheel selects it and does nothing else: the pen keeps its colour and no colour picker comes up (`testThePalettesColoursAndWheelDoNothing`). PencilKit's code for 26.1 reads as if a touch, or a long press, on the wheel still opens the picker, so an iPad with another version may differ. Whether the app gets a small palette of its own instead is the user's decision.
+- OPEN, the colour wheel (user, 12-24: "remove the wheel"). `allowsColorSelection = false` on every ink, which Apple documents as "Present color selection UI to the user", does not hide the colours or the wheel beside the tools: on iPadOS 26.5 (run 51604101288) both are still there. PencilKit has no public switch for them. In the simulator with 26.5 a touch on the red colour changes nothing and the first touch on the wheel only selects it, but the second one opens Apple's colour picker with its text fields (run 51610755560, `palette-wheel-again.png`). So a way to the keyboard is left, and `testThePalettesColoursAndWheelDoNothing` is red until that is settled; every other test passes. Whether the app gets a small palette of its own instead is the user's decision.
 - `Palette.tools()` lists seven inks, each with its own colour and identifier and `allowsColorSelection = false`, and the eraser. That switch takes the opacity slider away too; the thickness stays.
 - The green is darker than Apple's swatch (#53D769), which is hard to see on white paper (contrast 1.9 to 1; ours has 3.5).
 - The palette saves under a new name, `DaVinci.fixed-colours`. PencilKit gives a tool it doesn't know what it saved for one of the same ink, so under the old name all four pens would get the old pen's thickness, and the first start could pick another than the black one. The colour would stay ours even then, and a test checks that.
@@ -68,8 +68,9 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 - Red on afca303 (run 51112189992), on `pi/N7` 6121e89: a stroke cancelled before the iPad heard back from the main node came back unfinished. The core sent a new stroke before its order key, so the main node gave it one and then refused the delete. Fixed in the core (row 37); the app's test is unchanged.
 - Green on 17c1074 (run 51128193310), on `pi/N7` 8491e76, with that fix; reviewed clean.
 - Green on a486e97 (run 51589211307), on DaVinci `main` 14cb816, 59 tests; reviewed clean.
+- Red on b2a6ba1 (run 51610755560), same pin: 66 tests pass, and the one for the colour wheel fails, as above.
 - PR 2 is open to `main`.
 
 ## Next
 
-`build.yml` green on the head (PR 2's description names the run), and the PR's ledger filled for it. Then step 4, the measurement on the real iPad (row 22).
+The user's decision on the colour wheel, and what it needs. `build.yml` green on the head (PR 2's description names the run), and the PR's ledger filled for it. Then step 4, the measurement on the real iPad (row 22).
