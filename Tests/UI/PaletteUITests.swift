@@ -7,7 +7,7 @@ final class PaletteUITests: XCTestCase {
         let app = try openPalette()
         try keepPicture("palette")
         try touch(app.buttons["Pen"].firstMatch, "the black pen")
-        try wait(for: any("Thickness Picker", in: app), "exists == true", "the pen's popover")
+        try wait(for: popover(in: app), "exists == true", "the pen's popover")
         try keepPicture("palette-pen")
         assertNoColourOrKeyboard(app)
     }
@@ -15,7 +15,7 @@ final class PaletteUITests: XCTestCase {
     func testThePalettesOwnMenuHasNoColourOrKeyboard() throws {
         let app = try openPalette()
         try touch(any("More-Button", in: app), "the palette's menu")
-        try wait(for: any("Auto-minimize-Switch", in: app), "exists == true", "the menu's switch")
+        try wait(for: popover(in: app), "exists == true", "the menu's popover")
         try keepPicture("palette-menu")
         assertNoColourOrKeyboard(app)
     }
@@ -31,6 +31,12 @@ final class PaletteUITests: XCTestCase {
 
     private func any(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)[identifier].firstMatch
+    }
+
+    /// Known by its kind or by PencilKit's names for what it holds.
+    private func popover(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "elementType == %lu OR identifier IN {'Thickness Picker', 'Auto-minimize-Switch'}",
+                                                             XCUIElement.ElementType.popover.rawValue)).firstMatch
     }
 
     private func assertNoColourOrKeyboard(_ app: XCUIApplication) {
