@@ -10,6 +10,9 @@ import UIKit
 @MainActor
 final class BoardHost {
     static let backgroundTaskName = "DaVinci: send the board's last changes to the main node"
+    /// How long the iPad dials before it also looks for the main node on the local network. One that joins sooner, as over
+    /// Tailscale, never looks, so iPadOS doesn't ask about that network.
+    static let looksAfter: TimeInterval = 1
 
     let board: dvb.Board
     /// The main node as it was paired; the board may have found it at another address.
@@ -17,6 +20,7 @@ final class BoardHost {
     private(set) var foreground = true
     private let saved: SavedMainNode
     private var finder: NodeFinder?
+    private var dialingSince: TimeInterval?
     private var drainTimer: Timer?
     private var backgroundTask = UIBackgroundTaskIdentifier.invalid
 
@@ -61,11 +65,15 @@ final class BoardHost {
     func displayTick() {
         guard foreground else { return }
         board.step()
-        if board.joined() {
+        guard !board.joined() else {
+            dialingSince = nil
             finder?.stop()
-        } else if !board.problem().empty() {
-            finder?.start()
+            return
         }
+        let now = CACurrentMediaTime()
+        let since = dialingSince ?? now
+        dialingSince = since
+        if now - since >= BoardHost.looksAfter { finder?.start() }
     }
 
     /// Draws the board into the drawable and presents it; input from then on carries the board step it shows.
@@ -79,6 +87,7 @@ final class BoardHost {
     func enterBackground() {
         guard foreground else { return }
         foreground = false
+        dialingSince = nil
         finder?.stop()
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: BoardHost.backgroundTaskName) { [weak self] in
             MainActor.assumeIsolated { self?.closeForSuspension() }
