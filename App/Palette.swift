@@ -3,7 +3,7 @@ import UIKit
 
 /// Apple's tool picker, the palette Freeform has. It only picks the Pencil's tool; the core's ink draws. It comes up when
 /// the board opens, on a Pencil squeeze or double-tap, and from the menu; it goes away when the board is touched, and when
-/// it is left alone. The inks have fixed colours, because Apple's colour picker would bring up the keyboard.
+/// it is left alone. The inks have fixed colours; the colours and the wheel Apple shows beside them don't change them.
 @MainActor
 final class Palette: NSObject, PKToolPickerObserver {
     /// A UI test's steps are slower than a person's, so it gives its own.
