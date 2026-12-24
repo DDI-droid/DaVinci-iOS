@@ -83,7 +83,7 @@ template <class Done> bool run_until(MainNode* node, dvb::BoardSession& ipad, Do
 void run_for(MainNode* node, dvb::BoardSession& ipad, Clock::duration span);
 // Joined, with nothing left for the main node to save; says what stands in the way when it does not come to that.
 bool settle(Checks& c, MainNode& node, dvb::BoardSession& ipad);
-// Settled with its view laid out, its board element in its tree, and the screen showing the latest board step; the board, or none.
+// Settled with its view laid out, its board entity in its tree, and the screen showing the latest board step; the board, or none.
 dv::Id ready_board(Checks& c, MainNode& node, dvb::BoardSession& ipad);
 
 // The main node's program ends and starts again at the same address with another board open; nobody tells the iPad.

@@ -14,8 +14,8 @@ final class PaletteTests: XCTestCase {
         XCTAssertEqual(marker.opacity, BoardTool.markerOpacity)
     }
 
-    func testTheObjectEraserErasesElementsAndThePixelEraserCutsStrokes() {
-        XCTAssertEqual(BoardTool(PKEraserTool(.vector)), .elementEraser)
+    func testTheObjectEraserErasesEntitiesAndThePixelEraserCutsStrokes() {
+        XCTAssertEqual(BoardTool(PKEraserTool(.vector)), .entityEraser)
         XCTAssertEqual(BoardTool(PKEraserTool(.bitmap, width: 20)), .strokeEraser(radius: 10))
         XCTAssertNil(BoardTool(PKLassoTool()))
     }

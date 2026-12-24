@@ -3,7 +3,7 @@ import DaVinciBridge
 import Foundation
 
 /// This iPad's lasting identity: the private key its connections prove, made on the first launch and kept in the
-/// Keychain, so a reinstalled iPad gets its machine element back and a restored backup never makes two iPads one.
+/// Keychain, so a reinstalled iPad gets its machine entity back and a restored backup never makes two iPads one.
 /// Beside it, the number of the last launch, which a reinstall keeps too.
 struct DeviceKey {
     static let appService = "com.ddidroid.davinci.device"

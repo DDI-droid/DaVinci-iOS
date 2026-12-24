@@ -38,7 +38,7 @@ BoardSession::BoardSession(Launch launch, Settings settings) : launch_(std::move
 
 BoardSession::~BoardSession() { close(); }
 
-// Until the main node gives this iPad its machine element, its world is device kLocalDevice and makes nothing.
+// Until the main node gives this iPad its machine entity, its world is device kLocalDevice and makes nothing.
 void BoardSession::open() {
     world_ = dv::World::create(dv::kLocalDevice);
     world_->on_error = settings_.report;
@@ -62,7 +62,7 @@ void BoardSession::close() {
     parts_made_ = false;
 }
 
-// The stack only dials out; sync must exist before the library opens, so the library leaves the board's elements to the main node.
+// The stack only dials out; sync must exist before the library opens, so the library leaves the board's entities to the main node.
 void BoardSession::open_link() {
     dv::net::QuicConfig quic;
     quic.limits = dv::net::default_limits();
@@ -250,19 +250,19 @@ void BoardSession::use_tool(const Tool& tool) {
 void BoardSession::write_tool() {
     if (!tool_ || !parts_.view || !world_->alive(parts_.view)) return;
     std::visit([&](const auto& tool) {
-        dv::Id element;
+        dv::Id entity;
         for (dv::Handle kid : world_->kids(parts_.view))
-            if (world_->has<std::decay_t<decltype(tool)>>(kid)) element = kid.id;
-        if (!element) element = world_->create(parts_.view);
-        put(element, tool);
-        put(parts_.view, dv::input::ActiveTool{element});
+            if (world_->has<std::decay_t<decltype(tool)>>(kid)) entity = kid.id;
+        if (!entity) entity = world_->create(parts_.view);
+        put(entity, tool);
+        put(parts_.view, dv::input::ActiveTool{entity});
     }, *tool_);
 }
 
 // Written only when it differs, so what stays the same is not sent again.
-template <class T> void BoardSession::put(dv::Id element, const T& value) {
-    const T* had = world_->get<T>(element);
-    if (!had || std::memcmp(had, &value, sizeof(value)) != 0) world_->set(element, value);
+template <class T> void BoardSession::put(dv::Id entity, const T& value) {
+    const T* had = world_->get<T>(entity);
+    if (!had || std::memcmp(had, &value, sizeof(value)) != 0) world_->set(entity, value);
 }
 
 dv::render::ViewParams BoardSession::view() const {

@@ -107,7 +107,7 @@ final class BoardViewController: UIViewController {
         case nil: return BoardViewController.unpaired
         case .failure(let error)?: return "The board did not open: \(error)"
         case .success(let host)?:
-            let link = host.board.joined() ? "joined · \(host.board.elementCount()) elements"
+            let link = host.board.joined() ? "joined · \(host.board.entityCount()) entities"
                 : host.board.hasBoard() ? "not connected · changes wait here while the app is open"
                 : "no board yet · connecting to the main node"
             return [link, host.problem, host.renderProblem].filter { !$0.isEmpty }.joined(separator: "\n")

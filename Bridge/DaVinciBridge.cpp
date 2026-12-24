@@ -75,7 +75,7 @@ void Board::setAddress(const char* address) { session_->set_address(address); }
 
 uint16_t Board::device() const { return session_->world().device(); }
 
-uint64_t Board::elementCount() const { return session_->world().store().index.live; }
+uint64_t Board::entityCount() const { return session_->world().store().index.live; }
 
 uint64_t Board::boardStep() const { return session_->world().board_step(); }
 
@@ -115,7 +115,7 @@ void Board::usePen(float size, float thinning, float red, float green, float blu
     session_->use_tool(dv::ink_input::InkTool{brush});
 }
 
-void Board::useElementEraser() { session_->use_tool(dv::input::ObjectEraser{}); }
+void Board::useEntityEraser() { session_->use_tool(dv::input::ObjectEraser{}); }
 
 void Board::useStrokeEraser(float radius) {
     dv::ink_input::PartialEraser eraser;

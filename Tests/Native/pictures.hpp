@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-// PNG files, through ImageIO: one for the tests' main node to make an image element of, and the renderings a person looks at.
+// PNG files, through ImageIO: one for the tests' main node to make an image entity of, and the renderings a person looks at.
 namespace dvt {
 
 // Opaque 8-bit sRGB pixels, four bytes each, as a PNG file.

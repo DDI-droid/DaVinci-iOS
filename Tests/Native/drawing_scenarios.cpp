@@ -327,11 +327,11 @@ void draws_whichever_board_the_main_node_has_open(Checks& c) {
         const bool running = ipad->board_id() != 0;
         if (running) switch_board(node, board.id);
         if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return canvas.draw() && ipad->board_id() == board.id; }))) return;
-        const dv::Id element = ready_board(c, node, *ipad);
-        if (!element || !give_scene(c, node)) return;
+        const dv::Id entity = ready_board(c, node, *ipad);
+        if (!entity || !give_scene(c, node)) return;
         ipad->set_screen({float(kWidth), float(kHeight)}, 1, kRefresh);
-        node.world().set(element, dv::board::Background{kPaper});
-        if (strokes_of(node.world()).empty()) line(node.world(), element, {-200, 0}, {200, 0}, board.ink);
+        node.world().set(entity, dv::board::Background{kPaper});
+        if (strokes_of(node.world()).empty()) line(node.world(), entity, {-200, 0}, {200, 0}, board.ink);
         if (!draw_until(c, &node, *ipad, canvas, board.picture, [&](const Pixels& px) { return px.is({0, 0}, board.ink) && px.is({0, 100}, kPaper); })) return;
         DVT_EXPECT(c, strokes_of(ipad->world()).size() == 1);
     }

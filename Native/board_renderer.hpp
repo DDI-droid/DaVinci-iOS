@@ -11,7 +11,7 @@
 namespace dvb {
 
 // This iPad's tree as it draws it: the core's renderer through the Metal device, over the board's background,
-// for the elements drawn natively here. The main node names the scene's shaders on this iPad's board element.
+// for the entities drawn natively here. The main node names the scene's shaders on this iPad's board entity.
 // The GPU stays open while the iPad goes from one board to another.
 // Every call is made on the thread that steps the board.
 class BoardRenderer {
