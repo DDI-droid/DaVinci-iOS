@@ -1,3 +1,4 @@
+import DaVinciBridge
 import PencilKit
 import XCTest
 
