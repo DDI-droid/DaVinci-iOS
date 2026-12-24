@@ -1,4 +1,3 @@
-import DaVinciBridge
 import PencilKit
 import XCTest
 
@@ -30,8 +29,8 @@ final class PaletteTests: XCTestCase {
     private lazy var board = BoardView(frame: .zero)
 
     /// Saves under a name of its own, so the app's own choice stays.
-    private func makePalette(saving name: String = UUID().uuidString, use: @escaping @MainActor (BoardTool) -> Void = { _ in }) -> Palette {
-        Palette(view: board, autosave: name, use: use)
+    private func makePalette(saving name: String = UUID().uuidString) -> Palette {
+        Palette(view: board, autosave: name) { _ in }
     }
 
     private func assertSame(_ found: [Float], _ expected: [Float], _ what: String, line: UInt = #line) {
@@ -62,17 +61,18 @@ final class PaletteTests: XCTestCase {
         let rig = try HostedBoard("palette-brush-tests")
         defer { rig.remove() }
         let host = try rig.open(HostedBoard.unanswered()).get()
-        let core = host.board
-        let palette = makePalette { $0.use(on: core) }
+        let controller = BoardViewController(opened: .success(host)) { _ in }
+        controller.loadViewIfNeeded()
+        let palette = try XCTUnwrap(controller.palette)
+        defer { palette.picker.selectedToolItemIdentifier = "black-pen" }
         for (item, ink) in zip(palette.picker.toolItems, PaletteTests.inks) {
             palette.picker.selectedToolItemIdentifier = item.identifier
-            let pen = core.pen()
+            let pen = try XCTUnwrap(host.pen, ink.name)
             assertSame([pen.red, pen.green, pen.blue, pen.opacity, pen.thinning], ink.colour + [ink.opacity, ink.thinning], ink.name)
             XCTAssertEqual(pen.size, Float(try XCTUnwrap(item as? PKToolPickerInkingItem).inkingTool.width), ink.name)
-            XCTAssertGreaterThan(pen.size, 0, ink.name)
         }
         palette.picker.selectedToolItemIdentifier = try XCTUnwrap(palette.picker.toolItems.last).identifier
-        XCTAssertEqual(core.pen().size, 0)
+        XCTAssertNil(host.pen)
     }
 
     func testTheFirstStartPicksTheBlackPenAndLaterOnesTheToolUsedLast() {
