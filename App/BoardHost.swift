@@ -51,6 +51,12 @@ final class BoardHost {
     var gpu: UnsafeMutableRawPointer? { board.gpu() }
     var problem: String { String(board.problem()) }
     var renderProblem: String { String(board.renderProblem()) }
+    /// The pen in use as the core has it; none while an eraser is.
+    var pen: BoardTool.Pen? {
+        let pen = board.pen()
+        guard pen.size > 0 else { return nil }
+        return BoardTool.Pen(size: pen.size, thinning: pen.thinning, red: pen.red, green: pen.green, blue: pen.blue, opacity: pen.opacity)
+    }
     var isSuspended: Bool { board.suspended() }
     var isLookingForNode: Bool { finder?.looking ?? false }
 

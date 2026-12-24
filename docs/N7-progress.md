@@ -51,7 +51,7 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 - The palette saves under a new name, `DaVinci.fixed-colours`. PencilKit gives a tool it doesn't know what it saved for one of the same ink, so under the old name all four pens would get the old pen's thickness, and the first start could pick another than the black one. The colour would stay ours even then, and a test checks that.
 - iPadOS 18 is the minimum (user, 12-24), because 17 can't hide the wheel. The branches for 17 are gone from `Palette`, `FrameLink` and `TouchInput`. `Vendor/DaVinci/.github/apple/openssl.sh` still builds OpenSSL for 17.0 and later, which 18 can use.
 - A pairing link opened while the paste button is open closes it with the old screen (`SceneDelegate.show`).
-- `Board.pen()` in the bridge says which pen the core has, for the test that picks every tool. `DAVINCI_PALETTE_SECONDS` in the environment keeps the palette up for the UI tests, whose steps take several seconds each.
+- `BoardHost.pen` says which pen the core has, for the test that picks every tool. Swift hides `BoardHost.board` from the tests, since its type is a C++ class, so what they check needs a property of its own. `DAVINCI_PALETTE_SECONDS` in the environment keeps the palette up for the UI tests, whose steps take several seconds each.
 - Squeeze: PencilKit has a palette of its own for it, with a colour button. As PencilKit's code reads, it is only a fallback, for a squeeze no app takes, and this app takes them. To be checked with a Pencil Pro.
 
 ## State
