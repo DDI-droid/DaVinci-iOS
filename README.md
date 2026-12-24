@@ -57,8 +57,8 @@ git add Vendor/DaVinci
   Changes the main node does not have yet are gone when the app is closed, or when the main node has opened another board,
   which the iPad then shows. On disk there is only `Application Support/DaVinci/Identity/`, out of backups: the key's files
   as the network stack reads them.
-- **Input.** Touch and the Pencil only. The app has no text field and the palette no colour picker, so nothing brings up
-  the keyboard. The board view reads every coalesced sample (predicted ones marked as preview only), Pencil hover,
+- **Input.** Touch and the Pencil only. The app has no text field. Apple's palette still shows its colour wheel, whose
+  colour picker has some; PencilKit has no public switch for it. The board view reads every coalesced sample (predicted ones marked as preview only), Pencil hover,
   double-tap and squeeze, and the final values of estimated Pencil samples, and feeds the core's router, which runs the
   library's recognizers. Contact numbers carry the launch's number, so none repeats on the iPad. The system's "Only Draw
   with Apple Pencil" setting feeds the router's setting of the same name.

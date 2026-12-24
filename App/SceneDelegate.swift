@@ -27,8 +27,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     /// What is still open over the old screen, such as the paste button, goes with it.
     func show(_ opened: Pairing.Opened?) {
-        window?.rootViewController?.dismiss(animated: false)
-        window?.rootViewController = BoardViewController(opened: opened) { [weak self] node in self?.pairing.join(node) }
+        let screen = BoardViewController(opened: opened) { [weak self] node in self?.pairing.join(node) }
+        guard let old = window?.rootViewController, old.presentedViewController != nil else {
+            window?.rootViewController = screen
+            return
+        }
+        old.dismiss(animated: false) { [weak window] in window?.rootViewController = screen }
     }
 
     private static func node(in contexts: Set<UIOpenURLContext>) -> MainNode? {
