@@ -42,7 +42,7 @@ dv::Id make_at(dv::World& w, dv::Id parent, double x) {
     return id;
 }
 
-// How many elements stand at x.
+// How many entities stand at x.
 size_t count_at(dv::World& w, double x) {
     size_t found = 0;
     w.query<const dv::Placement>().each([&](dv::Id, const dv::Placement& p) { found += p.pos.x == x ? 1 : 0; });
@@ -161,7 +161,7 @@ void a_relaunch_with_the_same_key_is_the_same_machine(Checks& c) {
     DVT_EXPECT(c, another->machine() != machine);
 }
 
-void makes_its_parts_once_under_its_machine_element(Checks& c) {
+void makes_its_parts_once_under_its_machine_entity(Checks& c) {
     MainNode node;
     dv::World& w = node.world();
     Folder folder, reinstalled;
@@ -187,7 +187,7 @@ void makes_its_parts_once_under_its_machine_element(Checks& c) {
         const dv::Screen* screen = w.get<dv::Screen>(screens.front());
         DVT_EXPECT(c, screen && screen->size.x == kScreen.x && screen->size.y == kScreen.y && screen->scale == kScale && screen->refresh_hz == kRefresh);
         const dv::ScreenView* shows = w.get<dv::ScreenView>(screens.front());
-        DVT_EXPECT(c, shows && shows->view == views.front() && ipad->view_element() == views.front());
+        DVT_EXPECT(c, shows && shows->view == views.front() && ipad->view_entity() == views.front());
 
         std::vector<dv::Id> parts = sources;
         parts.push_back(screens.front());
@@ -231,7 +231,7 @@ void the_palettes_tool_is_used_and_kept_once(Checks& c) {
         ipad->use_tool(dv::ink_input::InkTool{red});
         const dv::Id board = ready_board(c, node, *ipad);
         if (!board) return;
-        const dv::Id view = ipad->view_element();
+        const dv::Id view = ipad->view_entity();
         const auto pens = tools(ipad->world(), view);
         if (!DVT_EXPECT(c, pens.size() == 1)) return;
         DVT_EXPECT(c, run_until(&node, *ipad, [&] {
@@ -289,7 +289,7 @@ void two_fingers_pan_and_zoom_the_view(Checks& c) {
     finger(Phase::Up, 1, 300, 2);
     finger(Phase::Up, 2, 700, 2);
     const auto zoomed = [&](dv::World& w) {
-        const dv::ViewState* view = w.get<dv::ViewState>(ipad->view_element());
+        const dv::ViewState* view = w.get<dv::ViewState>(ipad->view_entity());
         return view && std::abs(view->zoom - 2) < 1e-4;
     };
     DVT_EXPECT(c, strokes_of(ipad->world()).empty());
@@ -517,7 +517,7 @@ void input_waits_for_the_view_and_carries_the_step_on_screen(Checks& c) {
     DVT_EXPECT(c, !ipad->router());
     ipad->feed(touch(dv::input::Phase::Down, 1, 500, 400, 0, 0.5f), dv::input::Source::Pencil);
     if (!ready_board(c, node, *ipad)) return;
-    DVT_EXPECT(c, ipad->router()->viewer() == ipad->view_element());
+    DVT_EXPECT(c, ipad->router()->viewer() == ipad->view_entity());
     DVT_EXPECT(c, ipad->router()->screen_step() == ipad->world().board_step());
     DVT_EXPECT(c, ipad->input_time(0) == 0);
 }

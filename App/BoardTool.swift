@@ -14,7 +14,7 @@ enum BoardTool: Equatable {
     }
 
     case pen(Pen)
-    case elementEraser
+    case entityEraser
     case strokeEraser(radius: Float)
 
     /// A marker's ink lets what is under it show through, as PencilKit draws it.
@@ -31,7 +31,7 @@ enum BoardTool: Equatable {
             self = .pen(Pen(size: Float(ink.width), thinning: even ? 0 : BoardTool.penThinning, red: Float(red), green: Float(green), blue: Float(blue),
                             opacity: Float(opacity) * (ink.inkType == .marker ? BoardTool.markerOpacity : 1)))
         case let eraser as PKEraserTool:
-            self = eraser.eraserType == .vector ? .elementEraser : .strokeEraser(radius: Float(eraser.width / 2))
+            self = eraser.eraserType == .vector ? .entityEraser : .strokeEraser(radius: Float(eraser.width / 2))
         default:
             return nil
         }
@@ -40,7 +40,7 @@ enum BoardTool: Equatable {
     func use(on board: dvb.Board) {
         switch self {
         case .pen(let pen): board.usePen(pen.size, pen.thinning, pen.red, pen.green, pen.blue, pen.opacity)
-        case .elementEraser: board.useElementEraser()
+        case .entityEraser: board.useEntityEraser()
         case .strokeEraser(let radius): board.useStrokeEraser(radius)
         }
     }

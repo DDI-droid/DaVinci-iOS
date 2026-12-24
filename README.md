@@ -38,7 +38,7 @@ git add Vendor/DaVinci
 
 - **Identity.** A P-256 key, made on the first launch and kept in the Keychain (`AfterFirstUnlockThisDeviceOnly`, never
   synced). Its hash names this iPad to the main node. Keychain items outlive the app, so a reinstalled iPad gets its
-  machine element and device number back. Beside it: the last launch's number, and the main node the iPad is paired with.
+  machine entity and device number back. Beside it: the last launch's number, and the main node the iPad is paired with.
 - **Pairing.** The main node prints `davinci://join?address=<host:port>&key=<hex>`, also as a QR code. Opening it, or
   pasting it under "Pair with link…" in the menu at the top left, pins the main node's key; a node with another key is
   refused. One pairing covers every board of that main node, which has one open at a time. While the main node does not
@@ -46,8 +46,8 @@ git add Vendor/DaVinci
   long as it runs; only a pairing link changes the address it keeps. A main node advertises itself when it runs with
   `--all-interfaces`. The build setting `DAVINCI_NODE` (the link, or `host:port#key`) names a main node for an iPad that
   is not paired yet.
-- **Its tree.** The iPad holds its own machine element's tree and no other element. It makes its touch, Pencil, screen and
-  view elements once; the main node makes its board element, names the scene's shaders on it, and draws there what agent
+- **Its tree.** The iPad holds its own machine entity's tree and no other entity. It makes its touch, Pencil, screen and
+  view entities once; the main node makes its board entity, names the scene's shaders on it, and draws there what agent
   code asks for.
 - **Nothing of a board is saved here.** Opening the app connects to the main node and gets the board open there; until
   then there is no board, and the status at the top left says why. While the app is in memory, a dropped connection loses
@@ -59,8 +59,8 @@ git add Vendor/DaVinci
   only), Pencil hover, double-tap and squeeze, and the final values of estimated Pencil samples, and feeds the core's
   router, which runs the library's recognizers. Contact numbers carry the launch's number, so none repeats on the iPad.
   The system's "Only Draw with Apple Pencil" setting feeds the router's setting of the same name.
-- **Tools.** Apple's tool picker is the palette: pens, a marker, colours, and an eraser for whole elements or parts of
-  strokes. It only sets the active tool on the iPad's view element; the core's ink draws. It comes up when the board opens,
+- **Tools.** Apple's tool picker is the palette: pens, a marker, colours, and an eraser for whole entities or parts of
+  strokes. It only sets the active tool on the iPad's view entity; the core's ink draws. It comes up when the board opens,
   on a Pencil squeeze or double-tap, and from the menu, and goes away when the board is touched or after 10 seconds unused.
 - **Drawing.** The core's renderer draws into a Metal layer in its working space (16-bit float, linear Display P3), one
   frame per display update, at the display's full rate. On iPadOS 18 it uses the low-latency mode while the Pencil is down.

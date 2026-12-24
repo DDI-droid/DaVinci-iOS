@@ -72,10 +72,10 @@ public:
 
     // The main node's board this iPad has open; 0 until it joins.
     uint64_t board_id() const { return sync_->board(); }
-    // This iPad's machine element, and the board element the main node made under it; none until they are here.
+    // This iPad's machine entity, and the board entity the main node made under it; none until they are here.
     dv::Id machine() const;
     dv::Id board() const { return dv::machines::own_board(*world_); }
-    dv::Id view_element() const { return parts_.view; }
+    dv::Id view_entity() const { return parts_.view; }
 
     // One input record with its screen point, made by this iPad's touch or Pencil; dropped until its parts are here, and
     // while suspended unless it ends a touch.
@@ -87,7 +87,7 @@ public:
     dv::render::ViewParams view() const;
     const dv::input::RouterSettings& input_settings() const { return settings_.input; }
     void set_input_settings(const dv::input::RouterSettings& s);
-    // The Pencil's tool from now on: the ready-made tool element of its kind, a child of this iPad's view, active on that view.
+    // The Pencil's tool from now on: the ready-made tool entity of its kind, a child of this iPad's view, active on that view.
     using Tool = std::variant<dv::ink_input::InkTool, dv::input::ObjectEraser, dv::ink_input::PartialEraser>;
     void use_tool(const Tool& tool);
     // Nanoseconds since the session opened, from the platform's uptime clock in seconds (UIKit's event clock).
@@ -106,7 +106,7 @@ public:
     dv::input::Router* router() { return router_.get(); }
 
 private:
-    // This iPad's inputs, screen and view, children of its machine element.
+    // This iPad's inputs, screen and view, children of its machine entity.
     struct Parts {
         dv::Id touch, pencil, screen, view;
     };
@@ -123,7 +123,7 @@ private:
     void open_router();
     void write_screen();
     void write_tool();
-    template <class T> void put(dv::Id element, const T& value);
+    template <class T> void put(dv::Id entity, const T& value);
     void report_problem();
 
     static constexpr unsigned kContactBits = 32;

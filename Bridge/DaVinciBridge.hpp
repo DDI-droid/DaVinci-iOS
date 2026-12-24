@@ -68,7 +68,7 @@ public:
     std::string address() const;
     void setAddress(const char* address);
     uint16_t device() const;
-    uint64_t elementCount() const;
+    uint64_t entityCount() const;
     // The latest main-node step this iPad applied.
     uint64_t boardStep() const;
     float stepsPerSecond() const;
@@ -82,9 +82,9 @@ public:
     void setPencilOnlyDraws(bool on);
 
     // The Pencil's tool from now on: a pen of the core's ink (colour in sRGB, thinning by pressure), an eraser of whole
-    // elements, or one that cuts strokes within a radius in points.
+    // entities, or one that cuts strokes within a radius in points.
     void usePen(float size, float thinning, float red, float green, float blue, float opacity);
-    void useElementEraser();
+    void useEntityEraser();
     void useStrokeEraser(float radius);
 
     // Opens the GPU for drawing; false, with renderProblem() saying why, when it cannot.
@@ -94,7 +94,7 @@ public:
     // Draws the board as this iPad's view shows it into a display texture (an id<MTLTexture>) of width x height pixels
     // in the working format; false, with renderProblem() saying why, when the device failed the frame.
     bool draw(void* texture, uint32_t width, uint32_t height);
-    // Why drawing could not open, the last frame failed, or the first element it refused; empty when none.
+    // Why drawing could not open, the last frame failed, or the first entity it refused; empty when none.
     std::string renderProblem() const;
 
 private:

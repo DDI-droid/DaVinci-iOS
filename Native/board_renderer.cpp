@@ -10,7 +10,7 @@ using namespace dv::render;
 
 namespace {
 
-// The iPad draws the elements rendered on it; elements the main node renders reach it as stream surfaces.
+// The iPad draws the entities rendered on it; entities the main node renders reach it as stream surfaces.
 constexpr uint32_t kIPadMethods = 1u << uint32_t(dv::RenderMethod::IPadNative);
 
 } // namespace
@@ -55,7 +55,7 @@ RenderResult BoardRenderer::draw(const ViewParams& view, void* texture, uint32_t
     return result;
 }
 
-// The board's background first, then its elements over it; the renderer itself clears to transparent, as streams need.
+// The board's background first, then its entities over it; the renderer itself clears to transparent, as streams need.
 RenderResult BoardRenderer::draw(const ViewParams& view, DeviceHandle target, uint32_t width, uint32_t height) {
     const dv::Id board = dv::machines::own_board(*world_);
     if (const SceneShaders* scene = board ? world_->get<SceneShaders>(board) : nullptr) use_scene(*scene);

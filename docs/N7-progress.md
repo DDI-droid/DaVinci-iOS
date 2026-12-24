@@ -20,8 +20,8 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 ## Step 3, on the same branch
 
 - Pinned to `pi/N7` (it contains `pi/N4`). The final pin moves to DaVinci's `main` once PR 33 and step 2 merge.
-- The stand-ins are gone: pairing makes the board element (`machines::own_board`), `render::SceneShaders` on it names the scene, and `net::default_limits()` replaces the app's copy.
-- `BoardRenderer` reads the scene and the background from the board element each frame.
+- The stand-ins are gone: pairing makes the board entity (`machines::own_board`), `render::SceneShaders` on it names the scene, and `net::default_limits()` replaces the app's copy.
+- `BoardRenderer` reads the scene and the background from the board entity each frame.
 - Drawing, pan and zoom, and erasing on the empty board run as ordinary tests; the `XCTExpectFailure` marks are gone.
 - `NodeFinder` looks afresh every 10 s until the node is reached, because Bonjour's listing says nothing when a listed node only changes address.
 

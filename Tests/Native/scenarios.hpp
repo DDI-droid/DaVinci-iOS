@@ -18,7 +18,7 @@ using Scenario = void (*)(Checks&);
 
 void joins_as_an_ipad_with_its_commit(Checks& c);
 void a_relaunch_with_the_same_key_is_the_same_machine(Checks& c);
-void makes_its_parts_once_under_its_machine_element(Checks& c);
+void makes_its_parts_once_under_its_machine_entity(Checks& c);
 void a_pencil_stroke_over_an_image_reaches_the_main_node_live_and_finished(Checks& c);
 void a_pencil_stroke_on_the_empty_board_reaches_the_main_node_live_and_finished(Checks& c);
 void the_palettes_tool_is_used_and_kept_once(Checks& c);

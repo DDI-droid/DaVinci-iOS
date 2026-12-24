@@ -23,8 +23,8 @@
     [self runScenario:dvt::a_relaunch_with_the_same_key_is_the_same_machine];
 }
 
-- (void)testMakesItsPartsOnceUnderItsMachineElement {
-    [self runScenario:dvt::makes_its_parts_once_under_its_machine_element];
+- (void)testMakesItsPartsOnceUnderItsMachineEntity {
+    [self runScenario:dvt::makes_its_parts_once_under_its_machine_entity];
 }
 
 - (void)testAPencilStrokeOverAnImageReachesTheMainNodeLiveAndFinished {
