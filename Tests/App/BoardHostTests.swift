@@ -33,6 +33,24 @@ final class BoardHostTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: rig.files.root.path), ["Identity"])
     }
 
+    func testItLooksForTheMainNodeASecondAfterItDialsAndNotOnlyOnceTheDialFails() throws {
+        let rig = try HostedBoard("looking-tests")
+        defer { rig.remove() }
+        let host = try rig.open(HostedBoard.unanswered()).get()
+        let dialed = Date()
+        host.displayTick()
+        XCTAssertFalse(host.isLookingForNode)
+        XCTAssertTrue(tick(host) { host.isLookingForNode })
+        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(dialed), BoardHost.looksAfter)
+        XCTAssertEqual(host.problem, "", "the dial had failed by then")
+
+        // Back in the app it dials afresh, so it waits again.
+        host.enterBackground()
+        host.enterForeground()
+        host.displayTick()
+        XCTAssertFalse(host.isLookingForNode)
+    }
+
     func testAMainNodeThatDoesNotAnswerIsDialedWhereItsKeyIsFoundAndThePairedAddressStays() throws {
         let rig = try HostedBoard("finder-tests")
         defer { rig.remove() }
@@ -40,8 +58,7 @@ final class BoardHostTests: XCTestCase {
         let saved = SavedMainNode(service: rig.service)
         try saved.save(node)
         let host = try rig.open(node).get()
-        XCTAssertTrue(tick(host) { host.isLookingForNode })
-        XCTAssertTrue(host.problem.contains(node.address), host.problem)
+        XCTAssertTrue(tick(host) { host.isLookingForNode && host.problem.contains(node.address) }, host.problem)
         let status = BoardViewController(opened: .success(host)) { _ in }.statusText
         XCTAssertTrue(status.hasPrefix("no board yet"), status)
         XCTAssertTrue(status.contains("Settings › Privacy & Security › Local Network"), status)

@@ -14,7 +14,7 @@ protocol NodeBrowser: AnyObject {
     func stop()
 }
 
-/// Finds the paired main node by its key while it does not answer at the address this iPad knows. Bonjour says nothing when
+/// Finds the paired main node by its key while this iPad has not joined at the address it knows. Bonjour says nothing when
 /// a node it lists moves to another address, so this looks afresh every few seconds until the node is reached. The address it
 /// finds holds on this network only, so it is dialed while the app runs and never kept.
 @MainActor
