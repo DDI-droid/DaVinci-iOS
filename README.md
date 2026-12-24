@@ -13,6 +13,7 @@ The app before the v1 rewrite is archived on the `archive/pre-v1` branch.
 | `Native/` | The iPad's C++: the board session (world, library, QUIC, tree sync) and the board renderer |
 | `Bridge/` | Plain C++ classes Swift calls (with a module map), so Swift never imports the core's template headers |
 | `Tests/App/` | Swift tests hosted by the app: the Keychain key, pairing links, finding the main node, files, lifecycle, the palette, touch translation |
+| `Tests/UI/` | The app touched as a person does: pairing with the paste button |
 | `Tests/Native/` | The board session and renderer against a main node in the same process, over QUIC on the loopback address, drawn on the simulator's GPU |
 | `Tools/build-core.sh` | Builds the core for the iPad or the simulator with the core's own CMake |
 | `Tools/SceneShaders/` | A Linux tool that compiles the core's scene shaders for the tests' main node |
@@ -40,12 +41,12 @@ git add Vendor/DaVinci
   synced). Its hash names this iPad to the main node. Keychain items outlive the app, so a reinstalled iPad gets its
   machine entity and device number back. Beside it: the last launch's number, and the main node the iPad is paired with.
 - **Pairing.** The main node prints `davinci://join?address=<host:port>&key=<hex>`, also as a QR code. Opening it, or
-  pasting it under "Pair with link…" in the menu at the top left, pins the main node's key; a node with another key is
-  refused. One pairing covers every board of that main node, which has one open at a time. While the main node does not
-  answer, the app looks for its key over Bonjour (`_davinci._udp`, TXT `key`) and dials the address it finds, for as
-  long as it runs; only a pairing link changes the address it keeps. A main node advertises itself when it runs with
-  `--all-interfaces`. The build setting `DAVINCI_NODE` (the link, or `host:port#key`) names a main node for an iPad that
-  is not paired yet.
+  pasting it with the button under "Pair with link…" in the menu at the top left, pins the main node's key; a node with
+  another key is refused. One pairing covers every board of that main node, which has one open at a time. When it has
+  not joined after a second, the app also looks for the key over Bonjour (`_davinci._udp`, TXT `key`) and dials the
+  address it finds, for as long as it runs; only a pairing link changes the address it keeps. A main node advertises
+  itself when it runs with `--all-interfaces`. The build setting `DAVINCI_NODE` (the link, or `host:port#key`) names a
+  main node for an iPad that is not paired yet.
 - **Its tree.** The iPad holds its own machine entity's tree and no other entity. It makes its touch, Pencil, screen and
   view entities once; the main node makes its board entity, names the scene's shaders on it, and draws there what agent
   code asks for.
@@ -55,10 +56,12 @@ git add Vendor/DaVinci
   Changes the main node does not have yet are gone when the app is closed, or when the main node has opened another board,
   which the iPad then shows. On disk there is only `Application Support/DaVinci/Identity/`, out of backups: the key's files
   as the network stack reads them.
-- **Input.** Touch and the Pencil only. The board view reads every coalesced sample (predicted ones marked as preview
-  only), Pencil hover, double-tap and squeeze, and the final values of estimated Pencil samples, and feeds the core's
-  router, which runs the library's recognizers. Contact numbers carry the launch's number, so none repeats on the iPad.
-  The system's "Only Draw with Apple Pencil" setting feeds the router's setting of the same name.
+- **Input.** Touch and the Pencil only. The app has no text field, so nothing of its own brings up the keyboard;
+  Apple's colour picker, behind the palette's colour wheel, has text fields on its Sliders tab. The board view reads
+  every coalesced sample (predicted ones marked as preview only), Pencil hover, double-tap and squeeze, and the final
+  values of estimated Pencil samples, and feeds the core's router, which runs the library's recognizers. Contact numbers
+  carry the launch's number, so none repeats on the iPad. The system's "Only Draw with Apple Pencil" setting feeds the
+  router's setting of the same name.
 - **Tools.** Apple's tool picker is the palette: pens, a marker, colours, and an eraser for whole entities or parts of
   strokes. It only sets the active tool on the iPad's view entity; the core's ink draws. It comes up when the board opens,
   on a Pencil squeeze or double-tap, and from the menu, and goes away when the board is touched or after 10 seconds unused.
@@ -71,7 +74,7 @@ git add Vendor/DaVinci
 ## Build
 
 GitHub Actions builds an unsigned `DaVinci.ipa` on every push (`.github/workflows/build.yml`, artifact `DaVinci-ipa`), runs
-both test bundles on an iPad simulator and checks that the key survives uninstalling the app. The drawing tests' renderings
+the three test bundles on an iPad simulator and checks that the key survives uninstalling the app. The drawing tests' renderings
 and screenshots of the app are the artifact `board-pictures`.
 
 On a Mac (CMake, Ninja and XcodeGen from Homebrew):

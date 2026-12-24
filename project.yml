@@ -54,6 +54,7 @@ targets:
       testTargets:
         - DaVinciTests
         - DaVinciNativeTests
+        - DaVinciUITests
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ddidroid.davinci
@@ -100,6 +101,19 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/DaVinci.app/DaVinci
         BUNDLE_LOADER: $(TEST_HOST)
+  # The app touched as a person does, for what no hosted test reaches, such as iPadOS's own paste button.
+  DaVinciUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: Tests/UI
+    dependencies:
+      - target: DaVinci
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ddidroid.davinci.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: DaVinci
   # The board session and renderer against a main node in the same process; no host app, so the C++ is linked once.
   DaVinciNativeTests:
     type: bundle.unit-test

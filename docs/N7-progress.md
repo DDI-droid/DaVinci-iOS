@@ -35,7 +35,14 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 - When the main node has another board open, the new session dials the address in use, not the one given: that one may be dead while another of the main node's addresses works (row 35). Test `another_board_opens_at_the_address_in_use_when_the_known_one_is_dead`.
 - An address found over Bonjour is dialed while the app runs and never saved: it holds on that network only. The saved address changes only from a pairing link.
 - `QuicStack::unpause()` can fail only on an address the stack listens on, and the app listens on none, so `resume()` does not try it again. Its dials open their own sockets and retry by themselves.
-- Pinned to `pi/N7` 8491e76, which has rows 32 to 37 and is green itself (ci 51124223396, quic 51124223554). Its network version is 2, so an older main node turns the app away and the status says why.
+- Pinned to DaVinci `main` 14cb816, where step 2 merged as PR 35. Its tree is that of `pi/N7` 6ade542, which was green (ci 51571805573, quic 51571805525). Its network version is 2, so an older main node turns the app away and the status says why.
+
+## Last round, with the core on `main`
+
+- The iPad looks for its main node over Bonjour a second after it dials without joining, not only once that dial has failed, up to 5 s later (`BoardHost.looksAfter`). One that joins sooner, as over Tailscale, never looks, so iPadOS doesn't ask it about the local network.
+- No keyboard on the iPad (user, 12-24). "Pair with link…" opens `PasteLinkViewController`, with iPadOS's paste button (`UIPasteControl`) and no text field. `Tests/UI` taps it in the app, where a link pasted moves the dial to its address.
+- Apple's colour picker, behind the palette's colour wheel, has text fields on its Sliders tab, and it runs outside the app. The one switch Apple documents, `allowsColorSelection` on a pen, takes away the choice of colour as a whole. Left as it is, for the user to decide.
+- Our word is "entity": the status, the app's own names, comments and this repo's texts say it.
 
 ## State
 
@@ -48,8 +55,9 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 - Step 3b green on ff5dcbf (run 51072196144), on `pi/N7` 148fe2b. That core could stop or pause without sending its close while a record waited; e6a101c fixes it, so only the pin moved after.
 - The pin at e6a101c green on 6c2d4db (run 51081671305); its review found no wrong behaviour.
 - Red on afca303 (run 51112189992), on `pi/N7` 6121e89: a stroke cancelled before the iPad heard back from the main node came back unfinished. The core sent a new stroke before its order key, so the main node gave it one and then refused the delete. Fixed in the core (row 37); the app's test is unchanged.
+- Green on 17c1074 (run 51128193310), on `pi/N7` 8491e76, with that fix; reviewed clean.
 - PR 2 is open to `main`.
 
 ## Next
 
-`build.yml` green on the head (PR 2's description names the run), and the PR's ledger filled for it. Then the pin moves to DaVinci's `main` after PR 33 and step 2 merge.
+`build.yml` green on the head (PR 2's description names the run), and the PR's ledger filled for it. Then step 4, the measurement on the real iPad (row 22).

@@ -119,16 +119,11 @@ final class BoardViewController: UIViewController {
     }
 
     private func askForLink() {
-        let alert = UIAlertController(title: "Pair with link", message: "Paste the link your main node prints.", preferredStyle: .alert)
-        alert.addTextField { field in
-            field.placeholder = "davinci://join?…"
-            field.keyboardType = .URL
-            field.autocapitalizationType = .none
-            field.autocorrectionType = .no
+        let asking = PasteLinkViewController { [weak self] text in
+            self?.dismiss(animated: true) { self?.pair(withText: text) }
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Pair", style: .default) { [weak self, weak alert] _ in self?.pair(withText: alert?.textFields?.first?.text ?? "") })
-        present(alert, animated: true)
+        asking.popoverPresentationController?.sourceItem = status
+        present(asking, animated: true)
     }
 
     func pair(withText text: String) {
