@@ -123,6 +123,14 @@ void Board::useStrokeEraser(float radius) {
     session_->use_tool(eraser);
 }
 
+Pen Board::pen() const {
+    const auto& tool = session_->tool();
+    const auto* ink = tool ? std::get_if<dv::ink_input::InkTool>(&*tool) : nullptr;
+    if (!ink) return {};
+    const dv::ink::Brush& brush = ink->brush;
+    return {brush.size, brush.thinning, brush.color.x, brush.color.y, brush.color.z, brush.color.w};
+}
+
 bool Board::openRenderer() { return session_->open_renderer(&problem_); }
 
 void* Board::gpu() const {

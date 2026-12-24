@@ -2,9 +2,7 @@ import UIKit
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
-    private lazy var pairing: Pairing = Pairing(show: { [weak self] opened in
-        self?.window?.rootViewController = BoardViewController(opened: opened) { node in self?.pairing.join(node) }
-    })
+    lazy var pairing = Pairing(show: { [weak self] opened in self?.show(opened) })
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
@@ -25,6 +23,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidEnterBackground(_ scene: UIScene) {
         pairing.host?.enterBackground()
+    }
+
+    /// What is still open over the old screen, such as the paste button, goes with it.
+    func show(_ opened: Pairing.Opened?) {
+        window?.rootViewController?.dismiss(animated: false)
+        window?.rootViewController = BoardViewController(opened: opened) { [weak self] node in self?.pairing.join(node) }
     }
 
     private static func node(in contexts: Set<UIOpenURLContext>) -> MainNode? {

@@ -10,8 +10,9 @@ import UIKit
 @MainActor
 final class BoardHost {
     static let backgroundTaskName = "DaVinci: send the board's last changes to the main node"
-    /// How long the iPad dials before it also looks for the main node on the local network. One that joins sooner, as over
-    /// Tailscale, never looks, so iPadOS doesn't ask about that network.
+    /// How long the iPad dials before it also looks for the main node on the local network. An iPad that joins sooner,
+    /// as over Tailscale, doesn't look, so iPadOS doesn't ask about that network. That holds for the first join only: from
+    /// then on the iPad knows the main node's home address too and tries it when it reconnects.
     static let looksAfter: TimeInterval = 1
 
     let board: dvb.Board

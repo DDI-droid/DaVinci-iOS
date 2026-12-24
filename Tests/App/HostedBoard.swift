@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 @testable import DaVinci
@@ -29,6 +30,25 @@ final class HostedBoard {
     /// Nothing answers at these ports.
     static func unanswered(port: Int = 9, key: String = "ab") throws -> MainNode {
         try XCTUnwrap(MainNode(address: "127.0.0.1:\(port)", key: String(repeating: key, count: 32)))
+    }
+}
+
+extension XCTestCase {
+    /// A window with this controller, until the test hides it.
+    @MainActor
+    func openWindow(showing controller: UIViewController?) throws -> UIWindow {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        return window
+    }
+
+    @MainActor
+    func wait(until done: () -> Bool) -> Bool {
+        let latest = Date().addingTimeInterval(10)
+        while !autoreleasepool(invoking: done), Date() < latest { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        return autoreleasepool(invoking: done)
     }
 }
 
