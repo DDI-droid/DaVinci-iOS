@@ -21,22 +21,20 @@ final class PaletteUITests: XCTestCase {
     }
 
     /// Apple's palette keeps its colours and its wheel although no tool has a choice of colour.
-    func testNothingInThePalettePicksAColour() throws {
+    func testThePalettesColoursAndWheelDoNothing() throws {
         let app = try openPalette()
+        let pen = app.buttons["Pen"].firstMatch, before = try XCTUnwrap(pen.value as? String)
         try touch(app.buttons["Red"].firstMatch, "the red swatch")
-        try keepPicture("palette-swatch")
         let wheel = any("PKPalette-Multicolor-Swatch", in: app)
-        try touch(wheel, "the wheel")
-        _ = app.buttons["Sliders"].firstMatch.waitForExistence(timeout: 20)
-        try keepPicture("palette-wheel")
-        if app.buttons["Sliders"].firstMatch.exists { app.buttons["Sliders"].firstMatch.tap() }
-        if app.textFields.firstMatch.waitForExistence(timeout: 10) { app.textFields.firstMatch.tap() }
-        _ = app.keyboards.firstMatch.waitForExistence(timeout: 10)
-        try keepPicture("palette-wheel-typing")
-        print("After the wheel: \(app.debugDescription)")
-        XCTExpectFailure("PencilKit has no public switch for the wheel; what to do about it is the user's decision")
-        XCTAssertFalse(wheel.exists)
-        assertNoWayToType(app)
+        for picture in ["palette-wheel", "palette-wheel-again"] {
+            try touch(wheel, "the wheel")
+            let came = popover(in: app).waitForExistence(timeout: 10)
+            try keepPicture(picture)
+            XCTAssertFalse(came || app.buttons["Sliders"].exists, picture)
+            assertNoWayToType(app)
+        }
+        XCTAssertTrue(pen.isSelected)
+        XCTAssertEqual(pen.value as? String, before)
     }
 
     private func openPalette() throws -> XCUIApplication {
