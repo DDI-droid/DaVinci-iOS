@@ -39,10 +39,20 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 
 ## Last round, with the core on `main`
 
-- The iPad looks for its main node over Bonjour a second after it dials without joining, not only once that dial has failed, up to 5 s later (`BoardHost.looksAfter`). One that joins sooner, as over Tailscale, never looks, so iPadOS doesn't ask it about the local network.
+- The iPad looks for its main node over Bonjour a second after it dials without joining, not only once that dial has failed, up to 5 s later (`BoardHost.looksAfter`). An iPad that joins sooner, as over Tailscale, doesn't look, so iPadOS doesn't ask it about the local network. That holds for the first join only: from then on the iPad knows the main node's home address too, and a reconnect tries it.
 - No keyboard on the iPad (user, 12-24). "Pair with link…" opens `PasteLinkViewController`, with iPadOS's paste button (`UIPasteControl`) and no text field. `Tests/UI` taps it in the app, where a link pasted moves the dial to its address.
-- Apple's colour picker, behind the palette's colour wheel, has text fields on its Sliders tab, and it runs outside the app. The one switch Apple documents, `allowsColorSelection` on a pen, takes away the choice of colour as a whole. Left as it is, for the user to decide.
+- Apple's colour picker, behind the palette's colour wheel, has text fields on its Sliders tab, and it runs outside the app. The one switch Apple documents, `allowsColorSelection` on a pen, takes away the choice of colour as a whole. The user decided on it; see below.
 - Our word is "entity": the status, the app's own names, comments and this repo's texts say it.
+
+## After the review of a486e97, which was clean
+
+- No colour wheel (user, 12-24: "remove the wheel"). `Palette.tools()` lists seven inks, each with its own colour and identifier and `allowsColorSelection = false`, and the eraser. That switch takes the opacity slider away too; the thickness stays.
+- The green is darker than Apple's swatch (#53D769), which is hard to see on white paper (contrast 1.9 to 1; ours has 3.5).
+- The palette saves under a new name, `DaVinci.fixed-colours`. PencilKit gives a tool it doesn't know what it saved for one of the same ink, so under the old name all four pens would get the old pen's thickness, and the first start could pick another than the black one. The colour would stay ours even then, and a test checks that.
+- iPadOS 18 is the minimum (user, 12-24), because 17 can't hide the wheel. The branches for 17 are gone from `Palette`, `FrameLink` and `TouchInput`. `Vendor/DaVinci/.github/apple/openssl.sh` still builds OpenSSL for 17.0 and later, which 18 can use.
+- A pairing link opened while the paste button is open closes it with the old screen (`SceneDelegate.show`).
+- `Board.pen()` in the bridge says which pen the core has, for the test that picks every tool. `DAVINCI_PALETTE_SECONDS` in the environment keeps the palette up for the UI tests, whose steps take several seconds each.
+- Squeeze: PencilKit has a palette of its own for it, with a colour button. As PencilKit's code reads, it is only a fallback, for a squeeze no app takes, and this app takes them. To be checked with a Pencil Pro.
 
 ## State
 
@@ -56,6 +66,7 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 - The pin at e6a101c green on 6c2d4db (run 51081671305); its review found no wrong behaviour.
 - Red on afca303 (run 51112189992), on `pi/N7` 6121e89: a stroke cancelled before the iPad heard back from the main node came back unfinished. The core sent a new stroke before its order key, so the main node gave it one and then refused the delete. Fixed in the core (row 37); the app's test is unchanged.
 - Green on 17c1074 (run 51128193310), on `pi/N7` 8491e76, with that fix; reviewed clean.
+- Green on a486e97 (run 51589211307), on DaVinci `main` 14cb816, 59 tests; reviewed clean.
 - PR 2 is open to `main`.
 
 ## Next

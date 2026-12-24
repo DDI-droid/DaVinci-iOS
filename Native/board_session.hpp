@@ -90,6 +90,7 @@ public:
     // The Pencil's tool from now on: the ready-made tool entity of its kind, a child of this iPad's view, active on that view.
     using Tool = std::variant<dv::ink_input::InkTool, dv::input::ObjectEraser, dv::ink_input::PartialEraser>;
     void use_tool(const Tool& tool);
+    const std::optional<Tool>& tool() const { return tool_; }
     // Nanoseconds since the session opened, from the platform's uptime clock in seconds (UIKit's event clock).
     uint64_t input_time(double uptime_seconds) const;
     // A contact's pointer for the life of the board: this launch's number above the app's count of this launch's contacts.

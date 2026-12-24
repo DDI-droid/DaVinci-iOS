@@ -2,7 +2,7 @@ name: DaVinci
 options:
   bundleIdPrefix: com.ddidroid
   deploymentTarget:
-    iOS: "17.0"
+    iOS: "18.0"
 settings:
   base:
     MARKETING_VERSION: "0.1.0"

@@ -31,7 +31,7 @@ struct InputSample {
     InputPhase phase = InputPhase::down;
     bool predicted = false;
     bool estimated = false;
-    // Pencil double-tap and squeeze: x and y hold the Pencil's hover position (iPadOS 17.5 and later).
+    // Pencil double-tap and squeeze: x and y hold the Pencil's hover position.
     bool positioned = false;
     // A number per contact, never reused in this launch.
     uint32_t pointer = 0;
@@ -42,6 +42,12 @@ struct InputSample {
     // Normalised 0 to 1; -1 where the source reports none.
     float pressure = -1;
     float altitude = 0, azimuth = 0, roll = 0;
+};
+
+// A pen of the core's ink: colour in sRGB with its opacity, thinning by pressure.
+struct Pen {
+    float size = 0, thinning = 0;
+    float red = 0, green = 0, blue = 0, opacity = 0;
 };
 
 // The board the app shows; Swift holds it by reference count. Every call is made on the thread that steps it.
@@ -86,6 +92,8 @@ public:
     void usePen(float size, float thinning, float red, float green, float blue, float opacity);
     void useEntityEraser();
     void useStrokeEraser(float radius);
+    // The pen in use as the core has it; its size is 0 while an eraser is.
+    Pen pen() const;
 
     // Opens the GPU for drawing; false, with renderProblem() saying why, when it cannot.
     bool openRenderer();

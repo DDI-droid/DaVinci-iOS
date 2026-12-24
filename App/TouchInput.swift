@@ -45,30 +45,21 @@ final class TouchInput: NSObject, UIPencilInteractionDelegate {
                                  location: recognizer.location(in: view), time: CACurrentMediaTime())
         sample.altitude = recognizer.altitudeAngle
         sample.azimuth = recognizer.azimuthAngle(in: view)
-        if #available(iOS 17.5, *) { sample.roll = recognizer.rollAngle }
+        sample.roll = recognizer.rollAngle
         translator.hover(sample)
     }
 
     /// The hover pose's location is in the interaction's view, the board view, as touches are.
-    @available(iOS 17.5, *)
     func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
         translator.pencilTap(time: tap.timestamp, at: tap.hoverPose?.location)
         if UIPencilInteraction.preferredTapAction != .ignore { pencilAsked?() }
     }
 
-    @available(iOS 17.5, *)
     func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
         translator.pencilSqueeze(TouchInput.phase(of: squeeze.phase), time: squeeze.timestamp, at: squeeze.hoverPose?.location)
         if squeeze.phase == .ended, UIPencilInteraction.preferredSqueezeAction != .ignore { pencilAsked?() }
     }
 
-    /// Before iPadOS 17.5 a double-tap arrives here, without a time of its own.
-    func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
-        translator.pencilTap(time: CACurrentMediaTime())
-        if UIPencilInteraction.preferredTapAction != .ignore { pencilAsked?() }
-    }
-
-    @available(iOS 17.5, *)
     private static func phase(of phase: UIPencilInteraction.Phase) -> InputRecord.Phase {
         switch phase {
         case .began: return .down
@@ -121,7 +112,7 @@ final class TouchInput: NSObject, UIPencilInteractionDelegate {
         sample.maximumForce = touch.maximumPossibleForce
         sample.altitude = touch.altitudeAngle
         sample.azimuth = touch.azimuthAngle(in: view)
-        if #available(iOS 17.5, *) { sample.roll = touch.rollAngle }
+        sample.roll = touch.rollAngle
         sample.expectingUpdates = !touch.estimatedPropertiesExpectingUpdates.isEmpty
         sample.estimation = touch.estimationUpdateIndex
         return sample

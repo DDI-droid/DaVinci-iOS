@@ -118,7 +118,7 @@ final class BoardViewController: UIViewController {
         if status.configuration?.title != text { status.configuration?.title = text }
     }
 
-    private func askForLink() {
+    func askForLink() {
         let asking = PasteLinkViewController { [weak self] text in
             self?.dismiss(animated: true) { self?.pair(withText: text) }
         }
