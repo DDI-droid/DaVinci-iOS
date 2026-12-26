@@ -1,0 +1,8 @@
+2026-12-26 12:39:23.062 xcodebuild[7357:22688]  IDEDistribution: App Store Connect request for store configuration failed for account API Key <identifier: AAAAAAAAAA> (Error Domain=CDWebService Code=1235 "Auth error. Please verify your account is valid.")
+2026-12-26 12:39:23.063 xcodebuild[7357:22688]  IDEDistribution: Failed to find an account with App Store Connect access for team (name hidden)
+    "Error Domain=IDEDistributionErrorDomain Code=1 \"Team (name hidden) is not enrolled in the Apple Developer Program.\""
+error: exportArchive Team (name hidden) does not have permission to create "iOS App Store" provisioning profiles.
+error: exportArchive App Store Connect access for the team (name hidden) is required for App Store Connect distribution.
+error: exportArchive Provisioning profile "DaVinci" doesn't include signing certificate "Apple Distribution (name hidden)".
+error: exportArchive Your team has no devices from which to generate a provisioning profile.
+** EXPORT FAILED **
