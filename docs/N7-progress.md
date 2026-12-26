@@ -41,16 +41,16 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 
 - The iPad looks for its main node over Bonjour a second after it dials without joining, not only once that dial has failed, up to 5 s later (`BoardHost.looksAfter`). An iPad that joins sooner, as over Tailscale, doesn't look, so iPadOS doesn't ask it about the local network. That holds for the first join only: from then on the iPad knows the main node's home address too, and a reconnect tries it.
 - No keyboard on the iPad (user, 12-24). "Pair with link…" opens `PasteLinkViewController`, with iPadOS's paste button (`UIPasteControl`) and no text field. `Tests/UI` taps it in the app, where a link pasted moves the dial to its address.
-- Apple's colour picker, behind the palette's colour wheel, has text fields on its Sliders tab, and it runs outside the app. The one switch Apple documents, `allowsColorSelection` on a pen, takes away the choice of colour as a whole. The user decided on it; see below.
+- Apple's colour picker, behind the palette's colour wheel, has text fields on its Sliders tab, and it runs outside the app. The one switch Apple documents, `allowsColorSelection` on a pen, takes away the choice of colour as a whole. The user chose to keep the wheel; see below.
 - Our word is "entity": the status, the app's own names, comments and this repo's texts say it.
 
 ## After the review of a486e97, which was clean
 
-- OPEN, the colour wheel (user, 12-24: "remove the wheel"). `allowsColorSelection = false` on every ink, which Apple documents as "Present color selection UI to the user", does not hide the colours or the wheel beside the tools: on iPadOS 26.5 (run 51604101288) both are still there. PencilKit has no public switch for them. In the simulator with 26.5 a touch on the red colour changes nothing and the first touch on the wheel only selects it, but the second one opens Apple's colour picker with its text fields (run 51610755560, `palette-wheel-again.png`). So a way to the keyboard is left, and `testThePalettesColoursAndWheelDoNothing` is red until that is settled; every other test passes. Whether the app gets a small palette of its own instead is the user's decision.
-- `Palette.tools()` lists seven inks, each with its own colour and identifier and `allowsColorSelection = false`, and the eraser. That switch takes the opacity slider away too; the thickness stays.
-- The green is darker than Apple's swatch (#53D769), which is hard to see on white paper (contrast 1.9 to 1; ours has 3.5).
-- The palette saves under a new name, `DaVinci.fixed-colours`. PencilKit gives a tool it doesn't know what it saved for one of the same ink, so under the old name all four pens would get the old pen's thickness, and the first start could pick another than the black one. The colour would stay ours even then, and a test checks that.
-- iPadOS 18 is the minimum (user, 12-24), because `allowsColorSelection` came with it. The branches for 17 are gone from `Palette`, `FrameLink` and `TouchInput`. `Vendor/DaVinci/.github/apple/openssl.sh` still builds OpenSSL for 17.0 and later, which 18 can use.
+- Apple's palette stays as it is, with its colours and its wheel (user, 12-26: "keep apples with the wheel"). It replaces "remove the wheel" of 12-24. The seven tools with fixed colours are gone: `allowsColorSelection = false` left the colours and the wheel in place, and a second touch on the wheel still opened Apple's colour picker (run 51610755560).
+- That picker has number fields, so it is the one place in the app where a keyboard can come up. The user knows and chose it. The app itself adds no way to type.
+- Each choice in the palette or the picker starts the 10 seconds before it hides over. PencilKit doesn't say that its picker is open: it is in a window of its own, which the app can't reach. So the palette still hides from someone who has it open for 10 seconds without choosing anything.
+- `testTheNextStrokeHasTheChosenColourAndALaterStartKeepsIt` runs the native tests' main node in the UI test's process (`Tests/UI/LiveMainNode`). The app pairs with it, and the main node says which colour each stroke has: one chosen beside the tools, one from Apple's colour picker, and that one again after another start. `give_scene` moved to the shared rig for it.
+- iPadOS 18 is the minimum (user, 12-24). The low-latency Pencil mode needs it. The branches for 17 are gone from `Palette`, `FrameLink` and `TouchInput`. `Vendor/DaVinci/.github/apple/openssl.sh` still builds OpenSSL for 17.0 and later, which 18 can use.
 - A pairing link opened while the paste button is open closes it and then replaces the old screen (`SceneDelegate.show`).
 - `BoardHost.pen` says which pen the core has, for the test that picks every tool. Swift hides `BoardHost.board` from the tests, since its type is a C++ class, so what they check needs a property of its own. `DAVINCI_PALETTE_SECONDS` in the environment keeps the palette up for the UI tests, whose steps take several seconds each.
 - Squeeze: PencilKit has a palette of its own for it, with a colour button. As PencilKit's code reads, it is only a fallback, for a squeeze no app takes, and this app takes them. To be checked with a Pencil Pro.
@@ -68,9 +68,9 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 - Red on afca303 (run 51112189992), on `pi/N7` 6121e89: a stroke cancelled before the iPad heard back from the main node came back unfinished. The core sent a new stroke before its order key, so the main node gave it one and then refused the delete. Fixed in the core (row 37); the app's test is unchanged.
 - Green on 17c1074 (run 51128193310), on `pi/N7` 8491e76, with that fix; reviewed clean.
 - Green on a486e97 (run 51589211307), on DaVinci `main` 14cb816, 59 tests; reviewed clean.
-- Red on b2a6ba1 (run 51610755560), same pin: 66 tests pass, and the one for the colour wheel fails, as above.
+- Red on b2a6ba1 (run 51610755560), same pin: 66 tests passed, and the one that said the colour wheel does nothing failed.
 - PR 2 is open to `main`.
 
 ## Next
 
-The user's decision on the colour wheel, and what it needs. `build.yml` green on the head (PR 2's description names the run), and the PR's ledger filled for it. Then step 4, the measurement on the real iPad (row 22).
+`build.yml` green on the head (PR 2's description names the run), and the PR's ledger filled for it. Then step 4, the measurement on the real iPad (row 22).

@@ -1,8 +1,6 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <optional>
 
 #include "board_renderer.hpp"
@@ -12,7 +10,6 @@
 #include "davinci/lib/text.hpp"
 #include "davinci/render/colour.hpp"
 #include "davinci/render/gpu_scene.hpp"
-#include "davinci/render/shader.hpp"
 #include "pictures.hpp"
 #include "rig.hpp"
 
@@ -34,38 +31,6 @@ constexpr dv::Vec4 kPaper{0.97f, 0.95f, 0.88f, 1}, kRed{0.85f, 0.1f, 0.1f, 1}, k
 // The library's brush.
 constexpr dv::Vec4 kBlack{0, 0, 0, 1};
 constexpr uint8_t kGreen[3] = {40, 160, 90};
-
-std::vector<char> read_file(const std::string& path) {
-    std::ifstream f(path, std::ios::binary);
-    return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
-}
-
-// A shader as CI's Linux job wrote it: its record, then each payload it names, every part behind its 64-bit length.
-std::optional<dv::Hash128> import_shader(dv::World& w, const std::string& path) {
-    const std::vector<char> file = read_file(path);
-    std::vector<std::span<const std::byte>> parts;
-    for (size_t at = 0; at + sizeof(uint64_t) <= file.size();) {
-        uint64_t length;
-        std::memcpy(&length, file.data() + at, sizeof(length));
-        at += sizeof(length);
-        if (length > file.size() - at) return std::nullopt;
-        parts.push_back(std::as_bytes(std::span(file)).subspan(at, length));
-        at += length;
-    }
-    std::optional<Shader> shader = parts.empty() ? std::nullopt : decode_shader(parts.front());
-    if (!shader) return std::nullopt;
-    for (size_t i = 1; i < parts.size(); ++i) w.payloads().put(parts[i].data(), parts[i].size(), w.step_number());
-    return put(w, *shader);
-}
-
-// The main node shares the scene with every iPad, as davinci-node does when it starts.
-bool give_scene(Checks& c, MainNode& node) {
-    dv::World& w = node.world();
-    const auto cull = import_shader(w, c.resources + "/scene_cull.shader");
-    const auto draw = import_shader(w, c.resources + "/scene.shader");
-    if (!DVT_EXPECT(c, cull && draw)) return false;
-    return DVT_EXPECT(c, share_scene(w, *cull, *draw).empty());
-}
 
 struct Pixels {
     std::vector<float> rgba;
