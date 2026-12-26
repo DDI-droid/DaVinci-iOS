@@ -1,0 +1,60 @@
+name: probe
+
+# Never merged: what the runner's Xcode says, and the archive and its check on their own, without waiting for the tests.
+on:
+  push: {}
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          curl -sSL -o actionlint.tar.gz "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/actionlint" && tar xzf actionlint.tar.gz -C "$RUNNER_TEMP/actionlint"
+          "$RUNNER_TEMP/actionlint/actionlint"
+      - if: always()
+        env:
+          ASC_KEY_ID: set
+          ASC_ISSUER_ID: set
+        run: |
+          said=$(bash Tools/need-keys.sh) && exit 1
+          echo "${said#::error::}"
+          [[ "$said" == *" lacks: ASC_PRIVATE_KEY APPLE_TEAM_ID" ]]
+          ASC_PRIVATE_KEY=set APPLE_TEAM_ID=set bash Tools/need-keys.sh
+      - if: always()
+        run: shellcheck Tools/*.sh
+
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: xcodebuild's help
+        run: |
+          xcodebuild -version
+          xcodebuild -help
+      - uses: ./.github/actions/project
+        with:
+          sdk: iphoneos
+      - name: Archive
+        run: bash Tools/archive.sh 7
+      - name: Look at the archive
+        if: always()
+        run: |
+          find build/DaVinci.xcarchive -maxdepth 4
+          plutil -p build/DaVinci.xcarchive/Info.plist
+          APP=build/DaVinci.xcarchive/Products/Applications/DaVinci.app
+          ls -la $APP
+          plutil -p $APP/Info.plist
+          codesign -dvv $APP 2>&1 || true
+          nm -u $APP/DaVinci
+          otool -tV $APP/DaVinci | grep "symbol stub for" | head -5
+          xcrun assetutil --info $APP/Assets.car | head -80 || true
+      - name: Check the app
+        if: always()
+        run: python3 Tools/check-app.py build/DaVinci.xcarchive/Products/Applications/DaVinci.app build/DaVinci.xcarchive/dSYMs/DaVinci.app.dSYM

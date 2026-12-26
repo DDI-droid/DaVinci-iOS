@@ -1,0 +1,62 @@
+name: testflight
+
+# Builds, signs and uploads the iPad app to TestFlight, for internal testers. It starts by hand, and from main only: the
+# environment has the keys and lets no other branch in. The signed app isn't kept, since this repository is public.
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight
+
+jobs:
+  upload:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    environment: testflight
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: The keys are there
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: bash Tools/need-keys.sh
+
+      - uses: ./.github/actions/project
+        with:
+          sdk: iphoneos
+
+      - name: Archive
+        env:
+          DAVINCI_NODE: ${{ vars.DAVINCI_NODE }}
+        run: bash Tools/archive.sh ${{ github.run_number }}
+
+      - name: Write the key's file
+        env:
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          umask 077
+          printf '%s\n' "$ASC_PRIVATE_KEY" > "$RUNNER_TEMP/asc-key.p8"
+
+      # Apple's cloud-managed certificate signs here, so none is made or kept.
+      - name: Sign and upload
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          plutil -insert teamID -string "$APPLE_TEAM_ID" -o build/export-options.plist Tools/export-options.plist
+          xcodebuild -exportArchive -archivePath build/DaVinci.xcarchive \
+            -exportOptionsPlist build/export-options.plist -exportPath build/export -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc-key.p8" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: Delete the key's file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/asc-key.p8"
