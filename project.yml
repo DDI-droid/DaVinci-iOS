@@ -58,7 +58,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ddidroid.davinci
         PRODUCT_NAME: DaVinci
-        # The iPad alone. XcodeGen gives each target both families, which wins over a setting of the project.
+        # XcodeGen's own setting on each target wins over the project's.
         TARGETED_DEVICE_FAMILY: "2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         OTHER_LDFLAGS: [$(inherited), -ldavinci_core]
