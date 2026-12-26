@@ -1,17 +1,12 @@
 #!/usr/bin/env python3
-"""Checks that a built app is for the iPad alone and has what App Store Connect turns an upload away without: its icon, and in
-its privacy file a reason for each API on Apple's list that it uses. Says which it uses, for which reason, and who calls them.
-
-check-app.py DaVinci.app DaVinci.app.dSYM"""
+"""Checks what Apple turns an upload away for: check-app.py DaVinci.app DaVinci.app.dSYM"""
 import json
 import pathlib
 import plistlib
-import re
 import subprocess
 import sys
 
 # https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype
-# What the app links to starts with an underscore; the rest are Objective-C messages it sends.
 LISTED = {
     "NSPrivacyAccessedAPICategoryFileTimestamp": """
         _stat _fstat _fstatat _lstat _getattrlist _getattrlistbulk _fgetattrlist _getattrlistat

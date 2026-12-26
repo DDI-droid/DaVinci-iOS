@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stops when something the upload to TestFlight needs is not set, and names it.
+# Names what the upload to TestFlight lacks.
 set -euo pipefail
 
 missing=""

@@ -10,7 +10,7 @@
 	<array/>
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
-		<!-- OpenSSL's file functions; the app gives it only its own key and certificate, in the app's container. -->
+		<!-- OpenSSL's file functions, on the app's own files. -->
 		<dict>
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
