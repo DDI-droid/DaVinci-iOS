@@ -1,0 +1,18 @@
+name: project
+description: The Xcode project, with the core it links for one Apple SDK.
+inputs:
+  sdk:
+    description: iphoneos or iphonesimulator
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/core
+      with:
+        sdk: ${{ inputs.sdk }}
+    - name: Generate the Xcode project
+      shell: bash
+      run: |
+        xcodebuild -version
+        brew install xcodegen
+        xcodegen generate

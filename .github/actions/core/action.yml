@@ -1,0 +1,30 @@
+name: core
+description: The core for one Apple SDK in build/core/<sdk>, kept until the submodule or the script changes.
+inputs:
+  sdk:
+    description: iphoneos or iphonesimulator
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: What the core's build depends on
+      id: core
+      shell: bash
+      run: echo "commit=$(git rev-parse HEAD:Vendor/DaVinci)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v6
+      id: built
+      with:
+        path: build/core/${{ inputs.sdk }}
+        key: core-${{ inputs.sdk }}-${{ steps.core.outputs.commit }}-${{ hashFiles('Tools/build-core.sh') }}
+    - uses: actions/cache@v6
+      if: steps.built.outputs.cache-hit != 'true'
+      with:
+        path: ~/openssl-apple
+        key: openssl-3.5.10-${{ inputs.sdk }}-${{ runner.arch }}-${{ hashFiles('Vendor/DaVinci/.github/apple/openssl.sh') }}
+    - name: Build the core
+      if: steps.built.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        xcodebuild -version
+        brew install ninja
+        bash Tools/build-core.sh ${{ inputs.sdk }}
