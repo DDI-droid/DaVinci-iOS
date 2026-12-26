@@ -23,7 +23,7 @@ jobs:
         with:
           sdk: ${{ matrix.sdk }}
 
-  # testflight.yml runs from main only, so what can be checked of it without its keys is checked here.
+  # What can be checked of testflight.yml without its keys.
   testflight-checks:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -106,6 +106,18 @@ jobs:
 
       - name: The app has its icon and a reason for each API that Apple asks one for
         run: python3 Tools/check-app.py build/DaVinci.xcarchive/Products/Applications/DaVinci.app build/DaVinci.xcarchive/dSYMs/DaVinci.app.dSYM
+
+      - name: A failed upload fails its step, says why and names nobody
+        env:
+          APPLE_TEAM_ID: ABCDE12345
+          ASC_KEY_ID: none
+          ASC_ISSUER_ID: none
+        run: |
+          code=0
+          PATH="$PWD/Tests/Upload:$PATH" bash Tools/upload.sh > build/shown.txt || code=$?
+          cat build/shown.txt
+          diff Tests/Upload/shown.txt build/shown.txt
+          test "$code" = 70
 
       - name: Package IPA
         run: |
