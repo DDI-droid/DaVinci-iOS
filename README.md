@@ -14,7 +14,7 @@ The app before the v1 rewrite is archived on the `archive/pre-v1` branch.
 | `Native/` | The iPad's C++: the board session (world, library, QUIC, tree sync) and the board renderer |
 | `Bridge/` | Plain C++ classes Swift calls (with a module map), so Swift never imports the core's template headers |
 | `Tests/App/` | Swift tests hosted by the app: the Keychain key, pairing links, finding the main node, files, lifecycle, the palette, touch translation |
-| `Tests/UI/` | The app touched as a person does: pairing with the paste button, the palette |
+| `Tests/UI/` | The app touched as a person does: pairing with the paste button, the palette, strokes in the chosen colour on a main node in the test's process |
 | `Tests/Native/` | The board session and renderer against a main node in the same process, over QUIC on the loopback address, drawn on the simulator's GPU |
 | `Tools/build-core.sh` | Builds the core for the iPad or the simulator with the core's own CMake |
 | `Tools/SceneShaders/` | A Linux tool that compiles the core's scene shaders for the tests' main node |
@@ -57,17 +57,17 @@ git add Vendor/DaVinci
   Changes the main node does not have yet are gone when the app is closed, or when the main node has opened another board,
   which the iPad then shows. On disk there is only `Application Support/DaVinci/Identity/`, out of backups: the key's files
   as the network stack reads them.
-- **Input.** Touch and the Pencil only: the app has no text field. The board view reads every coalesced sample (predicted
-  ones marked as preview only), Pencil hover, double-tap and squeeze, and the final values of estimated Pencil samples,
-  and feeds the core's router, which runs the library's recognizers. Contact numbers carry the launch's number, so none
-  repeats on the iPad. The system's "Only Draw with Apple Pencil" setting feeds the router's setting of the same name.
-- **Tools.** Apple's tool picker is the palette: a black, a blue, a red and a green pen, a black monoline, a yellow and
-  a pink marker, and an eraser for whole entities or parts of strokes. Each ink's colour is fixed and its thickness is
-  not. Apple's palette still shows its own colours and colour wheel beside them, and a second touch on the wheel opens
-  Apple's colour picker, which has text fields; PencilKit has no public switch for them. The first start picks the black
-  pen, later ones the tool used last. The palette only sets the active tool on the iPad's view entity; the core's ink
-  draws. It comes up when the board opens, on a Pencil squeeze or double-tap, and from the menu, and goes away when the
-  board is touched or after 10 seconds unused.
+- **Input.** Touch and the Pencil only: the app adds no way to type. The one place where a keyboard can come up is Apple's
+  colour picker, behind the palette's colour wheel, which has number fields. The board view reads every coalesced sample
+  (predicted ones marked as preview only), Pencil hover, double-tap and squeeze, and the final values of estimated Pencil
+  samples, and feeds the core's router, which runs the library's recognizers. Contact numbers carry the launch's number,
+  so none repeats on the iPad. The system's "Only Draw with Apple Pencil" setting feeds the router's setting of the same
+  name.
+- **Tools.** Apple's tool picker is the palette, with its colours and its colour wheel: a pen, a monoline, a marker, and an
+  eraser for whole entities or parts of strokes. Each ink's colour, opacity and thickness can be chosen, and a later start
+  has them again. The palette only sets the active tool on the iPad's view entity; the core's ink draws. It comes up when
+  the board opens, on a Pencil squeeze or double-tap, and from the menu, and goes away when the board is touched or 10
+  seconds after the last choice.
 - **Drawing.** The core's renderer draws into a Metal layer in its working space (16-bit float, linear Display P3), one
   frame per display update, at the display's full rate. It uses iPadOS's low-latency mode while the Pencil is down.
 - **Background.** The app keeps stepping the board, under a background task, until the main node has saved its changes, then

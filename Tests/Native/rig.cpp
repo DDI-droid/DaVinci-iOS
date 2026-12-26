@@ -2,11 +2,18 @@
 
 #include <atomic>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <optional>
+#include <span>
 
 #include "davinci/lib/ink.hpp"
 #include "davinci/lib/machines.hpp"
 #include "davinci/net/limits.hpp"
+#include "davinci/render/gpu_scene.hpp"
+#include "davinci/render/shader.hpp"
 #include "network_setup.hpp"
 
 namespace dvt {
@@ -21,6 +28,24 @@ void retry_quickly(dv::net::QuicConfig& quic) {
 }
 
 void print(const std::string& m) { std::fprintf(stderr, "session report: %s\n", m.c_str()); }
+
+// A shader as CI's Linux job wrote it: its record, then each payload it names, every part behind its 64-bit length.
+std::optional<dv::Hash128> import_shader(dv::World& w, const std::string& path) {
+    const std::vector<char> file = read_file(path);
+    std::vector<std::span<const std::byte>> parts;
+    for (size_t at = 0; at + sizeof(uint64_t) <= file.size();) {
+        uint64_t length;
+        std::memcpy(&length, file.data() + at, sizeof(length));
+        at += sizeof(length);
+        if (length > file.size() - at) return std::nullopt;
+        parts.push_back(std::as_bytes(std::span(file)).subspan(at, length));
+        at += length;
+    }
+    std::optional<dv::render::Shader> shader = parts.empty() ? std::nullopt : dv::render::decode_shader(parts.front());
+    if (!shader) return std::nullopt;
+    for (size_t i = 1; i < parts.size(); ++i) w.payloads().put(parts[i].data(), parts[i].size(), w.step_number());
+    return dv::render::put(w, *shader);
+}
 
 constexpr int kSamples = 24;
 constexpr int kFirstSamples = 16;
@@ -123,6 +148,19 @@ void switch_board(MainNode& node, uint64_t board) {
     const std::string address = node.address();
     node.stop();
     node.start(address, board);
+}
+
+std::vector<char> read_file(const std::string& path) {
+    std::ifstream f(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+}
+
+bool give_scene(Checks& c, MainNode& node) {
+    dv::World& w = node.world();
+    const auto cull = import_shader(w, c.resources + "/scene_cull.shader");
+    const auto draw = import_shader(w, c.resources + "/scene.shader");
+    if (!DVT_EXPECT(c, cull && draw)) return false;
+    return DVT_EXPECT(c, dv::render::share_scene(w, *cull, *draw).empty());
 }
 
 std::vector<dv::Id> strokes_of(dv::World& w) {

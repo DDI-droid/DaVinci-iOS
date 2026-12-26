@@ -89,6 +89,10 @@ dv::Id ready_board(Checks& c, MainNode& node, dvb::BoardSession& ipad);
 // The main node's program ends and starts again at the same address with another board open; nobody tells the iPad.
 void switch_board(MainNode& node, uint64_t board);
 
+std::vector<char> read_file(const std::string& path);
+// The main node shares the scene with every iPad, as davinci-node does when it starts.
+bool give_scene(Checks& c, MainNode& node);
+
 std::vector<dv::Id> strokes_of(dv::World& w);
 
 dv::input::Input touch(dv::input::Phase phase, uint32_t pointer, float x, float y, uint64_t time_ns, float pressure = -1);

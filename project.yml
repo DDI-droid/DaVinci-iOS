@@ -107,13 +107,24 @@ targets:
     platform: iOS
     sources:
       - path: Tests/UI
+      # The native tests' main node, for the app to join.
+      - path: Tests/Native/rig.cpp
+      - path: build/shaders
+        buildPhase: resources
+        optional: true
     dependencies:
       - target: DaVinci
+      - target: DaVinciNative
+      - sdk: Network.framework
+      - sdk: Metal.framework
+      - sdk: QuartzCore.framework
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ddidroid.davinci.uitests
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: DaVinci
+        SWIFT_OBJC_BRIDGING_HEADER: Tests/UI/LiveMainNode.h
+        OTHER_LDFLAGS: [$(inherited), -ldavinci_core]
   # The board session and renderer against a main node in the same process; no host app, so the C++ is linked once.
   DaVinciNativeTests:
     type: bundle.unit-test
