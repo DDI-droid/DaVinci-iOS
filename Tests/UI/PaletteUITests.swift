@@ -6,7 +6,7 @@ final class PaletteUITests: XCTestCase {
     func testAPensPopoverHasNoWayToType() throws {
         let app = try openPalette()
         try keepPicture("palette")
-        try touch(app.buttons["Pen"].firstMatch, "the black pen")
+        try touch(app.buttons["Pen"].firstMatch, "the pen")
         try wait(for: popover(in: app), "exists == true", "the pen's popover")
         try keepPicture("palette-pen")
         assertNoWayToType(app)
@@ -18,6 +18,28 @@ final class PaletteUITests: XCTestCase {
         try wait(for: popover(in: app), "exists == true", "the menu's popover")
         try keepPicture("palette-menu")
         assertNoWayToType(app)
+    }
+
+    /// The palette's time is longer than the slowest step here, and each popover stays open for longer than that time.
+    func testThePaletteStaysWhileSomethingIsOpenOverItAndHidesAfterwards() throws {
+        let longer: TimeInterval = 45
+        let app = try openPalette(leftAlone: 30)
+        let picker = try openApplesColourPicker(app)
+        XCTAssertFalse(picker.waitForNonExistence(timeout: longer), "Apple's colour picker went with the palette")
+        try keepPicture("palette-picker-after-its-time")
+        touchBeside(app)
+        try wait(for: picker, "exists == false", "the picker's end")
+
+        try touch(app.buttons["Pen"].firstMatch, "the pen")
+        let thickness = popover(in: app)
+        try wait(for: thickness, "exists == true", "the pen's popover")
+        XCTAssertFalse(thickness.waitForNonExistence(timeout: longer), "the pen's popover went with the palette")
+        touchBeside(app)
+        try wait(for: thickness, "exists == false", "the popover's end")
+
+        let eraser = app.buttons["Object Eraser"].firstMatch
+        XCTAssertTrue(eraser.exists, "the palette hid with the popover")
+        XCTAssertTrue(eraser.waitForNonExistence(timeout: longer), "the palette stayed")
     }
 
     /// A main node in the test's process says which pen it has from the app.
@@ -58,17 +80,28 @@ final class PaletteUITests: XCTestCase {
         try wait(for: status("joined", in: app), "exists == true", "the main node's board")
     }
 
-    /// The wheel's first touch may only select it. The blue is the second colour of the grid's sixth row.
-    private func pickABlueInApplesColourPicker(_ app: XCUIApplication, whileOpen check: () throws -> Void) throws {
+    /// The wheel's first touch may only select it. The picker is known by the button of its grid.
+    private func openApplesColourPicker(_ app: XCUIApplication) throws -> XCUIElement {
         let wheel = any("PKPalette-Multicolor-Swatch", in: app), grid = app.buttons["Grid"].firstMatch
         try touch(wheel, "the wheel")
         if !grid.waitForExistence(timeout: 5) { try touch(wheel, "the wheel, selected") }
         try wait(for: grid, "exists == true AND isHittable == true", "Apple's colour picker")
+        return grid
+    }
+
+    /// Closes what is open over the palette.
+    private func touchBeside(_ app: XCUIApplication) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.7)).tap()
+    }
+
+    /// The blue is the second colour of the grid's sixth row.
+    private func pickABlueInApplesColourPicker(_ app: XCUIApplication, whileOpen check: () throws -> Void) throws {
+        let grid = try openApplesColourPicker(app)
         let tab = grid.frame, cell = (app.buttons["Sliders"].firstMatch.frame.maxX - tab.minX) / 12
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: tab.minX + 1.5 * cell, dy: tab.maxY + 15 + 5.5 * cell)).tap()
         try check()
         try keepPicture("palette-picker")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.7)).tap()
+        touchBeside(app)
         try wait(for: grid, "exists == false", "the picker's end")
     }
 
@@ -83,10 +116,10 @@ final class PaletteUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
-    private func openPalette() throws -> XCUIApplication {
+    private func openPalette(leftAlone seconds: Int = 600) throws -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DAVINCI_PALETTE_SECONDS"] = "600"
+        app.launchEnvironment["DAVINCI_PALETTE_SECONDS"] = "\(seconds)"
         app.launch()
         try wait(for: app.buttons["Object Eraser"].firstMatch, "exists == true", "the palette")
         return app

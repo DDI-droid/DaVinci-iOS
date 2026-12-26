@@ -14,7 +14,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     /// The main node's pairing link, from the camera, AirDrop or a tap.
     func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
-        if let node = SceneDelegate.node(in: contexts) { pairing.join(node) }
+        if let node = SceneDelegate.node(in: contexts) { join(node) }
     }
 
     func sceneWillEnterForeground(_ scene: UIScene) {
@@ -23,6 +23,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidEnterBackground(_ scene: UIScene) {
         pairing.host?.enterBackground()
+    }
+
+    func join(_ node: MainNode) {
+        pairing.join(node)
     }
 
     /// What is still open over the old screen, such as the paste button, goes with it.
