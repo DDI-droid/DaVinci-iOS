@@ -19,25 +19,34 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
-      - name: What the core's build depends on
-        id: core
-        run: echo "commit=$(git rev-parse HEAD:Vendor/DaVinci)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v6
-        id: built
+      - uses: ./.github/actions/core
         with:
-          path: build/core/${{ matrix.sdk }}
-          key: core-${{ matrix.sdk }}-${{ steps.core.outputs.commit }}-${{ hashFiles('Tools/build-core.sh') }}
-      - uses: actions/cache@v6
-        if: steps.built.outputs.cache-hit != 'true'
-        with:
-          path: ~/openssl-apple
-          key: openssl-3.5.10-${{ matrix.sdk }}-${{ runner.arch }}-${{ hashFiles('Vendor/DaVinci/.github/apple/openssl.sh') }}
-      - name: Build the core
-        if: steps.built.outputs.cache-hit != 'true'
+          sdk: ${{ matrix.sdk }}
+
+  # testflight.yml runs from main only, so what can be checked of it without its keys is checked here.
+  testflight-checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: The workflows are valid
+        env:
+          VERSION: "1.7.12"
+          SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
         run: |
-          xcodebuild -version
-          brew install ninja
-          bash Tools/build-core.sh ${{ matrix.sdk }}
+          curl -sSL -o actionlint.tar.gz "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/actionlint_${VERSION}_linux_amd64.tar.gz"
+          echo "${SHA256}  actionlint.tar.gz" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/actionlint" && tar xzf actionlint.tar.gz -C "$RUNNER_TEMP/actionlint"
+          "$RUNNER_TEMP/actionlint/actionlint"
+      - name: An upload without its keys stops and names them
+        env:
+          ASC_KEY_ID: set
+          ASC_ISSUER_ID: set
+        run: |
+          said=$(bash Tools/need-keys.sh) && exit 1
+          echo "${said#::error::}"
+          [[ "$said" == *" lacks: ASC_PRIVATE_KEY APPLE_TEAM_ID" ]]
+          ASC_PRIVATE_KEY=set APPLE_TEAM_ID=set bash Tools/need-keys.sh
 
   # The scene shaders as the main node compiles them, for the drawing tests only: the app gets its scene from its main node.
   shaders:
@@ -86,44 +95,22 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
-
-      - name: What the core's build depends on
-        id: core
-        run: echo "commit=$(git rev-parse HEAD:Vendor/DaVinci)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v6
+      - uses: ./.github/actions/project
         with:
-          path: build/core/iphoneos
-          key: core-iphoneos-${{ steps.core.outputs.commit }}-${{ hashFiles('Tools/build-core.sh') }}
-          fail-on-cache-miss: true
+          sdk: iphoneos
 
-      - name: Toolchain
-        run: |
-          xcodebuild -version
-          brew install xcodegen
-
-      - name: Generate the Xcode project
-        run: xcodegen generate
-
-      - name: Build (unsigned)
-        run: |
-          xcodebuild \
-            -project DaVinci.xcodeproj -scheme DaVinci -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }} "DAVINCI_NODE=${{ vars.DAVINCI_NODE }}" \
-            build 2>&1 | tee build.log | grep -E "error:|warning:|Undefined symbols|referenced from|BUILD (SUCCEEDED|FAILED)" || true
-          # the filter above never fails the step, so check the result and the app's binary explicitly
-          grep -q "BUILD SUCCEEDED" build.log
-          test -f build/Build/Products/Release-iphoneos/DaVinci.app/DaVinci
+      - name: Archive (unsigned)
+        env:
+          DAVINCI_NODE: ${{ vars.DAVINCI_NODE }}
+        run: bash Tools/archive.sh ${{ github.run_number }}
 
       - name: The app has its icon and a reason for each API that Apple asks one for
-        run: python3 Tools/check-app.py build/Build/Products/Release-iphoneos/DaVinci.app build/Build/Products/Release-iphoneos/DaVinci.app.dSYM
+        run: python3 Tools/check-app.py build/DaVinci.xcarchive/Products/Applications/DaVinci.app build/DaVinci.xcarchive/dSYMs/DaVinci.app.dSYM
 
       - name: Package IPA
         run: |
           mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/DaVinci.app Payload/
+          cp -R build/DaVinci.xcarchive/Products/Applications/DaVinci.app Payload/
           zip -qry DaVinci.ipa Payload
           ls -la DaVinci.ipa
 
@@ -137,7 +124,7 @@ jobs:
         if: always()
         with:
           name: build-log
-          path: build.log
+          path: build/archive.log
 
   tests:
     needs: [core, shaders]
@@ -148,26 +135,14 @@ jobs:
         with:
           submodules: recursive
 
-      - name: What the core's build depends on
-        id: core
-        run: echo "commit=$(git rev-parse HEAD:Vendor/DaVinci)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v6
-        with:
-          path: build/core/iphonesimulator
-          key: core-iphonesimulator-${{ steps.core.outputs.commit }}-${{ hashFiles('Tools/build-core.sh') }}
-          fail-on-cache-miss: true
       - uses: actions/download-artifact@v7
         with:
           name: scene-shaders
           path: build/shaders
 
-      - name: Toolchain
-        run: |
-          xcodebuild -version
-          brew install xcodegen
-
-      - name: Generate the Xcode project
-        run: xcodegen generate
+      - uses: ./.github/actions/project
+        with:
+          sdk: iphonesimulator
 
       - name: Boot an iPad simulator
         id: sim
