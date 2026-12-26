@@ -117,6 +117,9 @@ jobs:
           grep -q "BUILD SUCCEEDED" build.log
           test -f build/Build/Products/Release-iphoneos/DaVinci.app/DaVinci
 
+      - name: The app has its icon and a reason for each API that Apple asks one for
+        run: python3 Tools/check-app.py build/Build/Products/Release-iphoneos/DaVinci.app build/Build/Products/Release-iphoneos/DaVinci.app.dSYM
+
       - name: Package IPA
         run: |
           mkdir -p Payload
