@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -73,8 +74,10 @@ struct Pixels {
         const float* p = &rgba[(size_t(board.y + kHeight / 2.0f) * kWidth + size_t(board.x + kWidth / 2.0f)) * 4];
         return {p[0], p[1], p[2], p[3]};
     }
-    bool is(dv::Vec2 board, dv::Vec4 srgb) const {
-        const dv::Vec4 got = at(board), want = working_colour(srgb);
+    bool is(dv::Vec2 board, dv::Vec4 srgb) const { return is_working(board, working_colour(srgb)); }
+    // In the working space itself: linear Display P3.
+    bool is_working(dv::Vec2 board, dv::Vec4 want) const {
+        const dv::Vec4 got = at(board);
         return std::abs(got.x - want.x) < kTolerance && std::abs(got.y - want.y) < kTolerance && std::abs(got.z - want.z) < kTolerance &&
                std::abs(got.w - want.w) < kTolerance;
     }
@@ -357,6 +360,66 @@ void draws_a_pencil_stroke_as_it_is_drawn(Checks& c) {
     stroke.finish(*ipad);
     const auto done = draw_until(c, &node, *ipad, canvas, "pencil-stroke-finished", [&](const Pixels& px) { return px.is({100, 50}, kBlack); });
     if (done) DVT_EXPECT(c, done->is({100, -50}, kPaper));
+}
+
+// With iPadOS's "Only Draw with Apple Pencil" off.
+void draws_a_line_of_one_finger_that_stays(Checks& c) {
+    using dv::input::Phase;
+    MainNode node;
+    Folder folder;
+    auto ipad = open_at_canvas_size(folder, node.endpoint());
+    Canvas canvas(c, *ipad);
+    if (!shows_a_board(c, node, *ipad, canvas, "finger-line-1-before")) return;
+    dv::input::RouterSettings settings = ipad->input_settings();
+    settings.pencil_only_draws = false;
+    ipad->set_input_settings(settings);
+    ipad->frame_shown();
+
+    constexpr int kMoves = 20;
+    const auto finger = [&](Phase phase, int sample) {
+        const float x = kWidth / 2.0f - 200 + 400.0f * float(sample) / kMoves;
+        ipad->feed(touch(phase, 1, x, kHeight / 2.0f + 100, uint64_t(sample) * kSampleGapNs), dv::input::Source::Finger);
+    };
+    finger(Phase::Down, 0);
+    for (int i = 1; i < kMoves; ++i) finger(Phase::Move, i);
+    finger(Phase::Up, kMoves);
+    if (!draw_until(c, &node, *ipad, canvas, "finger-line-2-after-the-lift",
+                    [](const Pixels& px) { return px.is({-100, 100}, kBlack) && px.is({100, 100}, kBlack) && px.is({0, 0}, kRed); })) return;
+    for (dv::World* w : {&ipad->world(), &node.world()})
+        DVT_EXPECT(c, run_until(&node, *ipad, [&] {
+            const auto strokes = strokes_of(*w);
+            return strokes.size() == 2 && std::ranges::all_of(strokes, [&](dv::Id s) { return w->get<dv::ink::Stroke>(s)->complete; });
+        }));
+}
+
+// The primaries of Display P3, which sRGB lacks, as Apple's colour picker gives them: sRGB below 0 and above 1.
+void draws_vivid_colours_as_picked(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_at_canvas_size(folder, node.endpoint());
+    Canvas canvas(c, *ipad);
+    if (!shows_a_board(c, node, *ipad, canvas, "vivid-colours-1-before")) return;
+    const struct {
+        dv::Vec4 picked, drawn;
+        float y;
+    } inks[] = {{{1.093066f, -0.226742f, -0.150135f, 1}, {1, 0, 0, 1}, -200},
+                {{-0.511605f, 1.018266f, -0.310675f, 1}, {0, 1, 0, 1}, -100},
+                {{0, 0, 1.042022f, 1}, {0, 0, 1, 1}, 200}};
+    uint32_t contact = 0;
+    for (const auto& ink : inks) {
+        dv::ink::Brush brush;
+        brush.size = 4 * kStrokeSize;
+        brush.color = ink.picked;
+        ipad->use_tool(dv::ink_input::InkTool{brush});
+        ipad->frame_shown();
+        const float y = kHeight / 2.0f + ink.y;
+        const PencilLine pencil{{kWidth / 2.0f - 200, y}, {kWidth / 2.0f + 200, y}, ++contact};
+        pencil.begin(*ipad);
+        pencil.finish(*ipad);
+    }
+    draw_until(c, &node, *ipad, canvas, "vivid-colours-2-drawn", [&](const Pixels& px) {
+        return std::ranges::all_of(inks, [&](const auto& ink) { return px.is_working({0, ink.y}, ink.drawn); });
+    });
 }
 
 } // namespace dvt
