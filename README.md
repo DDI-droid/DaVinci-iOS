@@ -66,8 +66,9 @@ git add Vendor/DaVinci
 - **Tools.** Apple's tool picker is the palette, with its colours and its colour wheel: a pen, a monoline, a marker, and an
   eraser for whole entities or parts of strokes. Each ink's colour, opacity and thickness can be chosen, and a later start
   has them again. The palette only sets the active tool on the iPad's view entity; the core's ink draws. It comes up when
-  the board opens, on a Pencil squeeze or double-tap, and from the menu, and goes away when the board is touched or 10
-  seconds after the last choice.
+  the board opens, on a Pencil squeeze or double-tap, and from the menu, and goes away when the board is touched or
+  after 10 seconds without a choice. While Apple's colour picker or a popover is open, it stays, and the 10 seconds start
+  once that closes.
 - **Drawing.** The core's renderer draws into a Metal layer in its working space (16-bit float, linear Display P3), one
   frame per display update, at the display's full rate. It uses iPadOS's low-latency mode while the Pencil is down.
 - **Background.** The app keeps stepping the board, under a background task, until the main node has saved its changes, then
