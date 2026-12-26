@@ -1,7 +1,6 @@
 name: testflight
 
-# Builds, signs and uploads the iPad app to TestFlight, for internal testers. It starts by hand, and from main only: the
-# environment has the keys and lets no other branch in. The signed app isn't kept, since this repository is public.
+# From main only, and no signed app is kept: this repository is public.
 on:
   workflow_dispatch: {}
 
@@ -26,7 +25,7 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
-          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: bash Tools/need-keys.sh
 
       - uses: ./.github/actions/project
@@ -49,7 +48,7 @@ jobs:
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: bash Tools/upload.sh
 
       - name: Delete the key's file

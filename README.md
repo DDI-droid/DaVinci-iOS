@@ -100,7 +100,7 @@ repository's environment `testflight` needs:
 | `ASC_KEY_ID`, a secret | The ID of a team key with the Admin role, from App Store Connect, Users and Access, Integrations |
 | `ASC_ISSUER_ID`, a secret | The issuer ID, on the same page |
 | `ASC_PRIVATE_KEY`, a secret | The text of that key's `.p8` file, which Apple lets you download once |
-| `APPLE_TEAM_ID`, a variable | The team ID, from developer.apple.com/account, Membership details |
+| `APPLE_TEAM_ID`, a secret | The team ID, from developer.apple.com/account, Membership details |
 
 On a Mac (CMake, Ninja and XcodeGen from Homebrew):
 
