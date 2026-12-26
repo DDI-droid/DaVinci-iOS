@@ -43,5 +43,7 @@ void draws_on_through_the_background_while_its_main_node_is_away(Checks& c);
 void shows_no_board_until_its_main_node_is_there(Checks& c);
 void draws_whichever_board_the_main_node_has_open(Checks& c);
 void draws_a_pencil_stroke_as_it_is_drawn(Checks& c);
+void draws_a_line_of_one_finger_that_stays(Checks& c);
+void draws_vivid_colours_as_picked(Checks& c);
 
 } // namespace dvt
