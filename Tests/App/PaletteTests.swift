@@ -60,6 +60,15 @@ final class PaletteTests: XCTestCase {
         XCTAssertEqual(marker.opacity, BoardTool.markerOpacity)
     }
 
+    /// Colours that sRGB lacks have values below 0 and above 1 there.
+    func testAVividColourReachesTheCoreAsPicked() {
+        let red = UIColor(displayP3Red: 1, green: 0, blue: 0, alpha: 1)
+        guard case .pen(let pen)? = BoardTool(PKInkingTool(.pen, color: red, width: 5)) else { return XCTFail("a pen is a pen") }
+        XCTAssertEqual(pen.red, 1.0931, accuracy: 0.001)
+        XCTAssertEqual(pen.green, -0.2267, accuracy: 0.001)
+        XCTAssertEqual(pen.blue, -0.1501, accuracy: 0.001)
+    }
+
     func testTheObjectEraserErasesEntitiesAndThePixelEraserCutsStrokes() {
         XCTAssertEqual(BoardTool(PKEraserTool(.vector)), .entityEraser)
         XCTAssertEqual(BoardTool(PKEraserTool(.bitmap, width: 20)), .strokeEraser(radius: 10))

@@ -119,4 +119,12 @@
     [self runScenario:dvt::draws_a_pencil_stroke_as_it_is_drawn];
 }
 
+- (void)testDrawsALineOfOneFingerThatStays {
+    [self runScenario:dvt::draws_a_line_of_one_finger_that_stays];
+}
+
+- (void)testDrawsVividColoursAsPicked {
+    [self runScenario:dvt::draws_vivid_colours_as_picked];
+}
+
 @end

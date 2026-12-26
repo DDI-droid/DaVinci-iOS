@@ -8,6 +8,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property(readonly) NSString *link;
 /// The red, green and blue of the pen the iPad draws with, as the main node has it; empty while there is none.
 @property(readonly) NSArray<NSNumber *> *pen;
+/// The colour, as `pen` has it, of each finished stroke on the main node.
+@property(readonly) NSArray<NSArray<NSNumber *> *> *strokes;
 - (void)stop;
 @end
 

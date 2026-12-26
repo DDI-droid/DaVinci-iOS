@@ -70,6 +70,22 @@ final class PaletteUITests: XCTestCase {
         try keepPicture("palette-blue-after-another-start")
     }
 
+    /// The simulator has no Pencil, and iPadOS lets a finger draw there.
+    func testALineDrawnWithAFingerStaysOnTheMainNodeInTheChosenColour() throws {
+        let node = LiveMainNode()
+        defer { node.stop() }
+        let app = try openPalette()
+        try pair(app, with: node)
+        try touch(app.buttons["Red"].firstMatch, "the red beside the tools")
+
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.35)))
+        let came = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !node.strokes.isEmpty }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [came], timeout: 30), .completed, "the line never reached the main node")
+        XCTAssertEqual(node.strokes.count, 1)
+        XCTAssertTrue(node.strokes.allSatisfy { isClose($0.map(\.doubleValue), to: [0.99, 0.19, 0.26]) }, "\(node.strokes)")
+    }
+
     private func pair(_ app: XCUIApplication, with node: LiveMainNode) throws {
         UIPasteboard.general.string = node.link
         try touch(status("no board yet", in: app), "the status")
