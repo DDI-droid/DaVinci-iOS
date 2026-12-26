@@ -17,6 +17,7 @@ The app before the v1 rewrite is archived on the `archive/pre-v1` branch.
 | `Tests/UI/` | The app touched as a person does: pairing with the paste button, the palette, and the pen and the finger's line a main node in the test's process gets from it |
 | `Tests/Native/` | The board session and renderer against a main node in the same process, over QUIC on the loopback address, drawn on the simulator's GPU |
 | `Tools/build-core.sh` | Builds the core for the iPad or the simulator with the core's own CMake |
+| `Tools/check-app.py` | Checks that a built app is for the iPad alone, and has its icon and the reasons Apple asks for |
 | `Tools/SceneShaders/` | A Linux tool that compiles the core's scene shaders for the tests' main node |
 | `Vendor/DaVinci/` | The core, as a git submodule |
 | `project.yml` | XcodeGen spec; the Xcode project is generated from it and not committed |
@@ -79,7 +80,8 @@ git add Vendor/DaVinci
 
 GitHub Actions builds an unsigned `DaVinci.ipa` on every push (`.github/workflows/build.yml`, artifact `DaVinci-ipa`), runs
 the three test bundles on an iPad simulator and checks that the key survives uninstalling the app. The drawing tests' renderings
-and screenshots of the app are the artifact `board-pictures`.
+and screenshots of the app are the artifact `board-pictures`. It also checks that the app has its icon, and that
+`App/PrivacyInfo.xcprivacy` gives a reason for each API it uses that Apple wants one for (`Tools/check-app.py`).
 
 On a Mac (CMake, Ninja and XcodeGen from Homebrew):
 
