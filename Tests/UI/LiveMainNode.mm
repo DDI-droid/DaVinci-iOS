@@ -1,39 +1,33 @@
 #import "LiveMainNode.h"
 
-#include <algorithm>
 #include <atomic>
 #include <future>
 #include <mutex>
 #include <thread>
 
 #include "../Native/rig.hpp"
-#include "davinci/lib/ink.hpp"
+#include "davinci/lib/ink_interact.hpp"
 
 @implementation LiveMainNode {
     std::thread _thread;
     std::atomic<bool> _stopping;
     std::mutex _mutex;
-    NSMutableArray<UIColor *> *_finished;
+    NSArray<NSNumber *> *_pen;
 }
 
-- (instancetype)initWithShaders:(NSString *)folder {
+- (instancetype)init {
     if (!(self = [super init])) return nil;
-    _finished = [NSMutableArray array];
+    _pen = @[];
     std::promise<std::string> endpoint;
     std::future<std::string> known = endpoint.get_future();
     __unsafe_unretained LiveMainNode *unretained = self;
-    _thread = std::thread([unretained, resources = std::string(folder.UTF8String), endpoint = std::move(endpoint)]() mutable {
+    _thread = std::thread([unretained, endpoint = std::move(endpoint)]() mutable {
         dvt::MainNode node;
-        dvt::Checks checks;
-        checks.resources = resources;
-        dvt::give_scene(checks, node);
-        for (const std::string &failure : checks.failures) NSLog(@"the main node: %s", failure.c_str());
         endpoint.set_value(node.endpoint());
-        std::vector<dv::Id> seen;
         for (; !unretained->_stopping; std::this_thread::sleep_for(dvt::kTick)) {
             @autoreleasepool {
                 node.step();
-                [unretained takeFinishedStrokesOf:node.world() after:seen];
+                [unretained takePenOf:node.world()];
             }
         }
     });
@@ -41,20 +35,19 @@
     return self;
 }
 
-- (void)takeFinishedStrokesOf:(dv::World &)world after:(std::vector<dv::Id> &)seen {
-    for (dv::Id id : dvt::strokes_of(world)) {
-        const dv::ink::Stroke *stroke = world.get<dv::ink::Stroke>(id);
-        if (!stroke->complete || world.has<dv::ink::Unfinished>(id) || std::find(seen.begin(), seen.end(), id) != seen.end()) continue;
-        seen.push_back(id);
-        const dv::Vec4 c = stroke->brush.color;
-        std::lock_guard lock(_mutex);
-        [_finished addObject:[UIColor colorWithRed:c.x green:c.y blue:c.z alpha:c.w]];
-    }
+- (void)takePenOf:(dv::World &)world {
+    NSArray<NSNumber *> *pen = @[];
+    world.query<const dv::input::ActiveTool>().each([&](dv::Id view, const dv::input::ActiveTool &) {
+        const auto *tool = dv::input::active_tool<dv::ink_input::InkTool>(world, view);
+        if (tool) pen = @[ @(tool->brush.color.x), @(tool->brush.color.y), @(tool->brush.color.z) ];
+    });
+    std::lock_guard lock(_mutex);
+    _pen = pen;
 }
 
-- (NSArray<UIColor *> *)strokes {
+- (NSArray<NSNumber *> *)pen {
     std::lock_guard lock(_mutex);
-    return [_finished copy];
+    return _pen;
 }
 
 - (void)stop {

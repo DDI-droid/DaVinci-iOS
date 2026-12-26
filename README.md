@@ -14,7 +14,7 @@ The app before the v1 rewrite is archived on the `archive/pre-v1` branch.
 | `Native/` | The iPad's C++: the board session (world, library, QUIC, tree sync) and the board renderer |
 | `Bridge/` | Plain C++ classes Swift calls (with a module map), so Swift never imports the core's template headers |
 | `Tests/App/` | Swift tests hosted by the app: the Keychain key, pairing links, finding the main node, files, lifecycle, the palette, touch translation |
-| `Tests/UI/` | The app touched as a person does: pairing with the paste button, the palette, strokes in the chosen colour on a main node in the test's process |
+| `Tests/UI/` | The app touched as a person does: pairing with the paste button, the palette, and the pen a main node in the test's process gets from it |
 | `Tests/Native/` | The board session and renderer against a main node in the same process, over QUIC on the loopback address, drawn on the simulator's GPU |
 | `Tools/build-core.sh` | Builds the core for the iPad or the simulator with the core's own CMake |
 | `Tools/SceneShaders/` | A Linux tool that compiles the core's scene shaders for the tests' main node |

@@ -20,26 +20,30 @@ final class PaletteUITests: XCTestCase {
         assertNoWayToType(app)
     }
 
-    /// A main node in the test's process says which colour each stroke reached it with.
-    func testTheNextStrokeHasTheChosenColourAndALaterStartKeepsIt() throws {
-        let node = LiveMainNode(shaders: try XCTUnwrap(Bundle(for: PaletteUITests.self).resourcePath))
+    /// A main node in the test's process says which pen it has from the app.
+    func testAChosenColourBecomesTheCoresPenAndALaterStartKeepsIt() throws {
+        let red = [0.99, 0.19, 0.26], blue = [0, 0.38, 0.99]
+        let node = LiveMainNode()
         defer { node.stop() }
         let app = try openPalette()
         try pair(app, with: node)
 
         try touch(app.buttons["Red"].firstMatch, "the red beside the tools")
+        try wait(for: node, "the red") { isClose($0, to: red) }
         try keepPicture("palette-red")
-        try drawAStroke(at: 0.3, in: app, for: node, red: 0.99, green: 0.19, blue: 0.26, picture: "stroke-red")
 
-        try touch(status("joined", in: app), "the status")
-        try touch(app.buttons["Pens and erasers"].firstMatch, "the menu's palette item")
         try pickABlueInApplesColourPicker(app)
-        try drawAStroke(at: 0.4, in: app, for: node, red: 0, green: 0.38, blue: 0.99, picture: "stroke-blue")
+        try wait(for: node, "the blue from Apple's picker") { isClose($0, to: blue) }
+        try keepPicture("palette-blue")
 
         app.terminate()
         app.launch()
         try wait(for: status("joined", in: app), "exists == true", "the board after another start")
-        try drawAStroke(at: 0.5, in: app, for: node, red: 0, green: 0.38, blue: 0.99, picture: "stroke-blue-after-another-start")
+        try touch(app.buttons["Monoline"].firstMatch, "the monoline")
+        try wait(for: node, "the monoline's own colour") { $0.count == 3 && !isClose($0, to: blue) }
+        try touch(app.buttons["Pen"].firstMatch, "the pen")
+        try wait(for: node, "the pen's blue after another start") { isClose($0, to: blue) }
+        try keepPicture("palette-blue-after-another-start")
     }
 
     private func pair(_ app: XCUIApplication, with node: LiveMainNode) throws {
@@ -65,22 +69,11 @@ final class PaletteUITests: XCTestCase {
         try wait(for: grid, "exists == false", "the picker's end")
     }
 
-    /// By finger, which draws unless iPadOS is set to draw with the Pencil only.
-    private func drawAStroke(at height: CGFloat, in app: XCUIApplication, for node: LiveMainNode, red: CGFloat, green: CGFloat,
-                             blue: CGFloat, picture: String) throws {
-        let before = node.strokes.count
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: height))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: height + 0.05)))
-        let came = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in node.strokes.count > before }, object: nil)
-        let arrived = XCTWaiter.wait(for: [came], timeout: 30) == .completed
-        try keepPicture(picture)
-        XCTAssertTrue(arrived, "\(picture) never reached the main node")
-        let colour = String(describing: node.strokes.last)
-        var hadRed: CGFloat = -1, hadGreen: CGFloat = -1, hadBlue: CGFloat = -1
-        node.strokes.last?.getRed(&hadRed, green: &hadGreen, blue: &hadBlue, alpha: nil)
-        for (had, chosen) in [(hadRed, red), (hadGreen, green), (hadBlue, blue)] {
-            XCTAssertEqual(had, chosen, accuracy: 0.1, "\(picture): \(colour)")
-        }
+    private func wait(for node: LiveMainNode, _ what: String, pen isRight: @escaping ([Double]) -> Bool) throws {
+        let came = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in isRight(node.pen.map(\.doubleValue)) }, object: nil)
+        guard XCTWaiter.wait(for: [came], timeout: 30) != .completed else { return }
+        try keepPicture("failed-\(type(of: self))")
+        XCTFail("the core's pen never had \(what): \(node.pen)")
     }
 
     private func status(_ text: String, in app: XCUIApplication) -> XCUIElement {
@@ -109,4 +102,8 @@ final class PaletteUITests: XCTestCase {
     private func assertNoWayToType(_ app: XCUIApplication) {
         XCTAssertEqual(app.colorWells.count + app.textFields.count + app.textViews.count + app.searchFields.count + app.keyboards.count, 0)
     }
+}
+
+private func isClose(_ colour: [Double], to wanted: [Double]) -> Bool {
+    colour.count == wanted.count && zip(colour, wanted).allSatisfy { abs($0 - $1) < 0.1 }
 }

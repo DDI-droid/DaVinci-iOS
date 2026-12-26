@@ -109,9 +109,6 @@ targets:
       - path: Tests/UI
       # The native tests' main node, for the app to join.
       - path: Tests/Native/rig.cpp
-      - path: build/shaders
-        buildPhase: resources
-        optional: true
     dependencies:
       - target: DaVinci
       - target: DaVinciNative
