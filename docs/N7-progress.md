@@ -35,7 +35,7 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 - When the main node has another board open, the new session dials the address in use, not the one given: that one may be dead while another of the main node's addresses works (row 35). Test `another_board_opens_at_the_address_in_use_when_the_known_one_is_dead`.
 - An address found over Bonjour is dialed while the app runs and never saved: it holds on that network only. The saved address changes only from a pairing link.
 - `QuicStack::unpause()` can fail only on an address the stack listens on, and the app listens on none, so `resume()` does not try it again. Its dials open their own sockets and retry by themselves.
-- Pinned to DaVinci `main` 14cb816, where step 2 merged as PR 35. Its tree is that of `pi/N7` 6ade542, which was green (ci 51571805573, quic 51571805525). Its network version is 2, so an older main node turns the app away and the status says why.
+- Pinned to DaVinci `main` 678652d (ci 51918839468 and quic 51918839433 green), which adds faster turns and queries to 14cb816, where step 2 merged as PR 35. The tree of 14cb816 is that of `pi/N7` 6ade542, which was green (ci 51571805573, quic 51571805525). The network version is 2, so an older main node turns the app away and the status says why.
 
 ## Last round, with the core on `main`
 
@@ -49,7 +49,7 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 - Apple's palette stays as it is, with its colours and its wheel (user, 12-26: "keep apples with the wheel"). It replaces "remove the wheel" of 12-24. The seven tools with fixed colours are gone: `allowsColorSelection = false` left the colours and the wheel in place, and a second touch on the wheel still opened Apple's colour picker (run 51610755560).
 - That picker has number fields, so it is the one place in the app where a keyboard can come up. The user knows and chose it. The app itself adds no way to type.
 - Each choice in the palette or the picker starts the 10 seconds before it hides over. PencilKit doesn't say that its picker is open: it is in a window of its own, which the app can't reach. So the palette still hides from someone who has it open for 10 seconds without choosing anything.
-- `testAChosenColourBecomesTheCoresPenAndALaterStartKeepsIt` runs the native tests' main node in the UI test's process (`Tests/UI/LiveMainNode`). The app pairs with it, and the main node says which pen it has: a colour touched beside the tools, one from Apple's picker, and that one again after another start. That a Pencil stroke has the pen's colour is `the_palettes_tool_is_used_and_kept_once`.
+- `testAChosenColourBecomesTheCoresPenAndALaterStartKeepsIt` runs the native tests' main node in the UI test's process (`Tests/UI/LiveMainNode`). The app pairs with it, and the main node says which pen it has: a colour touched beside the tools, one from Apple's picker while the picker is still open, and that one again after another start. That a Pencil stroke has the pen's colour is `the_palettes_tool_is_used_and_kept_once`.
 - OPEN, in the core: by its code, a line drawn with one finger is deleted when the finger lifts. It shows only where "Only Draw with Apple Pencil" is off; the Pencil isn't affected. For a finger, `Navigate` and `InkStroke` are both in the arena, neither accepts, and at the lift `Arena::sweep` takes the first one, `Navigate`, so `InkStroke::lost` deletes the stroke (`routing.cpp`, `interact.cpp`, `ink_interact.cpp`, the same at 14cb816 and 678652d). Found when a UI test's finger line never reached the main node (run 51919888750). No core test of it has run yet. The core's own finger test never lifts a lone finger. Until it is fixed the UI tests can't draw: they have no Pencil.
 - iPadOS 18 is the minimum (user, 12-24). The low-latency Pencil mode needs it. The branches for 17 are gone from `Palette`, `FrameLink` and `TouchInput`. `Vendor/DaVinci/.github/apple/openssl.sh` still builds OpenSSL for 17.0 and later, which 18 can use.
 - A pairing link opened while the paste button is open closes it and then replaces the old screen (`SceneDelegate.show`).
@@ -70,6 +70,7 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 - Green on 17c1074 (run 51128193310), on `pi/N7` 8491e76, with that fix; reviewed clean.
 - Green on a486e97 (run 51589211307), on DaVinci `main` 14cb816, 59 tests; reviewed clean.
 - Red on b2a6ba1 (run 51610755560), same pin: 66 tests passed, and the one that said the colour wheel does nothing failed.
+- Green on e2e1c20 (run 51922839916), same pin, 66 tests, with Apple's colours and wheel.
 - PR 2 is open to `main`.
 
 ## Next

@@ -32,8 +32,10 @@ final class PaletteUITests: XCTestCase {
         try wait(for: node, "the red") { isClose($0, to: red) }
         try keepPicture("palette-red")
 
-        try pickABlueInApplesColourPicker(app)
-        try wait(for: node, "the blue from Apple's picker") { isClose($0, to: blue) }
+        // It comes while the picker is open, so each choice starts the palette's wait over.
+        try pickABlueInApplesColourPicker(app) {
+            try wait(for: node, "the blue from Apple's picker") { isClose($0, to: blue) }
+        }
         try keepPicture("palette-blue")
 
         app.terminate()
@@ -57,13 +59,14 @@ final class PaletteUITests: XCTestCase {
     }
 
     /// The wheel's first touch may only select it. The blue is the second colour of the grid's sixth row.
-    private func pickABlueInApplesColourPicker(_ app: XCUIApplication) throws {
+    private func pickABlueInApplesColourPicker(_ app: XCUIApplication, whileOpen check: () throws -> Void) throws {
         let wheel = any("PKPalette-Multicolor-Swatch", in: app), grid = app.buttons["Grid"].firstMatch
         try touch(wheel, "the wheel")
         if !grid.waitForExistence(timeout: 5) { try touch(wheel, "the wheel, selected") }
         try wait(for: grid, "exists == true AND isHittable == true", "Apple's colour picker")
         let tab = grid.frame, cell = (app.buttons["Sliders"].firstMatch.frame.maxX - tab.minX) / 12
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: tab.minX + 1.5 * cell, dy: tab.maxY + 15 + 5.5 * cell)).tap()
+        try check()
         try keepPicture("palette-picker")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.7)).tap()
         try wait(for: grid, "exists == false", "the picker's end")
