@@ -25,18 +25,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         pairing.host?.enterBackground()
     }
 
+    /// What is still open over the screen, such as the paste button, closes first.
     func join(_ node: MainNode) {
-        pairing.join(node)
+        guard let screen = window?.rootViewController, screen.presentedViewController != nil else { return pairing.join(node) }
+        screen.dismiss(animated: false) { [weak self] in self?.pairing.join(node) }
     }
 
-    /// What is still open over the old screen, such as the paste button, goes with it.
     func show(_ opened: Pairing.Opened?) {
-        let screen = BoardViewController(opened: opened) { [weak self] node in self?.pairing.join(node) }
-        guard let old = window?.rootViewController, old.presentedViewController != nil else {
-            window?.rootViewController = screen
-            return
-        }
-        old.dismiss(animated: false) { [weak window] in window?.rootViewController = screen }
+        window?.rootViewController = BoardViewController(opened: opened) { [weak self] node in self?.join(node) }
     }
 
     private static func node(in contexts: Set<UIOpenURLContext>) -> MainNode? {

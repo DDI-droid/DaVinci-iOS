@@ -55,7 +55,7 @@ final class SceneDelegateTests: XCTestCase {
 
         delegate.join(try HostedBoard.unanswered(port: 10))
         XCTAssertTrue(wait { screen.presentedViewController == nil }, "the paste button stayed")
+        XCTAssertTrue(wait { delegate.pairing.host?.node.address == "127.0.0.1:10" })
         XCTAssertTrue(window.rootViewController === screen)
-        XCTAssertEqual(delegate.pairing.host?.node.address, "127.0.0.1:10")
     }
 }
