@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Checks that a built app has what App Store Connect turns an upload away without: its icon, and in its privacy file a reason
-for each API on Apple's list that it uses. Says which of them it uses, for which reason, and which functions call them.
+"""Checks that a built app is for the iPad alone and has what App Store Connect turns an upload away without: its icon, and in
+its privacy file a reason for each API on Apple's list that it uses. Says which it uses, for which reason, and who calls them.
 
 check-app.py DaVinci.app DaVinci.app.dSYM"""
 import json
@@ -25,6 +25,7 @@ LISTED = {
     "NSPrivacyAccessedAPICategoryUserDefaults": "_OBJC_CLASS_$_NSUserDefaults",
 }
 ICON_PIXELS = 1024
+IPAD = 2
 
 app, dsym = map(pathlib.Path, sys.argv[1:])
 info = plistlib.loads((app / "Info.plist").read_bytes())
@@ -42,7 +43,7 @@ def last_words(*command):
 def callers(symbol, code):
     calls = [line.split()[0] for line in code if line.endswith("symbol stub for: " + symbol)]
     dwarf = dsym / "Contents/Resources/DWARF" / binary.name
-    return sorted(set(lines("atos", "-o", dwarf, "-arch", "arm64", *calls))) if calls else []
+    return sorted({caller.split(" (in ")[0] for caller in lines("atos", "-o", dwarf, "-arch", "arm64", *calls)}) if calls else []
 
 
 def has_icon():
@@ -60,6 +61,8 @@ messages = last_words("otool", "-v", "-s", "__TEXT", "__objc_methname", binary)
 code = lines("otool", "-tV", binary)
 
 problems = []
+if info["UIDeviceFamily"] != [IPAD]:
+    problems.append("the app is not for the iPad alone")
 if not has_icon():
     problems.append(f"no icon of {ICON_PIXELS} pixels in the app")
 if not privacy.exists():
@@ -69,8 +72,7 @@ if not linked or not messages or not code:
 for category, names in LISTED.items():
     used = sorted((linked | messages) & set(names.split()))
     for name in used:
-        print(f"{name}: {category}, {' '.join(reasons.get(category, [])) or 'no reason'}")
-        print("".join(f"    {caller}\n" for caller in callers(name, code)), end="")
+        print(f"{name}: {category}, {' '.join(reasons.get(category, [])) or 'no reason'}; called by {', '.join(callers(name, code)) or 'unknown'}")
     if used and not reasons.get(category):
         problems.append(f"no reason in the privacy file for {category}, used by {' '.join(used)}")
     if category in reasons and not used:

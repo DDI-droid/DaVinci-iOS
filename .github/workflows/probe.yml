@@ -34,10 +34,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
-      - name: xcodebuild's help
-        run: |
-          xcodebuild -version
-          xcodebuild -help
       - uses: ./.github/actions/project
         with:
           sdk: iphoneos
@@ -52,9 +48,22 @@ jobs:
           ls -la $APP
           plutil -p $APP/Info.plist
           codesign -dvv $APP 2>&1 || true
-          nm -u $APP/DaVinci
-          otool -tV $APP/DaVinci | grep "symbol stub for" | head -5
-          xcrun assetutil --info $APP/Assets.car | head -80 || true
+          xcrun assetutil --info $APP/Assets.car 
       - name: Check the app
         if: always()
         run: python3 Tools/check-app.py build/DaVinci.xcarchive/Products/Applications/DaVinci.app build/DaVinci.xcarchive/dSYMs/DaVinci.app.dSYM
+      # Made here and thrown away: it shows that Xcode takes the options and stops only where Apple asks who this is.
+      - name: Export with a key Apple does not know
+        if: always()
+        env:
+          ASC_KEY_ID: AAAAAAAAAA
+          ASC_ISSUER_ID: 00000000-0000-0000-0000-000000000000
+          APPLE_TEAM_ID: AAAAAAAAAA
+        run: |
+          umask 077
+          openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -out "$RUNNER_TEMP/asc-key.p8"
+          plutil -insert teamID -string "$APPLE_TEAM_ID" -o build/export-options.plist Tools/export-options.plist
+          plutil -p build/export-options.plist
+          xcodebuild -exportArchive -archivePath build/DaVinci.xcarchive \
+            -exportOptionsPlist build/export-options.plist -exportPath build/export -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc-key.p8" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
