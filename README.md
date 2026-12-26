@@ -14,7 +14,7 @@ The app before the v1 rewrite is archived on the `archive/pre-v1` branch.
 | `Native/` | The iPad's C++: the board session (world, library, QUIC, tree sync) and the board renderer |
 | `Bridge/` | Plain C++ classes Swift calls (with a module map), so Swift never imports the core's template headers |
 | `Tests/App/` | Swift tests hosted by the app: the Keychain key, pairing links, finding the main node, files, lifecycle, the palette, touch translation |
-| `Tests/UI/` | The app touched as a person does: pairing with the paste button, the palette, and the pen a main node in the test's process gets from it |
+| `Tests/UI/` | The app touched as a person does: pairing with the paste button, the palette, and the pen and the finger's line a main node in the test's process gets from it |
 | `Tests/Native/` | The board session and renderer against a main node in the same process, over QUIC on the loopback address, drawn on the simulator's GPU |
 | `Tools/build-core.sh` | Builds the core for the iPad or the simulator with the core's own CMake |
 | `Tools/SceneShaders/` | A Linux tool that compiles the core's scene shaders for the tests' main node |
@@ -61,14 +61,14 @@ git add Vendor/DaVinci
   colour picker, behind the palette's colour wheel, which has number fields. The board view reads every coalesced sample
   (predicted ones marked as preview only), Pencil hover, double-tap and squeeze, and the final values of estimated Pencil
   samples, and feeds the core's router, which runs the library's recognizers. Contact numbers carry the launch's number,
-  so none repeats on the iPad. The system's "Only Draw with Apple Pencil" setting feeds the router's setting of the same
-  name.
+  so none repeats on the iPad. With the system's "Only Draw with Apple Pencil" setting on, one finger pans the board. With it
+  off, one finger draws, and its line stays when the finger lifts. Two fingers pan and zoom either way.
 - **Tools.** Apple's tool picker is the palette, with its colours and its colour wheel: a pen, a monoline, a marker, and an
   eraser for whole entities or parts of strokes. Each ink's colour, opacity and thickness can be chosen, and a later start
-  has them again. The palette only sets the active tool on the iPad's view entity; the core's ink draws. It comes up when
-  the board opens, on a Pencil squeeze or double-tap, and from the menu, and goes away when the board is touched or
-  after 10 seconds without a choice. While Apple's colour picker or a popover is open, it stays, and the 10 seconds start
-  once that closes.
+  has them again. A vivid colour from the wheel, one that Display P3 has and sRGB lacks, is drawn as picked. The palette
+  only sets the active tool on the iPad's view entity; the core's ink draws. It comes up when the board opens, on a Pencil
+  squeeze or double-tap, and from the menu, and goes away when the board is touched or after 10 seconds without a choice.
+  While Apple's colour picker or a popover is open, it stays, and the 10 seconds start once that closes.
 - **Drawing.** The core's renderer draws into a Metal layer in its working space (16-bit float, linear Display P3), one
   frame per display update, at the display's full rate. It uses iPadOS's low-latency mode while the Pencil is down.
 - **Background.** The app keeps stepping the board, under a background task, until the main node has saved its changes, then
