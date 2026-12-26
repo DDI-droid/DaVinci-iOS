@@ -32,11 +32,30 @@ final class SceneDelegateTests: XCTestCase {
         }
         XCTAssertTrue(wait { asking is PasteLinkViewController && asking?.viewIfLoaded?.window != nil && asking?.isBeingPresented == false })
 
-        try autoreleasepool { delegate.pairing.join(try HostedBoard.unanswered()) }
-        XCTAssertNotNil(delegate.pairing.host)
+        try autoreleasepool { delegate.join(try HostedBoard.unanswered()) }
+        XCTAssertTrue(wait { delegate.pairing.host != nil })
         XCTAssertTrue(wait { unpaired == nil }, "the old screen stayed; the paste button stayed: \(asking != nil)")
         XCTAssertTrue(wait { asking == nil })
         XCTAssertNotNil(window.rootViewController as? BoardViewController)
         XCTAssertNil(window.rootViewController?.presentedViewController)
+    }
+
+    func testALinkForTheSameMainNodeClosesThePasteButtonAndKeepsTheScreen() throws {
+        let rig = try HostedBoard("scene-same-node-tests")
+        defer { rig.remove() }
+        let delegate = SceneDelegate()
+        let window = try openWindow(showing: nil)
+        defer { window.isHidden = true }
+        delegate.window = window
+        delegate.pairing = Pairing(saved: SavedMainNode(service: rig.service), open: rig.open, show: { [unowned delegate] in delegate.show($0) })
+        delegate.pairing.start(link: try HostedBoard.unanswered(), bundled: nil)
+        let screen = try XCTUnwrap(window.rootViewController as? BoardViewController)
+        screen.askForLink()
+        XCTAssertTrue(wait { screen.presentedViewController?.viewIfLoaded?.window != nil && screen.presentedViewController?.isBeingPresented == false })
+
+        delegate.join(try HostedBoard.unanswered(port: 10))
+        XCTAssertTrue(wait { screen.presentedViewController == nil }, "the paste button stayed")
+        XCTAssertTrue(window.rootViewController === screen)
+        XCTAssertEqual(delegate.pairing.host?.node.address, "127.0.0.1:10")
     }
 }
