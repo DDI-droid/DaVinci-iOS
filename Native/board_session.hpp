@@ -61,6 +61,8 @@ public:
     bool suspended() const { return suspended_; }
     // The same main node, found at another "host:port"; its key stays the one the connection must prove.
     void set_address(const std::string& address);
+    // The code of another pairing link of this main node, 32 hex digits.
+    void pair(const std::string&) {}
     // Where the main node is dialed: the address given, or the one in use when it opened another board.
     const std::string& address() const { return address_; }
 

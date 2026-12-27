@@ -20,7 +20,7 @@ final class PairingTests: XCTestCase {
         XCTAssertNil(pairing.host)
 
         let node = try HostedBoard.unanswered()
-        pairing.join(node)
+        pairing.join(PairingLink(node: node))
         XCTAssertEqual(pairing.host?.node, node)
         XCTAssertEqual(try SavedMainNode(service: rig.service).load(), node)
     }
@@ -29,7 +29,7 @@ final class PairingTests: XCTestCase {
         let rig = try HostedBoard("pairing-order-tests")
         defer { rig.remove() }
         let bundled = try HostedBoard.unanswered(key: "11"), linked = try HostedBoard.unanswered(key: "22")
-        for (link, expected) in [(nil, bundled), (linked, linked), (nil, linked)] {
+        for (link, expected) in [(nil, bundled), (PairingLink(node: linked), linked), (nil, linked)] {
             let launch = makePairing(rig)
             launch.start(link: link, bundled: bundled)
             XCTAssertEqual(launch.host?.node, expected)
@@ -41,18 +41,40 @@ final class PairingTests: XCTestCase {
         let rig = try HostedBoard("pairing-switch-tests")
         defer { rig.remove() }
         let pairing = makePairing(rig)
-        pairing.start(link: try HostedBoard.unanswered(), bundled: nil)
+        pairing.start(link: PairingLink(node: try HostedBoard.unanswered()), bundled: nil)
         let first = try XCTUnwrap(pairing.host)
 
-        pairing.join(try HostedBoard.unanswered(port: 10))
+        pairing.join(PairingLink(node: try HostedBoard.unanswered(port: 10)))
         XCTAssertTrue(pairing.host === first)
         XCTAssertEqual(first.node.address, "127.0.0.1:10")
         XCTAssertEqual(try SavedMainNode(service: rig.service).load(), first.node)
         XCTAssertEqual(shown.count, 1)
 
-        pairing.join(try HostedBoard.unanswered(key: "cd"))
+        pairing.join(PairingLink(node: try HostedBoard.unanswered(key: "cd")))
         XCTAssertFalse(pairing.host === first)
         XCTAssertTrue(first.isSuspended)
         XCTAssertEqual(shown.count, 2)
+    }
+
+    /// The board opens with the first link's code, and gets the second's while it is open.
+    func testALinksCodeIsNeitherSavedNorShown() throws {
+        let rig = try HostedBoard("pairing-code-tests"), code = String(repeating: "1f", count: 16)
+        defer { rig.remove() }
+        let pairing = makePairing(rig)
+        for port in [9, 10] {
+            let node = try HostedBoard.unanswered(port: port)
+            pairing.join(PairingLink(node: node, code: code))
+            let host = try XCTUnwrap(pairing.host), screen = BoardViewController(opened: .success(host)) { _ in }
+            XCTAssertTrue(wait {
+                host.displayTick()
+                return host.problem.contains(node.address)
+            }, host.problem)
+            XCTAssertFalse(screen.statusText.contains(code), screen.statusText)
+            let saved = try XCTUnwrap(Keychain(service: rig.service).read(SavedMainNode.account))
+            XCTAssertEqual(String(decoding: saved, as: UTF8.self), node.endpoint)
+        }
+        let files = try XCTUnwrap(FileManager.default.enumerator(at: rig.files.root, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }
+        XCTAssertFalse(files.isEmpty)
+        for file in files where !file.hasDirectoryPath { XCTAssertNil(try Data(contentsOf: file).range(of: Data(code.utf8)), file.path) }
     }
 }

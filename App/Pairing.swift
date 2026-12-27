@@ -20,7 +20,7 @@ final class Pairing {
     }
 
     /// At launch: the link that started the app, or the main node it was paired with, or the one its build names.
-    func start(link: MainNode?, bundled: MainNode? = SavedMainNode.fromBundle()) {
+    func start(link: PairingLink?, bundled: MainNode? = SavedMainNode.fromBundle()) {
         if let link { return join(link) }
         do {
             guard let node = try saved.load() ?? bundled else { return show(nil) }
@@ -30,7 +30,8 @@ final class Pairing {
         }
     }
 
-    func join(_ node: MainNode) {
+    func join(_ link: PairingLink) {
+        let node = link.node
         if let host, host.node.key == node.key { return host.move(to: node.address) }
         do {
             try saved.save(node)

@@ -4,8 +4,14 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// A main node the app can join, with an empty board: it runs in the UI test's process, on a thread of its own.
 @interface LiveMainNode : NSObject
-/// What pairs an iPad with it.
+/// What pairs an iPad with it; one with a list lets an iPad that isn't on it in only by `linkWithCode`.
 @property(readonly) NSString *link;
+/// One that lets everyone in, or only the devices on its list, as DaVinci's own does.
+- (instancetype)initWithList:(BOOL)list;
+/// What `davinci-node pair` shows: a pairing link with a new code, which lets one device in.
+- (NSString *)linkWithCode;
+/// As `davinci-node unpair` does, for every device on its list.
+- (void)unpairAll;
 /// The red, green and blue of the pen the iPad draws with, as the main node has it; empty while there is none.
 @property(readonly) NSArray<NSNumber *> *pen;
 /// The colour, as `pen` has it, of each finished stroke on the main node.

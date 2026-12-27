@@ -5,14 +5,14 @@ final class BoardViewController: UIViewController {
     static let unpaired = "Open the pairing link your main node prints, or scan its QR code with the camera."
 
     private let opened: Pairing.Opened?
-    private let pair: @MainActor (MainNode) -> Void
+    private let pair: @MainActor (PairingLink) -> Void
     private let status = UIButton(type: .system)
     private var touchInput: TouchInput?
     private(set) var palette: Palette?
     private var frameLink: FrameLink?
 
     /// `opened` is nil while this iPad is not paired.
-    init(opened: Pairing.Opened?, pair: @escaping @MainActor (MainNode) -> Void) {
+    init(opened: Pairing.Opened?, pair: @escaping @MainActor (PairingLink) -> Void) {
         self.opened = opened
         self.pair = pair
         super.init(nibName: nil, bundle: nil)
@@ -125,7 +125,7 @@ final class BoardViewController: UIViewController {
     }
 
     func pair(withText text: String) {
-        if let node = MainNode(text) { return pair(node) }
+        if let link = PairingLink(text) { return pair(link) }
         let alert = UIAlertController(title: "Not a pairing link", message: "It starts with davinci://join and holds the main node's address and key.", preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
         present(alert, animated: true)

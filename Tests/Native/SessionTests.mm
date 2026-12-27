@@ -99,6 +99,26 @@
     [self runScenario:dvt::a_key_is_read_back_and_named_by_its_hash];
 }
 
+- (void)testALinksCodeLetsTheIPadInOnceAndIsThenForgotten {
+    [self runScenario:dvt::a_links_code_lets_the_ipad_in_once_and_is_then_forgotten];
+}
+
+- (void)testTurnedAwayItSaysHowToPairAndTriesOnUntilItIsLetIn {
+    [self runScenario:dvt::turned_away_it_says_how_to_pair_and_tries_on_until_it_is_let_in];
+}
+
+- (void)testTakenOffTheListANewCodeLetsItInAgain {
+    [self runScenario:dvt::taken_off_the_list_a_new_code_lets_it_in_again];
+}
+
+- (void)testTakenOffInTheBackgroundTheCodeItComesBackWithLetsItIn {
+    [self runScenario:dvt::taken_off_in_the_background_the_code_it_comes_back_with_lets_it_in];
+}
+
+- (void)testANewCodeWhileItIsStillPairedLosesNothing {
+    [self runScenario:dvt::a_new_code_while_it_is_still_paired_loses_nothing];
+}
+
 - (void)testDrawsWhatTheMainNodeMakesWithItsSceneOverTheBoardsBackground {
     [self runScenario:dvt::draws_what_the_main_node_makes_with_its_scene_over_the_boards_background];
 }

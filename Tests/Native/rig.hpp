@@ -1,6 +1,8 @@
 #pragma once
 #include <chrono>
 #include <memory>
+#include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 
@@ -36,10 +38,30 @@ struct Folder {
     Folder& operator=(const Folder&) = delete;
 };
 
+// The devices a main node lets in, as node/pairing.cpp keeps them, but in memory.
+class PairedList final : public dv::net::PairedDevices {
+public:
+    bool has(const std::string& key) const override;
+    bool expects_one() const override;
+    bool refresh() override { return true; }
+    bool pair(const std::string& key, dv::MachineKind kind, const dv::net::PairingCode& code) override;
+    // This code, 32 hex digits, lets one more device in.
+    void expect(const std::string& code);
+    void add(const std::string& key);
+    void clear();
+
+private:
+    mutable std::mutex lock_;
+    std::set<std::string> keys_;
+    std::string code_;
+};
+
 // The main node as DaVinci's node/main.cpp sets it up: it saves its world, pairs machines and keeps each one's tree.
 class MainNode {
 public:
+    // Without a list it lets every machine in.
     explicit MainNode(std::string key = {}, const std::string& listen = "127.0.0.1:0");
+    explicit MainNode(PairedList& paired);
     ~MainNode() { stop(); }
     // With this board open, from its save when it has one; the key is the same whichever board it is.
     void start(const std::string& listen, uint64_t board = kFirstBoard);
@@ -56,6 +78,7 @@ public:
 private:
     Folder folder_;
     std::string key_;
+    PairedList* paired_ = nullptr;
     std::unique_ptr<dv::World> world_;
     std::unique_ptr<dv::net::QuicStack> stack_;
     std::unique_ptr<dv::net::Network> network_;
