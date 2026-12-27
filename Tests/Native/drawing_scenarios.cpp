@@ -457,7 +457,7 @@ void draws_last_in_a_step_when_its_changes_are_sent(Checks& c) {
     dv::World& w = ipad->world();
     DVT_EXPECT(c, w.has_system("dv.render"));
     std::string ran;
-    for (const std::string name : {"dv.payloads", "dv.text.changed", "dv.derive", "dv.sync.send", "dv.scene"}) {
+    for (const std::string name : {"dv.payloads", "dv.text.changed", "dv.derive", "dv.sync.send", "dv.send_events", "dv.scene"}) {
         if (!DVT_EXPECT(c, w.has_system(name))) return;
         w.system_after(name, "test.after." + name, [&ran, name](dv::World&) { ran += name + " "; });
     }
@@ -465,7 +465,7 @@ void draws_last_in_a_step_when_its_changes_are_sent(Checks& c) {
         ran += "dv.render";
         return dvb::BoardRenderer::Frame{};
     });
-    if (ran != "dv.payloads dv.text.changed dv.derive dv.sync.send dv.scene dv.render") c.failures.push_back("Publish ran " + ran);
+    if (ran != "dv.payloads dv.text.changed dv.derive dv.sync.send dv.send_events dv.scene dv.render") c.failures.push_back("Publish ran " + ran);
 }
 
 void draws_nothing_while_dv_render_is_off_and_the_board_goes_on(Checks& c) {

@@ -13,6 +13,7 @@
 #include "davinci/lib/machines.hpp"
 #include "davinci/lib/media.hpp"
 #include "davinci/lib/text.hpp"
+#include "davinci/lib/wires.hpp"
 #include "network_setup.hpp"
 #include "pictures.hpp"
 #include "rig.hpp"
@@ -24,6 +25,8 @@ using namespace std::chrono_literals;
 namespace {
 
 constexpr const char* kFont = "InterVariable.ttf";
+// How wide and high a button is.
+constexpr uint32_t kButton = 100;
 
 double x_of(dv::World& w, dv::Id id) {
     const dv::Placement* p = w.alive(id) ? w.get<dv::Placement>(id) : nullptr;
@@ -75,6 +78,49 @@ dv::Id centred_image(dv::World& w, dv::Id board, uint32_t width, uint32_t height
     dv::Placement at;
     at.pos = {-double(width) / 2, -double(height) / 2, 0};
     return dv::image::create(w, file.data(), file.size(), at, board);
+}
+
+// A picture that asks for taps, its left edge at x, as an agent on the main node makes a button; none if the iPad never gets it.
+dv::Id make_button(Checks& c, MainNode& node, dvb::BoardSession& ipad, dv::Id board, double x, bool wired) {
+    dv::World& w = node.world();
+    const dv::Id button = centred_image(w, board, kButton, kButton);
+    place(w, button, x);
+    w.set(button, dv::input::Gestures{dv::input::gesture_bit(dv::input::GestureKind::Tap)});
+    if (wired) w.set(button, dv::SendTo<dv::input::Tap>{dv::kMainMachine});
+    dv::World& mine = ipad.world();
+    const bool here = run_until(&node, ipad, [&] {
+        return mine.alive(button) && mine.get<dv::Bounds>(button) && mine.has<dv::input::Gestures>(button) &&
+               mine.has<dv::SendTo<dv::input::Tap>>(button) == wired;
+    });
+    run_for(&node, ipad, 50ms);
+    return DVT_EXPECT(c, here) ? button : dv::Id{};
+}
+
+// A finger goes down on the middle of the button and up again.
+void tap(dvb::BoardSession& ipad, dv::Id button, uint32_t contact) {
+    const float x = kScreen.x / 2 + float(x_of(ipad.world(), button)) + kButton / 2.0f, y = kScreen.y / 2 + kButton / 2.0f;
+    ipad.frame_shown();
+    ipad.feed(touch(dv::input::Phase::Down, contact, x, y, 0), dv::input::Source::Finger);
+    ipad.feed(touch(dv::input::Phase::Up, contact, x, y, kSampleGapNs), dv::input::Source::Finger);
+}
+
+// The entities tapped on the board open now, as the iPad and the main node hear them.
+struct Taps {
+    Taps(MainNode& node, dvb::BoardSession& ipad) {
+        listen(ipad.world(), on_ipad);
+        listen(node.world(), on_main);
+    }
+    static void listen(dv::World& w, std::vector<dv::Id>& heard) {
+        w.on<dv::input::Tap>([&heard](dv::World&, dv::Id id, const dv::input::Tap&) { heard.push_back(id); });
+    }
+    std::vector<dv::Id> on_ipad, on_main;
+};
+
+// Whether exactly these taps are heard, with time for one too many to come.
+bool hears(MainNode& node, dvb::BoardSession& ipad, const std::vector<dv::Id>& heard, const std::vector<dv::Id>& expected) {
+    run_until(&node, ipad, [&] { return heard.size() >= expected.size(); });
+    run_for(&node, ipad, 100ms);
+    return heard == expected;
 }
 
 // The stroke is finished, and its outline is here with it.
@@ -195,6 +241,53 @@ void makes_its_parts_once_under_its_machine_entity(Checks& c) {
         if (first.empty()) first = parts;
         DVT_EXPECT(c, std::is_permutation(parts.begin(), parts.end(), first.begin(), first.end()));
     }
+}
+
+void a_tap_reaches_the_main_node_once_and_only_from_an_entity_wired_to_it(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_ipad(folder, node.endpoint());
+    const dv::Id board = ready_board(c, node, *ipad);
+    if (!board) return;
+    const dv::Id plain = make_button(c, node, *ipad, board, -200, false);
+    const dv::Id wired = make_button(c, node, *ipad, board, 100, true);
+    if (!plain || !wired) return;
+    Taps taps(node, *ipad);
+    tap(*ipad, plain, 1);
+    tap(*ipad, wired, 2);
+    DVT_EXPECT(c, hears(node, *ipad, taps.on_ipad, {plain, wired}));
+    DVT_EXPECT(c, hears(node, *ipad, taps.on_main, {wired}));
+}
+
+void a_wired_tap_still_arrives_once_after_the_background_and_on_another_board(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_ipad(folder, node.endpoint());
+    const dv::Id board = ready_board(c, node, *ipad);
+    if (!board) return;
+    const dv::Id button = make_button(c, node, *ipad, board, 0, true);
+    if (!button) return;
+    Taps taps(node, *ipad);
+
+    ipad->suspend();
+    const dv::Id meanwhile = make_at(node.world(), ipad->machine(), 3);
+    run_for(&node, *ipad, 200ms);
+    ipad->resume();
+    if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return x_of(ipad->world(), meanwhile) == 3 && ipad->joined(); }))) return;
+    tap(*ipad, button, 1);
+    DVT_EXPECT(c, hears(node, *ipad, taps.on_ipad, {button}));
+    DVT_EXPECT(c, hears(node, *ipad, taps.on_main, {button}));
+
+    switch_board(node, kSecondBoard);
+    if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->board_id() == kSecondBoard; }))) return;
+    const dv::Id next_board = ready_board(c, node, *ipad);
+    if (!next_board) return;
+    const dv::Id next_button = make_button(c, node, *ipad, next_board, 0, true);
+    if (!next_button) return;
+    Taps next_taps(node, *ipad);
+    tap(*ipad, next_button, 2);
+    DVT_EXPECT(c, hears(node, *ipad, next_taps.on_ipad, {next_button}));
+    DVT_EXPECT(c, hears(node, *ipad, next_taps.on_main, {next_button}));
 }
 
 void a_pencil_stroke_over_an_image_reaches_the_main_node_live_and_finished(Checks& c) {
