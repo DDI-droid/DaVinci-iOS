@@ -106,6 +106,8 @@ void BoardSession::set_address(const std::string& address) {
 
 std::optional<dv::render::RenderResult> BoardSession::step(const NextFrame& next_frame) {
     if (suspended_) return {};
+    // Before this step dials, so a new iPad's first connection has the code.
+    if (!board_id()) use_code();
     tend_parts();
     if (router_) router_->tick(uptime_ns() - opened_ns_);
     next_frame_ = next_frame;
