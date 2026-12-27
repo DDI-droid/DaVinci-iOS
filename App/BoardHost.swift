@@ -95,6 +95,7 @@ final class BoardHost {
     private static func frame(of drawable: CAMetalDrawable?) -> dvb.Frame {
         var frame = dvb.Frame()
         guard let texture = drawable?.texture else { return frame }
+        frame.texture = Unmanaged<AnyObject>.passUnretained(texture as AnyObject).toOpaque()
         frame.width = UInt32(texture.width)
         frame.height = UInt32(texture.height)
         return frame
