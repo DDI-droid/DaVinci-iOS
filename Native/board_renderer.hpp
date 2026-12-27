@@ -26,14 +26,16 @@ public:
     // Nothing, saying why, when the iPad's GPU does not open.
     static std::unique_ptr<BoardRenderer> open(std::string* error);
 
-    // Draws this world until it leaves it: the world has the system dv.render, last in each step, which runs `render`.
+    // Draws this world until it leaves it: the world has the system dv.render, last in each step, which runs `render`
+    // unless the GPU is still at the last frame.
     void show(dv::World& w, const dv::order::Index& order, std::function<void()> render);
     // Before the world it draws goes.
     void leave();
 
-    // Draws the board at this time, in seconds of a steady clock, into the frame's texture; one the device cannot take is reported in `failed`.
+    // Hands the GPU the board at this time, in seconds of a steady clock, drawn into the frame's texture for the caller to present,
+    // and goes on while the GPU draws it. `failed` says why the device cannot take the texture, or why the GPU failed the last frame.
     dv::render::RenderResult draw(const dv::render::ViewParams& view, const Frame& frame, double time);
-    // Draws into one of the device's own textures; without a time, what the main node moves is where it came last.
+    // Draws into one of the device's own textures and waits until it is drawn; without a time, what the main node moves is where it came last.
     dv::render::RenderResult draw(const dv::render::ViewParams& view, dv::render::DeviceHandle target, uint32_t width, uint32_t height,
                                   std::optional<double> time = {});
     // The board step the last frame showed.
