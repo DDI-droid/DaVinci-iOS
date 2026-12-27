@@ -13,6 +13,8 @@ namespace {
 // The iPad draws the entities rendered on it; entities the main node renders reach it as stream surfaces.
 constexpr uint32_t kIPadMethods = 1u << uint32_t(dv::RenderMethod::IPadNative);
 constexpr const char* kSystem = "dv.render";
+// Half an update at 120 a second: a step that waits longer leaves its frame out, so touches always find a pause.
+constexpr std::chrono::milliseconds kPatience{4};
 
 } // namespace
 
@@ -26,7 +28,9 @@ void BoardRenderer::show(dv::World& w, const dv::order::Index& order, std::funct
     leave();
     world_ = &w;
     renderer_.emplace(w, *device_, order);
-    w.system_after("dv.scene", kSystem, [render = std::move(render)](dv::World&) { render(); });
+    w.system_after("dv.scene", kSystem, [this, render = std::move(render)](dv::World&) {
+        if (!device_->busy(kPatience)) render();
+    });
 }
 
 void BoardRenderer::leave() {
@@ -54,8 +58,11 @@ RenderResult BoardRenderer::draw(const ViewParams& view, const Frame& frame, dou
         refused.failed = "the display's texture is not a working-format target of this GPU";
         return refused;
     }
+    device_->hold(true);
     RenderResult result = draw(view, target, frame.width, frame.height, time);
+    device_->hold(false);
     device_->destroy(target);
+    device_->send(&result.failed);
     return result;
 }
 
