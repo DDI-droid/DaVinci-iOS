@@ -54,6 +54,7 @@ void draws_whichever_board_the_main_node_has_open(Checks& c);
 void draws_a_pencil_stroke_as_it_is_drawn(Checks& c);
 void draws_a_touch_in_the_frame_of_the_step_after_it(Checks& c);
 void draws_what_a_step_changes_in_that_steps_frame(Checks& c);
+void draws_what_the_main_node_moves_on_its_way_there(Checks& c);
 void draws_last_in_a_step_when_its_changes_are_sent(Checks& c);
 void draws_nothing_while_dv_render_is_off_and_the_board_goes_on(Checks& c);
 void steps_on_without_a_gpu_and_without_a_frame(Checks& c);

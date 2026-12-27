@@ -448,6 +448,41 @@ void draws_what_a_step_changes_in_that_steps_frame(Checks& c) {
     expect_frame(c, display.step(), "same-step-change-2-that-steps-frame", shows_the_moved_line);
 }
 
+// The first frame after the main node's move arrived shows the line between its two places, and input carries that frame's step.
+void draws_what_the_main_node_moves_on_its_way_there(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_at_canvas_size(folder, node.endpoint());
+    Canvas canvas(c, *ipad);
+    if (!shows_a_board(c, node, *ipad, canvas, "main-nodes-move-1-before")) return;
+    Display display(c, *ipad);
+    expect_frame(c, display.step(), "main-nodes-move-2-still", shows_the_left_board);
+
+    std::optional<Pixels> frame;
+    const auto shown_step = [&] {
+        ipad->frame_shown();
+        return ipad->router()->screen_step();
+    };
+    move_line(node.world());
+    if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] {
+        frame = display.step();
+        return line_y(ipad->world()) == kMoved;
+    }))) return;
+    expect_frame(c, frame, "main-nodes-move-3-on-its-way", [](const Pixels& px) {
+        bool between = false;
+        for (float y = 0; y < float(kMoved); ++y) between |= px.is({0, y}, kRed);
+        return between && !px.is({0, float(kMoved)}, kRed);
+    });
+    DVT_EXPECT(c, shown_step() < ipad->world().board_step());
+
+    DVT_EXPECT(c, run_until(&node, *ipad, [&] {
+        frame = display.step();
+        return frame && shows_the_moved_line(*frame);
+    }));
+    expect_frame(c, frame, "main-nodes-move-4-there", shows_the_moved_line);
+    DVT_EXPECT(c, shown_step() == ipad->world().board_step());
+}
+
 void draws_last_in_a_step_when_its_changes_are_sent(Checks& c) {
     MainNode node;
     Folder folder;
