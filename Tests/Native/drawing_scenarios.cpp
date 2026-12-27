@@ -133,12 +133,13 @@ public:
           readable_(device().adopt_texture(texture_.get(), {kWidth, kHeight, kWorkingFormat, kUseAttachment})) {}
     ~Display() { device().destroy(readable_); }
 
+    dvb::BoardRenderer::Frame frame() {
+        ++asked;
+        return {texture_.get(), kWidth, kHeight};
+    }
     // Steps the iPad once: the frame that step drew, or nothing when it drew none.
     std::optional<Pixels> step() {
-        const auto drawn = ipad_.step([this] {
-            ++asked;
-            return dvb::BoardRenderer::Frame{texture_.get(), kWidth, kHeight};
-        });
+        const auto drawn = ipad_.step([this] { return frame(); });
         if (!drawn || !DVT_EXPECT(c_, drawn->failed.empty() && drawn->refused.empty())) return std::nullopt;
         return pixels_in(c_, device(), readable_);
     }
@@ -222,6 +223,54 @@ void move_line(dv::World& w) {
     dv::Placement at = *w.get<dv::Placement>(line);
     at.pos.y += kMoved;
     w.set(line, at);
+}
+
+// Records a sum that takes the iPad's GPU at least this long, which goes to the GPU with the next frame.
+bool slow_the_next_frame(Checks& c, MetalDevice& device, Clock::duration at_least) {
+    constexpr uint32_t kFirstTurns = 1u << 18, kMostTurns = 1u << 30;
+    const std::string source = R"(#include <metal_stdlib>
+using namespace metal;
+kernel void sum(device uint* turns [[buffer(0)]]) {
+    uint x = 1;
+    for (uint n = turns[0]; n > 0; --n) {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+    }
+    turns[1] = x;
+})";
+    Shader shader;
+    shader.entries = {{"sum", Stage::Compute, {1, 1, 1}, {}}};
+    shader.params = {{"turns", ParamKind::StorageRW}};
+    Pipeline state;
+    state.compute = "sum";
+    std::string error;
+    const DeviceHandle pipeline = device.create_pipeline({&shader, {{Stage::Compute, "sum", std::as_bytes(std::span(source))}}, &state, {}, false}, &error);
+    const DeviceHandle turns = device.create_buffer({2 * sizeof(uint32_t), kUseStorage});
+    if (!pipeline || !turns) c.failures.push_back("no slow work for the GPU: " + error);
+    bool slow = false;
+    for (uint32_t n = kFirstTurns; pipeline && turns && !slow && n < kMostTurns; n *= 2) {
+        const auto record = [&] {
+            device.write_buffer(turns, 0, std::as_bytes(std::span(&n, 1)));
+            Call call;
+            call.action = Action::Dispatch;
+            call.pipeline = pipeline;
+            call.bindings = {{&shader.params[0], turns, 0, 2 * sizeof(uint32_t)}};
+            call.counts[0] = 1;
+            device.execute(call);
+        };
+        const auto looks_slow = [&] {
+            record();
+            const auto began = Clock::now();
+            return device.submit(&error) && Clock::now() - began > at_least;
+        };
+        // Short work can look slow once, when the machine stalls.
+        slow = looks_slow() && looks_slow();
+        if (slow) record();
+    }
+    device.destroy(pipeline);
+    device.destroy(turns);
+    return DVT_EXPECT(c, slow);
 }
 
 bool shows_the_moved_line(const Pixels& px) { return px.is({0, float(kMoved)}, kRed) && px.is({0, 0}, kPaper); }
@@ -482,6 +531,33 @@ void draws_what_the_main_node_moves_on_its_way_there(Checks& c) {
     expect_frame(c, frame, "main-nodes-move-4-there", shows_the_moved_line);
     // Steps that move nothing may have come meanwhile; at rest a frame shows the newest.
     DVT_EXPECT(c, run_until(&node, *ipad, [&] { return display.step() && shown_step() == ipad->world().board_step(); }));
+}
+
+void goes_on_while_the_gpu_draws_a_steps_frame(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_at_canvas_size(folder, node.endpoint());
+    Canvas canvas(c, *ipad);
+    if (!shows_a_board(c, node, *ipad, canvas, "slow-gpu-1-before")) return;
+    Display display(c, *ipad);
+    MetalDevice& device = ipad->renderer()->device();
+    constexpr auto kSlow = std::chrono::milliseconds(200);
+    if (!slow_the_next_frame(c, device, kSlow)) return;
+
+    const auto began = Clock::now();
+    const auto drawn = ipad->step([&] { return display.frame(); });
+    DVT_EXPECT(c, drawn && drawn->failed.empty());
+    // What a step changes meanwhile waits for the next frame, and the step doesn't.
+    move_line(ipad->world());
+    const uint64_t before = ipad->world().step_number();
+    DVT_EXPECT(c, !ipad->step([&] { return display.frame(); }));
+    DVT_EXPECT(c, ipad->world().step_number() == before + 1);
+    const auto stepped = Clock::now() - began;
+
+    DVT_EXPECT(c, device.submit(nullptr));
+    DVT_EXPECT(c, Clock::now() - began > kSlow / 2);
+    DVT_EXPECT(c, stepped < kSlow / 4);
+    expect_frame(c, display.step(), "slow-gpu-2-once-it-is-done", shows_the_moved_line);
 }
 
 void draws_last_in_a_step_when_its_changes_are_sent(Checks& c) {
