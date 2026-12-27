@@ -43,6 +43,22 @@ struct MainNode: Equatable {
     var endpoint: String { "\(address)#\(key)" }
 }
 
+/// What a pairing link holds: the main node, and the code that lets one iPad in.
+struct PairingLink: Equatable {
+    let node: MainNode
+    let code: String?
+
+    init(node: MainNode, code: String? = nil) {
+        self.node = node
+        self.code = code
+    }
+
+    init?(_ text: String) {
+        guard let node = MainNode(text) else { return nil }
+        self.init(node: node)
+    }
+}
+
 /// The main node this iPad is paired with, kept beside its key: a reinstall keeps both.
 struct SavedMainNode {
     static let account = "main-node"

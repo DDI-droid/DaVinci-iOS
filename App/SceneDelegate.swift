@@ -8,13 +8,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: windowScene)
         self.window = window
-        pairing.start(link: SceneDelegate.node(in: connectionOptions.urlContexts))
+        pairing.start(link: SceneDelegate.link(in: connectionOptions.urlContexts))
         window.makeKeyAndVisible()
     }
 
     /// The main node's pairing link, from the camera, AirDrop or a tap.
     func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
-        if let node = SceneDelegate.node(in: contexts) { join(node) }
+        if let link = SceneDelegate.link(in: contexts) { join(link) }
     }
 
     func sceneWillEnterForeground(_ scene: UIScene) {
@@ -26,16 +26,16 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     /// What is still open over the screen, such as the paste button, closes first.
-    func join(_ node: MainNode) {
-        guard let screen = window?.rootViewController, screen.presentedViewController != nil else { return pairing.join(node) }
-        screen.dismiss(animated: false) { [weak self] in self?.pairing.join(node) }
+    func join(_ link: PairingLink) {
+        guard let screen = window?.rootViewController, screen.presentedViewController != nil else { return pairing.join(link) }
+        screen.dismiss(animated: false) { [weak self] in self?.pairing.join(link) }
     }
 
     func show(_ opened: Pairing.Opened?) {
-        window?.rootViewController = BoardViewController(opened: opened) { [weak self] node in self?.join(node) }
+        window?.rootViewController = BoardViewController(opened: opened) { [weak self] link in self?.join(link) }
     }
 
-    private static func node(in contexts: Set<UIOpenURLContext>) -> MainNode? {
-        contexts.lazy.compactMap { MainNode(link: $0.url) }.first
+    private static func link(in contexts: Set<UIOpenURLContext>) -> PairingLink? {
+        contexts.lazy.compactMap { PairingLink($0.url.absoluteString) }.first
     }
 }

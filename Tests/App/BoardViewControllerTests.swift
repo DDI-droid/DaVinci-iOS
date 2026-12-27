@@ -11,15 +11,15 @@ final class BoardViewControllerTests: XCTestCase {
     }
 
     func testAnUnpairedIPadSaysHowToPairAndPairsWithAPastedLink() throws {
-        var paired: [MainNode] = []
+        var paired: [PairingLink] = []
         let controller = BoardViewController(opened: nil) { paired.append($0) }
         controller.loadViewIfNeeded()
         XCTAssertEqual(controller.statusText, BoardViewController.unpaired)
-        let node = try HostedBoard.unanswered()
-        controller.pair(withText: "davinci://join?address=\(node.address)&key=\(node.key)")
-        XCTAssertEqual(paired, [node])
+        let link = PairingLink(node: try HostedBoard.unanswered(), code: String(repeating: "1f", count: 16))
+        controller.pair(withText: "davinci://join?address=\(link.node.address)&code=\(link.code ?? "")&key=\(link.node.key)")
+        XCTAssertEqual(paired, [link])
         controller.pair(withText: "not a link")
-        XCTAssertEqual(paired, [node])
+        XCTAssertEqual(paired, [link])
     }
 
     func testWhatIsPastedArrivesAsTextWhetherItWasCopiedAsTextOrAsALink() throws {

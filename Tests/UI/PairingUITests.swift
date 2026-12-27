@@ -1,6 +1,6 @@
 import XCTest
 
-/// The app as a person uses it, by touch, on a simulator where no main node answers.
+/// Pairing as a person does it, by touch.
 @MainActor
 final class PairingUITests: XCTestCase {
     func testTheLinkIsPastedWithOneButtonAndNoKeyboard() throws {
@@ -8,18 +8,61 @@ final class PairingUITests: XCTestCase {
         UIPasteboard.general.string = "davinci://join?address=127.0.0.1:10&key=\(String(repeating: "ab", count: 32))"
         let app = XCUIApplication()
         app.launch()
-        try touch(app.buttons.matching(NSPredicate(format: "label CONTAINS 'no board yet'")).firstMatch, "the status")
-        try touch(app.buttons["Pair with link…"].firstMatch, "the menu's link item")
-
-        let paste = app.descendants(matching: .any)["paste-link"].firstMatch
-        try wait(for: paste, "exists == true AND isEnabled == true", "the paste button")
+        let paste = try pasteButton(from: "no board yet", in: app)
         try keepPicture("pair-with-link")
         XCTAssertEqual(app.textFields.count + app.textViews.count + app.keyboards.count, 0)
 
         paste.tap()
-        let dialed = app.buttons.matching(NSPredicate(format: "label CONTAINS '127.0.0.1:10 '")).firstMatch
-        try wait(for: dialed, "exists == true", "the pasted address in the status")
+        try wait(for: status("127.0.0.1:10 ", in: app), "exists == true", "the pasted address in the status")
         XCTAssertFalse(paste.exists)
         try keepPicture("pair-with-link-pasted")
+    }
+
+    /// The main node runs in the test's process and lets in only the iPads on its list.
+    func testALinksCodePairsTheIPadAndAnotherOnePairsItAgainAfterItWasTakenOff() throws {
+        continueAfterFailure = false
+        let node = LiveMainNode(list: true)
+        defer { node.stop() }
+        let app = XCUIApplication()
+        app.launch()
+        try paste(node.link, from: "no board yet", in: app)
+        try wait(for: status(turnedAway, in: app), "exists == true", "what to do without a code")
+        try keepPicture("not-paired")
+
+        try paste(node.linkWithCode(), from: turnedAway, in: app)
+        try wait(for: status("joined", in: app), "exists == true", "the board, with the code")
+        XCTAssertFalse(status(turnedAway, in: app).exists)
+        try keepPicture("paired")
+        app.terminate()
+        app.launch()
+        try wait(for: status("joined", in: app), "exists == true", "the board after another start")
+
+        node.unpairAll()
+        try wait(for: status(turnedAway, in: app), "exists == true", "what to do once it was taken off")
+        try keepPicture("taken-off")
+        try paste(node.linkWithCode(), from: turnedAway, in: app)
+        try wait(for: status("joined", in: app), "exists == true", "the board, with another code")
+        XCTAssertFalse(status(turnedAway, in: app).exists)
+        try keepPicture("paired-again")
+    }
+
+    private let turnedAway = "not paired · run davinci-node pair on the main node, then scan its QR code"
+
+    private func status(_ text: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    private func paste(_ link: String, from text: String, in app: XCUIApplication) throws {
+        UIPasteboard.general.string = link
+        try pasteButton(from: text, in: app).tap()
+    }
+
+    /// Behind the status that says this text.
+    private func pasteButton(from text: String, in app: XCUIApplication) throws -> XCUIElement {
+        try touch(status(text, in: app), "the status")
+        try touch(app.buttons["Pair with link…"].firstMatch, "the menu's link item")
+        let paste = app.descendants(matching: .any)["paste-link"].firstMatch
+        try wait(for: paste, "exists == true AND isEnabled == true", "the paste button")
+        return paste
     }
 }

@@ -45,7 +45,48 @@ Folder::~Folder() {
     std::filesystem::remove_all(path, ignored);
 }
 
+bool PairedList::has(const std::string& key) const {
+    const std::lock_guard guard(lock_);
+    return keys_.contains(key);
+}
+
+bool PairedList::expects_one() const {
+    const std::lock_guard guard(lock_);
+    return !code_.empty();
+}
+
+bool PairedList::pair(const std::string& key, dv::MachineKind, const dv::net::PairingCode& code) {
+    std::string shown;
+    for (const uint8_t byte : code) {
+        char digits[3];
+        std::snprintf(digits, sizeof(digits), "%02x", byte);
+        shown += digits;
+    }
+    const std::lock_guard guard(lock_);
+    if (code_.empty() || shown != code_) return false;
+    code_.clear();
+    keys_.insert(key);
+    return true;
+}
+
+void PairedList::expect(const std::string& code) {
+    const std::lock_guard guard(lock_);
+    code_ = code;
+}
+
+void PairedList::add(const std::string& key) {
+    const std::lock_guard guard(lock_);
+    keys_.insert(key);
+}
+
+void PairedList::clear() {
+    const std::lock_guard guard(lock_);
+    keys_.clear();
+}
+
 MainNode::MainNode(std::string key, const std::string& listen) : key_(key.empty() ? dvb::make_key() : std::move(key)) { start(listen); }
+
+MainNode::MainNode(PairedList& paired) : key_(dvb::make_key()), paired_(&paired) { start("127.0.0.1:0"); }
 
 void MainNode::start(const std::string& listen, uint64_t board) {
     const std::string saved = folder_.path + "/board-" + std::to_string(board);
@@ -59,12 +100,13 @@ void MainNode::start(const std::string& listen, uint64_t board) {
     dv::net::QuicConfig quic;
     quic.limits = dv::net::default_limits();
     dvb::write_identity(key_, folder_.path + "/identity", quic.identity);
-    quic.accept_peer = dv::net::Network::peer_hook(true);
+    quic.accept_peer = paired_ ? dv::net::Network::peer_hook(*paired_) : dv::net::Network::peer_hook(true);
     quic.listen = {listen};
     stack_ = std::make_unique<dv::net::QuicStack>(std::move(quic));
     if (!stack_->error().empty()) print("the main node: " + stack_->error());
     dv::net::NetworkConfig network;
     network.main = true;
+    network.paired = paired_;
     network_ = std::make_unique<dv::net::Network>(*world_, *stack_, network);
     library_ = std::make_unique<dv::board::Library>(*world_);
     library_->open();

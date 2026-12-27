@@ -39,6 +39,12 @@ void input_waits_for_the_view_and_carries_the_step_on_screen(Checks& c);
 void pointers_are_never_reused_across_launches(Checks& c);
 void a_key_is_read_back_and_named_by_its_hash(Checks& c);
 
+void a_links_code_lets_the_ipad_in_once_and_is_then_forgotten(Checks& c);
+void turned_away_it_says_how_to_pair_and_tries_on_until_it_is_let_in(Checks& c);
+void taken_off_the_list_a_new_code_lets_it_in_again(Checks& c);
+void taken_off_in_the_background_the_code_it_comes_back_with_lets_it_in(Checks& c);
+void a_new_code_while_it_is_still_paired_loses_nothing(Checks& c);
+
 void draws_what_the_main_node_makes_with_its_scene_over_the_boards_background(Checks& c);
 void draws_on_while_its_main_node_is_away(Checks& c);
 void draws_on_through_the_background_while_its_main_node_is_away(Checks& c);

@@ -12,6 +12,7 @@
 static NSArray<NSNumber *> *colourOf(const dv::ink::Brush &brush) { return @[ @(brush.color.x), @(brush.color.y), @(brush.color.z) ]; }
 
 @implementation LiveMainNode {
+    dvt::PairedList _list;
     std::thread _thread;
     std::atomic<bool> _stopping;
     std::mutex _mutex;
@@ -20,14 +21,19 @@ static NSArray<NSNumber *> *colourOf(const dv::ink::Brush &brush) { return @[ @(
 }
 
 - (instancetype)init {
+    return [self initWithList:NO];
+}
+
+- (instancetype)initWithList:(BOOL)list {
     if (!(self = [super init])) return nil;
     _pen = @[];
     _strokes = @[];
     std::promise<std::string> endpoint;
     std::future<std::string> known = endpoint.get_future();
     __unsafe_unretained LiveMainNode *unretained = self;
-    _thread = std::thread([unretained, endpoint = std::move(endpoint)]() mutable {
-        dvt::MainNode node;
+    _thread = std::thread([unretained, list, endpoint = std::move(endpoint)]() mutable {
+        const auto made = list ? std::make_unique<dvt::MainNode>(unretained->_list) : std::make_unique<dvt::MainNode>();
+        dvt::MainNode &node = *made;
         endpoint.set_value(node.endpoint());
         for (; !unretained->_stopping; std::this_thread::sleep_for(dvt::kTick)) {
             @autoreleasepool {
@@ -38,6 +44,17 @@ static NSArray<NSNumber *> *colourOf(const dv::ink::Brush &brush) { return @[ @(
     });
     _link = [NSString stringWithUTF8String:known.get().c_str()];
     return self;
+}
+
+- (NSString *)linkWithCode {
+    NSString *code = [[NSUUID UUID].UUIDString stringByReplacingOccurrencesOfString:@"-" withString:@""].lowercaseString;
+    _list.expect(code.UTF8String);
+    NSArray<NSString *> *parts = [_link componentsSeparatedByString:@"#"];
+    return [NSString stringWithFormat:@"davinci://join?address=%@&code=%@&key=%@", parts[0], code, parts[1]];
+}
+
+- (void)unpairAll {
+    _list.clear();
 }
 
 - (void)takeInkOf:(dv::World &)world {
