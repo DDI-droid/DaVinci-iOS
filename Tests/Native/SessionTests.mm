@@ -119,6 +119,26 @@
     [self runScenario:dvt::draws_a_pencil_stroke_as_it_is_drawn];
 }
 
+- (void)testDrawsATouchInTheFrameOfTheStepAfterIt {
+    [self runScenario:dvt::draws_a_touch_in_the_frame_of_the_step_after_it];
+}
+
+- (void)testDrawsWhatAStepChangesInThatStepsFrame {
+    [self runScenario:dvt::draws_what_a_step_changes_in_that_steps_frame];
+}
+
+- (void)testDrawsLastInAStepWhenItsChangesAreSent {
+    [self runScenario:dvt::draws_last_in_a_step_when_its_changes_are_sent];
+}
+
+- (void)testDrawsNothingWhileDvRenderIsOffAndTheBoardGoesOn {
+    [self runScenario:dvt::draws_nothing_while_dv_render_is_off_and_the_board_goes_on];
+}
+
+- (void)testStepsOnWithoutAGPUAndWithoutAFrame {
+    [self runScenario:dvt::steps_on_without_a_gpu_and_without_a_frame];
+}
+
 - (void)testDrawsALineOfOneFingerThatStays {
     [self runScenario:dvt::draws_a_line_of_one_finger_that_stays];
 }

@@ -83,6 +83,20 @@ struct Pixels {
     }
 };
 
+// What a texture of the canvas's size holds now.
+std::optional<Pixels> pixels_in(Checks& c, MetalDevice& device, DeviceHandle texture) {
+    std::vector<std::byte> bytes;
+    if (!DVT_EXPECT(c, device.read_texture(texture, bytes))) return std::nullopt;
+    Pixels px;
+    px.rgba.resize(bytes.size() / sizeof(uint16_t));
+    for (size_t i = 0; i < px.rgba.size(); ++i) {
+        uint16_t half;
+        std::memcpy(&half, bytes.data() + i * sizeof(half), sizeof(half));
+        px.rgba[i] = from_half(half);
+    }
+    return px;
+}
+
 // What the iPad's renderer draws of the board it has open, read back from a texture instead of shown.
 class Canvas {
 public:
@@ -101,16 +115,7 @@ public:
         const RenderResult result = ipad_.renderer()->draw(ipad_.view(), target_, kWidth, kHeight);
         last = !result.failed.empty() ? result.failed : !result.refused.empty() ? result.refused.front().reason : std::string();
         if (!last.empty()) return std::nullopt;
-        std::vector<std::byte> bytes;
-        if (!DVT_EXPECT(c_, ipad_.renderer()->device().read_texture(target_, bytes))) return std::nullopt;
-        Pixels px;
-        px.rgba.resize(bytes.size() / sizeof(uint16_t));
-        for (size_t i = 0; i < px.rgba.size(); ++i) {
-            uint16_t half;
-            std::memcpy(&half, bytes.data() + i * sizeof(half), sizeof(half));
-            px.rgba[i] = from_half(half);
-        }
-        return px;
+        return pixels_in(c_, ipad_.renderer()->device(), target_);
     }
     std::string last;
 
@@ -119,6 +124,42 @@ private:
     dvb::BoardSession& ipad_;
     DeviceHandle target_ = kNoHandle;
 };
+
+// The display as the app has it: its frame is made outside the renderer, and each step draws into it when dv.render asks. The
+// iPad's renderer is open already.
+class Display {
+public:
+    Display(Checks& c, dvb::BoardSession& ipad)
+        : c_(c), ipad_(ipad), texture_(display_texture(device().native_device(), kWidth, kHeight)),
+          readable_(device().adopt_texture(texture_.get(), {kWidth, kHeight, kWorkingFormat, kUseAttachment})) {}
+    ~Display() { device().destroy(readable_); }
+
+    // Steps the iPad once: the frame that step drew, or nothing when it drew none.
+    std::optional<Pixels> step() {
+        const auto drawn = ipad_.step([this] {
+            ++asked;
+            return dvb::BoardRenderer::Frame{texture_.get(), kWidth, kHeight};
+        });
+        if (!drawn || !DVT_EXPECT(c_, drawn->failed.empty() && drawn->refused.empty())) return std::nullopt;
+        return pixels_in(c_, device(), readable_);
+    }
+    int asked = 0;
+
+private:
+    MetalDevice& device() { return ipad_.renderer()->device(); }
+
+    Checks& c_;
+    dvb::BoardSession& ipad_;
+    std::shared_ptr<void> texture_;
+    DeviceHandle readable_;
+};
+
+// One step's frame, kept as a picture, shows what it should.
+template <class Shows> void expect_frame(Checks& c, const std::optional<Pixels>& frame, const std::string& picture, Shows shows) {
+    if (!frame) return c.failures.push_back("the step drew no frame for " + picture);
+    keep_picture(picture, frame->rgba, kWidth, kHeight);
+    if (!shows(*frame)) c.failures.push_back("the step's frame does not show " + picture);
+}
 
 // Steps and draws until the frame shows what the test waits for, then keeps that frame as a picture.
 template <class Shows> std::optional<Pixels> draw_until(Checks& c, MainNode* node, dvb::BoardSession& ipad, Canvas& canvas, const char* picture, Shows shows) {
@@ -171,6 +212,20 @@ bool shows_a_board(Checks& c, MainNode& node, dvb::BoardSession& ipad, Canvas& c
     line(node.world(), board, {-200, 0}, {200, 0}, kRed);
     return draw_until(c, &node, ipad, canvas, picture, shows_the_left_board) && settle(c, node, ipad);
 }
+
+// How far a test moves the board's one line down.
+constexpr double kMoved = 100;
+
+double line_y(dv::World& w) { return w.get<dv::Placement>(strokes_of(w).front())->pos.y; }
+
+void move_line(dv::World& w) {
+    const dv::Id line = strokes_of(w).front();
+    dv::Placement at = *w.get<dv::Placement>(line);
+    at.pos.y += kMoved;
+    w.set(line, at);
+}
+
+bool shows_the_moved_line(const Pixels& px) { return px.is({0, float(kMoved)}, kRed) && px.is({0, 0}, kPaper); }
 
 enum class Away { InTheForeground, InTheBackground };
 
@@ -321,6 +376,7 @@ void draws_whichever_board_the_main_node_has_open(Checks& c) {
     // The app draws from its first frame, before it knows its board.
     Canvas canvas(c, *ipad);
     if (!DVT_EXPECT(c, canvas.draw().has_value())) return;
+    Display display(c, *ipad);
     const struct {
         uint64_t id;
         dv::Vec4 ink;
@@ -335,7 +391,9 @@ void draws_whichever_board_the_main_node_has_open(Checks& c) {
         ipad->set_screen({float(kWidth), float(kHeight)}, 1, kRefresh);
         node.world().set(entity, dv::board::Background{kPaper});
         if (strokes_of(node.world()).empty()) line(node.world(), entity, {-200, 0}, {200, 0}, board.ink);
-        if (!draw_until(c, &node, *ipad, canvas, board.picture, [&](const Pixels& px) { return px.is({0, 0}, board.ink) && px.is({0, 100}, kPaper); })) return;
+        const auto shows_it = [&](const Pixels& px) { return px.is({0, 0}, board.ink) && px.is({0, 100}, kPaper); };
+        if (!draw_until(c, &node, *ipad, canvas, board.picture, shows_it)) return;
+        expect_frame(c, display.step(), board.picture + std::string("-drawn-by-a-step"), shows_it);
         DVT_EXPECT(c, strokes_of(ipad->world()).size() == 1);
     }
 }
@@ -360,6 +418,94 @@ void draws_a_pencil_stroke_as_it_is_drawn(Checks& c) {
     stroke.finish(*ipad);
     const auto done = draw_until(c, &node, *ipad, canvas, "pencil-stroke-finished", [&](const Pixels& px) { return px.is({100, 50}, kBlack); });
     if (done) DVT_EXPECT(c, done->is({100, -50}, kPaper));
+}
+
+void draws_a_touch_in_the_frame_of_the_step_after_it(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_at_canvas_size(folder, node.endpoint());
+    Canvas canvas(c, *ipad);
+    if (!shows_a_board(c, node, *ipad, canvas, "same-step-touch-1-before")) return;
+    Display display(c, *ipad);
+    ipad->frame_shown();
+    const PencilLine pencil{{kWidth / 2.0f - 200, kHeight / 2.0f + 100}, {kWidth / 2.0f + 200, kHeight / 2.0f + 200}};
+    pencil.begin(*ipad);
+    expect_frame(c, display.step(), "same-step-touch-2-one-step-later", [](const Pixels& px) { return px.is({-100, 125}, kBlack) && px.is({0, 0}, kRed); });
+}
+
+void draws_what_a_step_changes_in_that_steps_frame(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_at_canvas_size(folder, node.endpoint());
+    Canvas canvas(c, *ipad);
+    if (!shows_a_board(c, node, *ipad, canvas, "same-step-change-1-before")) return;
+    Display display(c, *ipad);
+    // As late in a step as anything changes the board.
+    bool moved = false;
+    ipad->world().system(dv::World::Phase::Observers, "test.move", [&](dv::World& w) {
+        if (!moved) move_line(w);
+        moved = true;
+    });
+    expect_frame(c, display.step(), "same-step-change-2-that-steps-frame", shows_the_moved_line);
+}
+
+void draws_last_in_a_step_when_its_changes_are_sent(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_at_canvas_size(folder, node.endpoint());
+    Canvas canvas(c, *ipad);
+    if (!ready_board(c, node, *ipad)) return;
+    dv::World& w = ipad->world();
+    DVT_EXPECT(c, w.has_system("dv.render"));
+    std::string ran;
+    for (const std::string name : {"dv.payloads", "dv.text.changed", "dv.derive", "dv.sync.send", "dv.scene"}) {
+        if (!DVT_EXPECT(c, w.has_system(name))) return;
+        w.system_after(name, "test.after." + name, [&ran, name](dv::World&) { ran += name + " "; });
+    }
+    ipad->step([&] {
+        ran += "dv.render";
+        return dvb::BoardRenderer::Frame{};
+    });
+    if (ran != "dv.payloads dv.text.changed dv.derive dv.sync.send dv.scene dv.render") c.failures.push_back("Publish ran " + ran);
+}
+
+void draws_nothing_while_dv_render_is_off_and_the_board_goes_on(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_at_canvas_size(folder, node.endpoint());
+    Canvas canvas(c, *ipad);
+    if (!shows_a_board(c, node, *ipad, canvas, "render-off-1-before")) return;
+    Display display(c, *ipad);
+    expect_frame(c, display.step(), "render-off-2-still-on", shows_the_left_board);
+
+    const int asked = display.asked;
+    ipad->world().enable_system("dv.render", false);
+    move_line(ipad->world());
+    DVT_EXPECT(c, run_until(&node, *ipad, [&] { return !display.step() && line_y(node.world()) == kMoved; }));
+    if (!settle(c, node, *ipad)) return;
+    DVT_EXPECT(c, display.asked == asked);
+
+    ipad->world().enable_system("dv.render", true);
+    expect_frame(c, display.step(), "render-off-3-on-again", shows_the_moved_line);
+}
+
+void steps_on_without_a_gpu_and_without_a_frame(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_at_canvas_size(folder, node.endpoint());
+    int asked = 0;
+    const auto steps_and_draws_nothing = [&] {
+        const uint64_t before = ipad->world().step_number();
+        const auto drawn = ipad->step([&] {
+            ++asked;
+            return dvb::BoardRenderer::Frame{};
+        });
+        return !drawn && ipad->world().step_number() == before + 1;
+    };
+    DVT_EXPECT(c, steps_and_draws_nothing() && asked == 0);
+    std::string error;
+    if (!DVT_EXPECT(c, ipad->open_renderer(&error))) return;
+    DVT_EXPECT(c, steps_and_draws_nothing() && asked == 1);
 }
 
 // With iPadOS's "Only Draw with Apple Pencil" off.

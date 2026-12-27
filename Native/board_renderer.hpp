@@ -16,6 +16,13 @@ namespace dvb {
 // Every call is made on the thread that steps the board.
 class BoardRenderer {
 public:
+    // A texture made outside the device, such as a display drawable's (an id<MTLTexture> of width x height pixels in the
+    // working format); none when there is nothing to draw into.
+    struct Frame {
+        void* texture = nullptr;
+        uint32_t width = 0, height = 0;
+    };
+
     // Nothing, saying why, when the iPad's GPU does not open.
     static std::unique_ptr<BoardRenderer> open(std::string* error);
 

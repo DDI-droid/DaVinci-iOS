@@ -98,8 +98,8 @@ void BoardSession::set_address(const std::string& address) {
     network_->set_main_endpoint(endpoint());
 }
 
-void BoardSession::step() {
-    if (suspended_) return;
+std::optional<dv::render::RenderResult> BoardSession::step(const NextFrame&) {
+    if (suspended_) return {};
     tend_parts();
     if (router_) router_->tick(uptime_ns() - opened_ns_);
     world_->step();
@@ -111,6 +111,7 @@ void BoardSession::step() {
         open();
     }
     report_problem();
+    return {};
 }
 
 bool BoardSession::open_renderer(std::string* error) {
