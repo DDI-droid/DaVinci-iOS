@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -26,13 +27,13 @@ public:
     // Nothing, saying why, when the iPad's GPU does not open.
     static std::unique_ptr<BoardRenderer> open(std::string* error);
 
-    // The world it draws from now on, until it leaves it, which it must before that world goes.
-    void show(dv::World& w, const dv::order::Index& order);
+    // The world it draws from now on, until it leaves it, which it must before that world goes. Meanwhile that world has the
+    // system dv.render, the last of its step, which runs `render`.
+    void show(dv::World& w, const dv::order::Index& order, std::function<void()> render);
     void leave();
 
-    // Draws into a texture made outside the device, such as a display drawable's (an id<MTLTexture> of width x height
-    // pixels in the working format); a texture the device cannot take is reported in the result's `failed`.
-    dv::render::RenderResult draw(const dv::render::ViewParams& view, void* texture, uint32_t width, uint32_t height);
+    // Draws into the frame's texture; one the device cannot take is reported in the result's `failed`.
+    dv::render::RenderResult draw(const dv::render::ViewParams& view, const Frame& frame);
     // Draws into one of the device's own textures.
     dv::render::RenderResult draw(const dv::render::ViewParams& view, dv::render::DeviceHandle target, uint32_t width, uint32_t height);
 

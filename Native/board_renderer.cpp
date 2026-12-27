@@ -12,6 +12,7 @@ namespace {
 
 // The iPad draws the entities rendered on it; entities the main node renders reach it as stream surfaces.
 constexpr uint32_t kIPadMethods = 1u << uint32_t(dv::RenderMethod::IPadNative);
+constexpr const char* kSystem = "dv.render";
 
 } // namespace
 
@@ -20,13 +21,16 @@ std::unique_ptr<BoardRenderer> BoardRenderer::open(std::string* error) {
     return device ? std::unique_ptr<BoardRenderer>(new BoardRenderer(std::move(device))) : nullptr;
 }
 
-void BoardRenderer::show(dv::World& w, const dv::order::Index& order) {
+// The renderer's scene adds dv.scene, which takes in what the step changed.
+void BoardRenderer::show(dv::World& w, const dv::order::Index& order, std::function<void()> render) {
     leave();
     world_ = &w;
     renderer_.emplace(w, *device_, order);
+    w.system_after("dv.scene", kSystem, [render = std::move(render)](dv::World&) { render(); });
 }
 
 void BoardRenderer::leave() {
+    if (world_) world_->remove_system(kSystem);
     renderer_.reset();
     world_ = nullptr;
     shaders_ = {};
@@ -43,14 +47,14 @@ void BoardRenderer::use_scene(const SceneShaders& scene) {
     renderer_->set_scene(scene_);
 }
 
-RenderResult BoardRenderer::draw(const ViewParams& view, void* texture, uint32_t width, uint32_t height) {
-    DeviceHandle target = device_->adopt_texture(texture, {width, height, kWorkingFormat, kUseAttachment});
+RenderResult BoardRenderer::draw(const ViewParams& view, const Frame& frame) {
+    DeviceHandle target = device_->adopt_texture(frame.texture, {frame.width, frame.height, kWorkingFormat, kUseAttachment});
     if (target == kNoHandle) {
         RenderResult refused;
         refused.failed = "the display's texture is not a working-format target of this GPU";
         return refused;
     }
-    RenderResult result = draw(view, target, width, height);
+    RenderResult result = draw(view, target, frame.width, frame.height);
     device_->destroy(target);
     return result;
 }

@@ -120,6 +120,8 @@ private:
     void open();
     void close();
     void open_link();
+    void show_board();
+    void render();
     void tend_parts();
     Parts find_parts(dv::Id machine) const;
     void make_missing(dv::Id machine, Parts& parts);
@@ -150,6 +152,9 @@ private:
     std::unique_ptr<dv::input::LocalHolds> holds_;
     std::unique_ptr<dv::input::Router> router_;
     std::unique_ptr<BoardRenderer> renderer_;
+    // Of the step that is running: where its frame comes from, and what drawing it came to.
+    NextFrame next_frame_;
+    std::optional<dv::render::RenderResult> drawn_;
     dv::Screen screen_;
     std::optional<Tool> tool_;
     uint64_t opened_ns_;

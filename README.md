@@ -74,8 +74,10 @@ git add Vendor/DaVinci
   only sets the active tool on the iPad's view entity; the core's ink draws. It comes up when the board opens, on a Pencil
   squeeze or double-tap, and from the menu, and goes away when the board is touched or after 10 seconds without a choice.
   While Apple's colour picker or a popover is open, it stays, and the 10 seconds start once that closes.
-- **Drawing.** The core's renderer draws into a Metal layer in its working space (16-bit float, linear Display P3), one
-  frame per display update, at the display's full rate. It uses iPadOS's low-latency mode while the Pencil is down.
+- **Drawing.** The system `dv.render`, the last of each step, draws the board, so what a step changes is in the frame it
+  draws, and a stroke shows in the frame its touch arrived in. Like any system it can be switched off by name, and the board
+  goes on. The core's renderer draws into a Metal layer in its working space (16-bit float, linear Display P3), one frame per
+  display update, at the display's full rate. It uses iPadOS's low-latency mode while the Pencil is down.
 - **Background.** The app keeps stepping the board, under a background task, until the main node has saved its changes, then
   closes the connection and its sockets, which iPadOS may take from a suspended app. The board stays in memory, and the app
   connects again in the foreground.
