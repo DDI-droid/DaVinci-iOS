@@ -470,7 +470,7 @@ void draws_what_the_main_node_moves_on_its_way_there(Checks& c) {
     }))) return;
     expect_frame(c, frame, "main-nodes-move-3-on-its-way", [](const Pixels& px) {
         bool between = false;
-        for (float y = 0; y < float(kMoved); ++y) between |= px.is({0, y}, kRed);
+        for (float y = kStrokeSize; y < float(kMoved); ++y) between |= px.is({0, y}, kRed);
         return between && !px.is({0, float(kMoved)}, kRed);
     });
     DVT_EXPECT(c, shown_step() < ipad->world().board_step());
