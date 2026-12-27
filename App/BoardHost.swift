@@ -69,8 +69,7 @@ final class BoardHost {
         do { try saved.save(moved) } catch { NSLog("the main node's new address was not saved: %@", "\(error)") }
     }
 
-    /// Steps the board once. The step ends by drawing into the display's next frame, asked for only then; the frame is
-    /// presented, and input from then on carries the board step it shows.
+    /// One step, which ends by drawing into the display's next frame; input from then on carries the board step it shows.
     func displayTick(nextFrame: () -> CAMetalDrawable? = { nil }) {
         guard foreground else { return }
         var drawable: CAMetalDrawable?

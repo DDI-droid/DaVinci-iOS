@@ -125,8 +125,7 @@ private:
     DeviceHandle target_ = kNoHandle;
 };
 
-// The display as the app has it: its frame is made outside the renderer, and each step draws into it when dv.render asks. The
-// iPad's renderer is open already.
+// The display as the app has it: a frame made outside the iPad's renderer, which is open already, for each step to draw into.
 class Display {
 public:
     Display(Checks& c, dvb::BoardSession& ipad)
