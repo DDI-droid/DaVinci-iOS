@@ -109,7 +109,8 @@ std::optional<dv::render::RenderResult> BoardSession::step(const NextFrame& next
     // Before this step dials, so a new iPad's first connection has the code.
     if (!board_id()) use_code();
     tend_parts();
-    if (router_) router_->tick(uptime_ns() - opened_ns_);
+    step_ns_ = uptime_ns();
+    if (router_) router_->tick(step_ns_ - opened_ns_);
     next_frame_ = next_frame;
     world_->step();
     next_frame_ = {};
@@ -141,7 +142,7 @@ void BoardSession::show_board() {
 // What dv.render runs: the frame is asked for as late as this, when the step has sent its changes.
 void BoardSession::render() {
     const BoardRenderer::Frame frame = next_frame_ ? next_frame_() : BoardRenderer::Frame{};
-    if (frame.texture) drawn_ = renderer_->draw(view(), frame);
+    if (frame.texture) drawn_ = renderer_->draw(view(), frame, double(step_ns_) * 1e-9);
 }
 
 bool BoardSession::open_renderer(std::string* error) {
@@ -259,7 +260,7 @@ void BoardSession::feed(dv::input::Input in, dv::input::Source category) {
 void BoardSession::frame_shown() {
     if (!router_) return;
     const dv::ViewState* view = world_->get<dv::ViewState>(parts_.view);
-    router_->on_screen(world_->board_step(), view ? view->zoom : 1);
+    router_->on_screen(renderer_ ? renderer_->shown_step() : world_->board_step(), view ? view->zoom : 1);
 }
 
 void BoardSession::set_screen(dv::Vec2 points, float scale, float refresh_hz) {

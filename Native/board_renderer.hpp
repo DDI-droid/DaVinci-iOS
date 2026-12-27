@@ -31,10 +31,13 @@ public:
     // Before the world it draws goes.
     void leave();
 
-    // Draws into the frame's texture; one the device cannot take is reported in the result's `failed`.
-    dv::render::RenderResult draw(const dv::render::ViewParams& view, const Frame& frame);
-    // Draws into one of the device's own textures.
-    dv::render::RenderResult draw(const dv::render::ViewParams& view, dv::render::DeviceHandle target, uint32_t width, uint32_t height);
+    // Draws the board at this time, in seconds of a steady clock, into the frame's texture; one the device cannot take is reported in `failed`.
+    dv::render::RenderResult draw(const dv::render::ViewParams& view, const Frame& frame, double time);
+    // Draws into one of the device's own textures; without a time, what the main node moves is where it came last.
+    dv::render::RenderResult draw(const dv::render::ViewParams& view, dv::render::DeviceHandle target, uint32_t width, uint32_t height,
+                                  std::optional<double> time = {});
+    // The board step the last frame showed.
+    uint64_t shown_step() { return renderer_->scene().shown_step(); }
 
     dv::render::MetalDevice& device() { return *device_; }
 

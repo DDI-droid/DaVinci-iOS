@@ -160,7 +160,8 @@ private:
     std::unique_ptr<dv::input::LocalHolds> holds_;
     std::unique_ptr<dv::input::Router> router_;
     std::unique_ptr<BoardRenderer> renderer_;
-    // Of the step that is running: where its frame comes from, and what drawing it came to.
+    // Of the step that is running: when it began, where its frame comes from, and what drawing it came to.
+    uint64_t step_ns_ = 0;
     NextFrame next_frame_;
     std::optional<dv::render::RenderResult> drawn_;
     dv::Screen screen_;
