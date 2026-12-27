@@ -27,6 +27,14 @@
     [self runScenario:dvt::makes_its_parts_once_under_its_machine_entity];
 }
 
+- (void)testATapReachesTheMainNodeOnceAndOnlyFromAnEntityWiredToIt {
+    [self runScenario:dvt::a_tap_reaches_the_main_node_once_and_only_from_an_entity_wired_to_it];
+}
+
+- (void)testAWiredTapStillArrivesOnceAfterTheBackgroundAndOnAnotherBoard {
+    [self runScenario:dvt::a_wired_tap_still_arrives_once_after_the_background_and_on_another_board];
+}
+
 - (void)testAPencilStrokeOverAnImageReachesTheMainNodeLiveAndFinished {
     [self runScenario:dvt::a_pencil_stroke_over_an_image_reaches_the_main_node_live_and_finished];
 }

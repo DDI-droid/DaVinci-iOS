@@ -7,6 +7,7 @@
 #include "board_session.hpp"
 #include "davinci/lib/board.hpp"
 #include "davinci/lib/tree_sync.hpp"
+#include "davinci/lib/wires.hpp"
 #include "davinci/net/network.hpp"
 #include "davinci/save.hpp"
 #include "scenarios.hpp"
@@ -61,6 +62,7 @@ private:
     std::unique_ptr<dv::board::Library> library_;
     std::unique_ptr<dv::save::Saver> saver_;
     std::unique_ptr<dv::sync::TreeSync> sync_;
+    std::unique_ptr<dv::wires::Wires> wires_;
 };
 
 // The key every iPad of the tests has, unless a test makes its own.
