@@ -61,8 +61,8 @@ public:
     bool suspended() const { return suspended_; }
     // The same main node, found at another "host:port"; its key stays the one the connection must prove.
     void set_address(const std::string& address);
-    // The code of another pairing link of this main node, 32 hex digits.
-    void pair(const std::string&) {}
+    // The code of a pairing link of this main node, 32 hex digits, which it is shown if it needs one.
+    void pair(std::string code) { code_ = std::move(code); }
     // Where the main node is dialed: the address given, or the one in use when it opened another board.
     const std::string& address() const { return address_; }
 
@@ -72,6 +72,8 @@ public:
     bool drained() const { return sync_->outbox() == 0; }
     // Stepping on would save nothing more: the main node has every change, or is not reached.
     bool ready_to_suspend() const { return !joined() || drained(); }
+    // The main node turned this iPad away: it isn't paired, or no longer is.
+    bool not_paired() const { return network_->not_paired(); }
     // Why the main node is not reached; empty while joined or before the first attempt ends.
     std::string problem() const;
 
@@ -122,6 +124,7 @@ private:
     void open();
     void close();
     void open_link();
+    void use_code();
     void show_board();
     void render();
     void tend_parts();
@@ -138,6 +141,8 @@ private:
 
     Launch launch_;
     std::string address_, main_key_;
+    // Until the network has it, or the main node let this iPad in without it.
+    std::string code_;
     Settings settings_;
     std::string identity_error_;
     dv::net::QuicIdentity identity_;

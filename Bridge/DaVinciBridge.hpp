@@ -79,9 +79,13 @@ public:
     bool hasBoard() const;
     // Why the main node is not reached; empty while joined or before the first attempt ends.
     std::string problem() const;
+    // The main node turned this iPad away: it isn't paired, or no longer is.
+    bool notPaired() const;
     // Where the main node is dialed, "host:port", and a new place to find the same main node.
     std::string address() const;
     void setAddress(const char* address);
+    // The code of a pairing link of this main node, which it is shown if it needs one.
+    void pair(const char* code);
     uint16_t device() const;
     uint64_t entityCount() const;
     // The latest main-node step this iPad applied.

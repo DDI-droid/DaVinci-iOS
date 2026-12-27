@@ -16,6 +16,8 @@ namespace {
 // iPadOS tells an app nothing when its person refused it the local network: the main node just never answers.
 constexpr const char* kLocalNetwork = "If it is running, allow DaVinci in Settings › Privacy & Security › Local Network.";
 
+constexpr const char* kNotPaired = "not paired · run davinci-node pair on the main node, then scan its QR code";
+
 // The clock of UIKit's touch timestamps: time since boot, not counting sleep.
 uint64_t uptime_ns() { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
 
@@ -75,6 +77,7 @@ void BoardSession::open_link() {
     dv::net::NetworkConfig network;
     network.kind = dv::MachineKind::IPad;
     network.main_endpoint = endpoint();
+    network.code = std::exchange(code_, {});
     network_ = std::make_unique<dv::net::Network>(*world_, *stack_, std::move(network));
     dv::sync::SyncConfig sync;
     sync.timing = settings_.timing;
@@ -115,8 +118,18 @@ std::optional<dv::render::RenderResult> BoardSession::step(const NextFrame& next
         close();
         open();
     }
+    use_code();
     report_problem();
     return std::exchange(drawn_, std::nullopt);
+}
+
+// Showing a code drops what the main node does not have yet, so it is shown only before there is a board or once turned away.
+void BoardSession::use_code() {
+    if (code_.empty()) return;
+    if (joined()) return code_.clear();
+    if (board_id() && !not_paired()) return;
+    close();
+    open();
 }
 
 void BoardSession::show_board() {
@@ -139,6 +152,7 @@ std::string BoardSession::problem() const {
     if (!identity_error_.empty()) return identity_error_;
     if (!network_->error().empty()) return network_->error();
     if (joined()) return {};
+    if (not_paired()) return kNotPaired;
     const auto link = stack_->link_stats(network_->main_link());
     if (!link || link->last_failure.empty()) return {};
     const std::string why = "cannot reach the main node at " + address_ + " over UDP: " + link->last_failure + "; still trying";

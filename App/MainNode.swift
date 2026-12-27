@@ -12,13 +12,13 @@ struct MainNode: Equatable {
         let key = key.lowercased()
         guard let colon = address.lastIndex(of: ":"), colon != address.startIndex,
               let port = UInt16(address[address.index(after: colon)...]), port != 0,
-              key.count == MainNode.keyLength, key.allSatisfy({ $0.isASCII && $0.isHexDigit })
+              key.isHex(digits: MainNode.keyLength)
         else { return nil }
         self.address = address
         self.key = key
     }
 
-    /// The pairing link the main node prints: davinci://join?address=<host:port>&key=<hex>.
+    /// The pairing link the main node prints: davinci://join?address=<host:port>&code=<hex>&key=<hex>, or one without a code.
     init?(link: URL) {
         guard link.scheme?.lowercased() == MainNode.scheme, link.host?.lowercased() == "join",
               let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems,
@@ -43,8 +43,10 @@ struct MainNode: Equatable {
     var endpoint: String { "\(address)#\(key)" }
 }
 
-/// What a pairing link holds: the main node, and the code that lets one iPad in.
+/// What a pairing link holds: the main node, and the code that lets one iPad in. The code goes to the board and is kept nowhere.
 struct PairingLink: Equatable {
+    static let codeLength = 32
+
     let node: MainNode
     let code: String?
 
@@ -53,10 +55,17 @@ struct PairingLink: Equatable {
         self.code = code
     }
 
+    /// Any text that names a main node; one without a code opens it for an iPad that is paired already.
     init?(_ text: String) {
-        guard let node = MainNode(text) else { return nil }
-        self.init(node: node)
+        let items = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines))?.queryItems
+        let code = items?.first { $0.name == "code" }?.value
+        guard let node = MainNode(text), code?.isHex(digits: PairingLink.codeLength) ?? true else { return nil }
+        self.init(node: node, code: code)
     }
+}
+
+private extension String {
+    func isHex(digits: Int) -> Bool { count == digits && allSatisfy { $0.isASCII && $0.isHexDigit } }
 }
 
 /// The main node this iPad is paired with, kept beside its key: a reinstall keeps both.
