@@ -17,8 +17,7 @@ namespace dvb {
 // Every call is made on the thread that steps the board.
 class BoardRenderer {
 public:
-    // A texture made outside the device, such as a display drawable's (an id<MTLTexture> of width x height pixels in the
-    // working format); none when there is nothing to draw into.
+    // A display texture (an id<MTLTexture>) in the working format and its size in pixels; none when there is nothing to draw into.
     struct Frame {
         void* texture = nullptr;
         uint32_t width = 0, height = 0;
@@ -27,9 +26,9 @@ public:
     // Nothing, saying why, when the iPad's GPU does not open.
     static std::unique_ptr<BoardRenderer> open(std::string* error);
 
-    // The world it draws from now on, until it leaves it, which it must before that world goes. Meanwhile that world has the
-    // system dv.render, the last of its step, which runs `render`.
+    // Draws this world until it leaves it: the world has the system dv.render, last in each step, which runs `render`.
     void show(dv::World& w, const dv::order::Index& order, std::function<void()> render);
+    // Before the world it draws goes.
     void leave();
 
     // Draws into the frame's texture; one the device cannot take is reported in the result's `failed`.

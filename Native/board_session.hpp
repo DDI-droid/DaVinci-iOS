@@ -52,8 +52,7 @@ public:
     BoardSession& operator=(const BoardSession&) = delete;
 
     using NextFrame = std::function<BoardRenderer::Frame()>;
-    // Steps the board once. Its last system, dv.render, asks for a frame when it runs and draws the board into it: the result, or
-    // nothing when it drew nothing.
+    // One step, whose last system, dv.render, draws into the frame it asks for: the result, or none when it drew nothing.
     std::optional<dv::render::RenderResult> step(const NextFrame& next_frame = {});
     // Closes the connection and stops stepping, for an app about to be suspended; the board and its unsent changes stay in memory.
     void suspend();

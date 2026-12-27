@@ -65,8 +65,7 @@ public:
 
     // One step, drawing nothing.
     void step();
-    // One step. Its last system, dv.render, asks for a frame when it runs and draws the board into it as this iPad's view shows it;
-    // true when it did, false when there was none or, with renderProblem() saying why, when the device failed it.
+    // One step, whose last system, dv.render, draws into the frame it asks for; true when it did, else renderProblem() may say why.
     bool step([[clang::noescape]] Frame (^nextFrame)());
     // Before the app may be suspended: closes the connection; the board and its unsent changes stay in memory.
     void suspend();
