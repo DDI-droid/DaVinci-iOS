@@ -43,6 +43,11 @@ void draws_on_through_the_background_while_its_main_node_is_away(Checks& c);
 void shows_no_board_until_its_main_node_is_there(Checks& c);
 void draws_whichever_board_the_main_node_has_open(Checks& c);
 void draws_a_pencil_stroke_as_it_is_drawn(Checks& c);
+void draws_a_touch_in_the_frame_of_the_step_after_it(Checks& c);
+void draws_what_a_step_changes_in_that_steps_frame(Checks& c);
+void draws_last_in_a_step_when_its_changes_are_sent(Checks& c);
+void draws_nothing_while_dv_render_is_off_and_the_board_goes_on(Checks& c);
+void steps_on_without_a_gpu_and_without_a_frame(Checks& c);
 void draws_a_line_of_one_finger_that_stays(Checks& c);
 void draws_vivid_colours_as_picked(Checks& c);
 

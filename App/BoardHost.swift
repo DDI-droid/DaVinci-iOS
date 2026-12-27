@@ -69,7 +69,7 @@ final class BoardHost {
         do { try saved.save(moved) } catch { NSLog("the main node's new address was not saved: %@", "\(error)") }
     }
 
-    func displayTick() {
+    func displayTick(nextFrame: () -> CAMetalDrawable? = { nil }) {
         guard foreground else { return }
         board.step()
         guard !board.joined() else {

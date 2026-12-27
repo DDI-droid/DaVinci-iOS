@@ -2,6 +2,7 @@
 
 #import <Foundation/Foundation.h>
 #import <ImageIO/ImageIO.h>
+#import <Metal/Metal.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include <algorithm>
@@ -49,6 +50,15 @@ void keep_picture(const std::string& name, const std::vector<float>& rgba, uint3
     NSData* file = encode(pixels, width, height, kCGColorSpaceDisplayP3);
     [NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil];
     [file writeToFile:[folder stringByAppendingPathComponent:[NSString stringWithFormat:@"%s.png", name.c_str()]] atomically:YES];
+}
+
+std::shared_ptr<void> display_texture(void* gpu, uint32_t width, uint32_t height) {
+    MTLTextureDescriptor* made = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA16Float width:width height:height mipmapped:NO];
+    made.storageMode = MTLStorageModePrivate;
+    made.usage = MTLTextureUsageRenderTarget;
+    id<MTLTexture> texture = [(__bridge id<MTLDevice>)gpu newTextureWithDescriptor:made];
+    if (!texture) return nullptr;
+    return {const_cast<void*>(CFBridgingRetain(texture)), CFRelease};
 }
 
 } // namespace dvt
