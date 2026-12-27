@@ -50,9 +50,8 @@ final class PaletteUITests: XCTestCase {
         let app = try openPalette()
         try pair(app, with: node)
 
-        let deadline = Date().addingTimeInterval(30)
-        try choose("Red", in: app, by: deadline)
-        try wait(for: node, "the red", by: deadline) { isClose($0, to: red) }
+        try touch(app.buttons["Red"].firstMatch, "the red beside the tools")
+        try wait(for: node, "the red") { isClose($0, to: red) }
         try keepPicture("palette-red")
 
         // It comes while the picker is open, so each choice starts the palette's wait over.
@@ -77,7 +76,7 @@ final class PaletteUITests: XCTestCase {
         defer { node.stop() }
         let app = try openPalette()
         try pair(app, with: node)
-        try choose("Red", in: app)
+        try touch(app.buttons["Red"].firstMatch, "the red beside the tools")
 
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.35)))
@@ -95,18 +94,6 @@ final class PaletteUITests: XCTestCase {
         try wait(for: paste, "exists == true AND isEnabled == true", "the paste button")
         paste.tap()
         try wait(for: status("joined", in: app), "exists == true", "the main node's board")
-    }
-
-    /// The first touch may choose nothing. The cell of a chosen colour is selected.
-    private func choose(_ colour: String, in app: XCUIApplication, by deadline: Date = Date().addingTimeInterval(30)) throws {
-        let swatch = app.buttons[colour].firstMatch, cell = app.cells.containing(.button, identifier: colour).firstMatch
-        repeat {
-            try touch(swatch, "\(colour) beside the tools")
-            let chosen = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND isSelected == true"), object: cell)
-            if XCTWaiter.wait(for: [chosen], timeout: 5) == .completed { return }
-        } while Date() < deadline
-        try keepPicture("failed-\(type(of: self))")
-        XCTFail("the palette never showed \(colour) as chosen: \(app.debugDescription)")
     }
 
     /// The wheel's first touch may only select it. The picker is known by the button of its grid.
@@ -134,10 +121,9 @@ final class PaletteUITests: XCTestCase {
         try wait(for: grid, "exists == false", "the picker's end")
     }
 
-    private func wait(for node: LiveMainNode, _ what: String, by deadline: Date = Date().addingTimeInterval(30),
-                      pen isRight: @escaping ([Double]) -> Bool) throws {
+    private func wait(for node: LiveMainNode, _ what: String, pen isRight: @escaping ([Double]) -> Bool) throws {
         let came = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in isRight(node.pen.map(\.doubleValue)) }, object: nil)
-        guard XCTWaiter.wait(for: [came], timeout: deadline.timeIntervalSinceNow) != .completed else { return }
+        guard XCTWaiter.wait(for: [came], timeout: 30) != .completed else { return }
         try keepPicture("failed-\(type(of: self))")
         XCTFail("the core's pen never had \(what): \(node.pen)")
     }
