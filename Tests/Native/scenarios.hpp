@@ -40,6 +40,7 @@ void pointers_are_never_reused_across_launches(Checks& c);
 void a_key_is_read_back_and_named_by_its_hash(Checks& c);
 
 void a_links_code_lets_the_ipad_in_once_and_is_then_forgotten(Checks& c);
+void a_new_ipad_shows_the_code_on_its_first_connection(Checks& c);
 void turned_away_it_says_how_to_pair_and_tries_on_until_it_is_let_in(Checks& c);
 void taken_off_the_list_a_new_code_lets_it_in_again(Checks& c);
 void taken_off_in_the_background_the_code_it_comes_back_with_lets_it_in(Checks& c);

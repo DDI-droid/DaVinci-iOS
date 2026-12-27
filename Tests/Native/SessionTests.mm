@@ -103,6 +103,10 @@
     [self runScenario:dvt::a_links_code_lets_the_ipad_in_once_and_is_then_forgotten];
 }
 
+- (void)testANewIPadShowsTheCodeOnItsFirstConnection {
+    [self runScenario:dvt::a_new_ipad_shows_the_code_on_its_first_connection];
+}
+
 - (void)testTurnedAwayItSaysHowToPairAndTriesOnUntilItIsLetIn {
     [self runScenario:dvt::turned_away_it_says_how_to_pair_and_tries_on_until_it_is_let_in];
 }

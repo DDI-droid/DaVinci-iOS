@@ -100,7 +100,10 @@ void MainNode::start(const std::string& listen, uint64_t board) {
     dv::net::QuicConfig quic;
     quic.limits = dv::net::default_limits();
     dvb::write_identity(key_, folder_.path + "/identity", quic.identity);
-    quic.accept_peer = paired_ ? dv::net::Network::peer_hook(*paired_) : dv::net::Network::peer_hook(true);
+    quic.accept_peer = [this, takes = paired_ ? dv::net::Network::peer_hook(*paired_) : dv::net::Network::peer_hook(true)](std::span<const std::byte> key) {
+        ++connections_;
+        return takes(key);
+    };
     quic.listen = {listen};
     stack_ = std::make_unique<dv::net::QuicStack>(std::move(quic));
     if (!stack_->error().empty()) print("the main node: " + stack_->error());

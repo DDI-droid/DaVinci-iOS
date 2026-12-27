@@ -52,6 +52,35 @@ void a_links_code_lets_the_ipad_in_once_and_is_then_forgotten(Checks& c) {
     DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->joined() && ipad->board_id() == kSecondBoard; }));
 }
 
+// The iPad draws slowly and the main node steps seldom, so it would see a connection without the code and the one with it at once.
+void a_new_ipad_shows_the_code_on_its_first_connection(Checks& c) {
+    PairedList list;
+    MainNode node(list);
+    Folder folder;
+    list.expect(kCode);
+    auto ipad = open_ipad(folder, node.endpoint(), ipad_key(), {}, Timers::Apps);
+    std::string error;
+    if (!DVT_EXPECT(c, ipad->open_renderer(&error))) return;
+    ipad->pair(kCode);
+    const auto slow_frame = [] {
+        std::this_thread::sleep_for(30ms);
+        return dvb::BoardRenderer::Frame{};
+    };
+    bool turned_away = false;
+    const auto deadline = Clock::now() + kPatience;
+    for (auto next = Clock::now() + 100ms; !ipad->joined() && Clock::now() < deadline;) {
+        if (Clock::now() >= next) {
+            node.step();
+            next += 100ms;
+        }
+        ipad->step(slow_frame);
+        turned_away |= ipad->not_paired();
+    }
+    DVT_EXPECT(c, ipad->joined() && list.has(own_name()));
+    DVT_EXPECT(c, !turned_away);
+    DVT_EXPECT(c, node.connections() == 1);
+}
+
 void turned_away_it_says_how_to_pair_and_tries_on_until_it_is_let_in(Checks& c) {
     PairedList list;
     MainNode node(list);

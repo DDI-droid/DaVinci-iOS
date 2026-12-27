@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <chrono>
 #include <memory>
 #include <mutex>
@@ -74,11 +75,14 @@ public:
     bool joined(dv::Id machine) const { return sync_ && sync_->joined(machine); }
     std::string address() const { return stack_->local_addresses().front(); }
     std::string endpoint() const { return address() + "#" + stack_->key(); }
+    // How many connections asked it to take their key.
+    int connections() const { return connections_; }
 
 private:
     Folder folder_;
     std::string key_;
     PairedList* paired_ = nullptr;
+    std::atomic<int> connections_ = 0;
     std::unique_ptr<dv::World> world_;
     std::unique_ptr<dv::net::QuicStack> stack_;
     std::unique_ptr<dv::net::Network> network_;
