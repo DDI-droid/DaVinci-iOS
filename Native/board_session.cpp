@@ -51,6 +51,7 @@ void BoardSession::open() {
 }
 
 void BoardSession::close() {
+    wires_.reset();
     sync_.reset();
     network_.reset();
     stack_.reset();
@@ -78,6 +79,7 @@ void BoardSession::open_link() {
     dv::sync::SyncConfig sync;
     sync.timing = settings_.timing;
     sync_ = std::make_unique<dv::sync::TreeSync>(*world_, *network_, std::move(sync));
+    wires_ = std::make_unique<dv::wires::Wires>(*world_, *network_);
 }
 
 // iOS may take a suspended app's sockets, so the stack gives them up first and opens new ones on return.
