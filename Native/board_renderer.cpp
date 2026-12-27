@@ -47,20 +47,20 @@ void BoardRenderer::use_scene(const SceneShaders& scene) {
     renderer_->set_scene(scene_);
 }
 
-RenderResult BoardRenderer::draw(const ViewParams& view, const Frame& frame) {
+RenderResult BoardRenderer::draw(const ViewParams& view, const Frame& frame, double time) {
     DeviceHandle target = device_->adopt_texture(frame.texture, {frame.width, frame.height, kWorkingFormat, kUseAttachment});
     if (target == kNoHandle) {
         RenderResult refused;
         refused.failed = "the display's texture is not a working-format target of this GPU";
         return refused;
     }
-    RenderResult result = draw(view, target, frame.width, frame.height);
+    RenderResult result = draw(view, target, frame.width, frame.height, time);
     device_->destroy(target);
     return result;
 }
 
 // The board's background first, then its entities over it; the renderer itself clears to transparent, as streams need.
-RenderResult BoardRenderer::draw(const ViewParams& view, DeviceHandle target, uint32_t width, uint32_t height) {
+RenderResult BoardRenderer::draw(const ViewParams& view, DeviceHandle target, uint32_t width, uint32_t height, std::optional<double> time) {
     const dv::Id board = dv::machines::own_board(*world_);
     if (const SceneShaders* scene = board ? world_->get<SceneShaders>(board) : nullptr) use_scene(*scene);
     RenderPassInfo under;
@@ -73,6 +73,7 @@ RenderResult BoardRenderer::draw(const ViewParams& view, DeviceHandle target, ui
     RenderOptions options;
     options.clear = false;
     options.methods = kIPadMethods;
+    options.shown_at = time;
     return renderer_->render(view, target, width, height, options);
 }
 
