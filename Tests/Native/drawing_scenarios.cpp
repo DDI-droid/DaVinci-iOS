@@ -480,7 +480,8 @@ void draws_what_the_main_node_moves_on_its_way_there(Checks& c) {
         return frame && shows_the_moved_line(*frame);
     }));
     expect_frame(c, frame, "main-nodes-move-4-there", shows_the_moved_line);
-    DVT_EXPECT(c, shown_step() == ipad->world().board_step());
+    // Steps that move nothing may have come meanwhile; at rest a frame shows the newest.
+    DVT_EXPECT(c, run_until(&node, *ipad, [&] { return display.step() && shown_step() == ipad->world().board_step(); }));
 }
 
 void draws_last_in_a_step_when_its_changes_are_sent(Checks& c) {
