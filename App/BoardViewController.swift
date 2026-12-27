@@ -1,7 +1,6 @@
 import UIKit
 
-/// Shows the board at the display's full rate, stepping it and so drawing it once per display update, with a small
-/// menu that says how the link to the main node is and pairs with another one.
+/// Shows the board, stepped and drawn once per display update, and a small menu for its link to the main node.
 final class BoardViewController: UIViewController {
     static let unpaired = "Open the pairing link your main node prints, or scan its QR code with the camera."
 
