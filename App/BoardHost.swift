@@ -69,9 +69,10 @@ final class BoardHost {
         do { try saved.save(moved) } catch { NSLog("the main node's new address was not saved: %@", "\(error)") }
     }
 
-    /// One step, which ends by drawing into the display's next frame; input from then on carries the board step it shows.
-    func displayTick(nextFrame: () -> CAMetalDrawable? = { nil }) {
-        guard foreground else { return }
+    /// One step, which ends by drawing into the display's next frame: true when that frame was drawn and shown.
+    @discardableResult
+    func displayTick(nextFrame: () -> CAMetalDrawable? = { nil }) -> Bool {
+        guard foreground else { return false }
         var drawable: CAMetalDrawable?
         let shown = board.step {
             drawable = nextFrame()
@@ -82,18 +83,18 @@ final class BoardHost {
         guard !board.joined() else {
             dialingSince = nil
             finder?.stop()
-            return
+            return shown
         }
         let now = CACurrentMediaTime()
         let since = dialingSince ?? now
         dialingSince = since
         if now - since >= BoardHost.looksAfter { finder?.start() }
+        return shown
     }
 
     private static func frame(of drawable: CAMetalDrawable?) -> dvb.Frame {
         var frame = dvb.Frame()
         guard let texture = drawable?.texture else { return frame }
-        frame.texture = Unmanaged<AnyObject>.passUnretained(texture as AnyObject).toOpaque()
         frame.width = UInt32(texture.width)
         frame.height = UInt32(texture.height)
         return frame

@@ -5,4 +5,6 @@ error: exportArchive Team (name hidden) does not have permission to create "iOS 
 error: exportArchive App Store Connect access for the team (name hidden) is required for App Store Connect distribution.
 error: exportArchive Provisioning profile "DaVinci" doesn't include signing certificate "Apple Distribution (name hidden)".
 error: exportArchive Your team has no devices from which to generate a provisioning profile.
+error: exportArchive The bundle identifier "com.ddidroid.davinci" belongs to another team (name hidden).
+error: exportArchive The account is a member of several teams, including (name hidden).
 ** EXPORT FAILED **

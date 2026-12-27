@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A failed export as Xcode words it, with a made-up name.
+# A failed export much as Xcode words it, with a made-up name.
 cat <<'SAID'
 2026-12-26 12:39:23.062 xcodebuild[7357:22688]  IDEDistribution: App Store Connect request for store configuration failed for account API Key <identifier: AAAAAAAAAA> (Error Domain=CDWebService Code=1235 "Auth error. Please verify your account is valid.")
 2026-12-26 12:39:23.063 xcodebuild[7357:22688]  IDEDistribution: Failed to find an account with App Store Connect access for team Zoë Doe
@@ -8,6 +8,8 @@ error: exportArchive Team "Zoë Doe" does not have permission to create "iOS App
 error: exportArchive App Store Connect access for the team "Zoë Doe" is required for App Store Connect distribution.
 error: exportArchive Provisioning profile "DaVinci" doesn't include signing certificate "Apple Distribution: Zoë Doe (ABCDE12345)".
 error: exportArchive Your team has no devices from which to generate a provisioning profile.
+error: exportArchive The bundle identifier "com.ddidroid.davinci" belongs to another team, "Zoë Doe".
+error: exportArchive The account is a member of several teams, including "Zoë Doe".
 SAID
 echo "** EXPORT FAILED **" >&2
 exit 70
