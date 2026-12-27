@@ -55,6 +55,16 @@ Board::~Board() { delete session_; }
 
 void Board::step() { session_->step(); }
 
+bool Board::step([[clang::noescape]] Frame (^nextFrame)()) {
+    const auto drawn = session_->step([nextFrame] {
+        const Frame frame = nextFrame();
+        return BoardRenderer::Frame{frame.texture, frame.width, frame.height};
+    });
+    if (!drawn) return false;
+    problem_ = !drawn->failed.empty() ? drawn->failed : !drawn->refused.empty() ? drawn->refused.front().reason : std::string();
+    return drawn->failed.empty();
+}
+
 void Board::suspend() { session_->suspend(); }
 
 void Board::resume() { session_->resume(); }
@@ -136,14 +146,6 @@ bool Board::openRenderer() { return session_->open_renderer(&problem_); }
 void* Board::gpu() const {
     BoardRenderer* renderer = session_->renderer();
     return renderer ? renderer->device().native_device() : nullptr;
-}
-
-bool Board::draw(void* texture, uint32_t width, uint32_t height) {
-    BoardRenderer* renderer = session_->renderer();
-    if (!renderer) return false;
-    dv::render::RenderResult r = renderer->draw(session_->view(), texture, width, height);
-    problem_ = !r.failed.empty() ? r.failed : !r.refused.empty() ? r.refused.front().reason : std::string();
-    return r.failed.empty();
 }
 
 std::string Board::renderProblem() const { return problem_; }

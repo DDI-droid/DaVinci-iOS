@@ -4,6 +4,7 @@
 #include <time.h>
 
 #include <cstring>
+#include <utility>
 
 #include "davinci/net/limits.hpp"
 #include "network_setup.hpp"
@@ -46,7 +47,7 @@ void BoardSession::open() {
     open_link();
     library_ = std::make_unique<dv::board::Library>(*world_);
     library_->open();
-    if (renderer_) renderer_->show(*world_, library_->order());
+    if (renderer_) show_board();
 }
 
 void BoardSession::close() {
@@ -98,11 +99,13 @@ void BoardSession::set_address(const std::string& address) {
     network_->set_main_endpoint(endpoint());
 }
 
-std::optional<dv::render::RenderResult> BoardSession::step(const NextFrame&) {
+std::optional<dv::render::RenderResult> BoardSession::step(const NextFrame& next_frame) {
     if (suspended_) return {};
     tend_parts();
     if (router_) router_->tick(uptime_ns() - opened_ns_);
+    next_frame_ = next_frame;
     world_->step();
+    next_frame_ = {};
     if (sync_->other_board()) {
         // The new network knows one address, so it gets the one that reached the main node.
         const auto link = stack_->link_stats(network_->main_link());
@@ -111,11 +114,21 @@ std::optional<dv::render::RenderResult> BoardSession::step(const NextFrame&) {
         open();
     }
     report_problem();
-    return {};
+    return std::exchange(drawn_, std::nullopt);
+}
+
+void BoardSession::show_board() {
+    renderer_->show(*world_, library_->order(), [this] { render(); });
+}
+
+// What dv.render runs: the frame is asked for as late as this, when the step has sent its changes.
+void BoardSession::render() {
+    const BoardRenderer::Frame frame = next_frame_ ? next_frame_() : BoardRenderer::Frame{};
+    if (frame.texture) drawn_ = renderer_->draw(view(), frame);
 }
 
 bool BoardSession::open_renderer(std::string* error) {
-    if (!renderer_ && (renderer_ = BoardRenderer::open(error))) renderer_->show(*world_, library_->order());
+    if (!renderer_ && (renderer_ = BoardRenderer::open(error))) show_board();
     return renderer_ != nullptr;
 }
 

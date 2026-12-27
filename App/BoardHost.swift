@@ -69,9 +69,17 @@ final class BoardHost {
         do { try saved.save(moved) } catch { NSLog("the main node's new address was not saved: %@", "\(error)") }
     }
 
+    /// Steps the board once. The step ends by drawing into the display's next frame, asked for only then; the frame is
+    /// presented, and input from then on carries the board step it shows.
     func displayTick(nextFrame: () -> CAMetalDrawable? = { nil }) {
         guard foreground else { return }
-        board.step()
+        var drawable: CAMetalDrawable?
+        let shown = board.step {
+            drawable = nextFrame()
+            return BoardHost.frame(of: drawable)
+        }
+        drawable?.present()
+        if shown { board.frameShown() }
         guard !board.joined() else {
             dialingSince = nil
             finder?.stop()
@@ -83,12 +91,13 @@ final class BoardHost {
         if now - since >= BoardHost.looksAfter { finder?.start() }
     }
 
-    /// Draws the board into the drawable and presents it; input from then on carries the board step it shows.
-    func draw(_ drawable: CAMetalDrawable) {
-        let texture = drawable.texture
-        let drawn = board.draw(Unmanaged<AnyObject>.passUnretained(texture as AnyObject).toOpaque(), UInt32(texture.width), UInt32(texture.height))
-        drawable.present()
-        if drawn { board.frameShown() }
+    private static func frame(of drawable: CAMetalDrawable?) -> dvb.Frame {
+        var frame = dvb.Frame()
+        guard let texture = drawable?.texture else { return frame }
+        frame.texture = Unmanaged<AnyObject>.passUnretained(texture as AnyObject).toOpaque()
+        frame.width = UInt32(texture.width)
+        frame.height = UInt32(texture.height)
+        return frame
     }
 
     func enterBackground() {

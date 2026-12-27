@@ -50,6 +50,12 @@ struct Pen {
     float red = 0, green = 0, blue = 0, opacity = 0;
 };
 
+// A display texture (an id<MTLTexture>) in the working format and its size in pixels; none when the display has none to give.
+struct Frame {
+    void* texture = nullptr;
+    uint32_t width = 0, height = 0;
+};
+
 // The board the app shows; Swift holds it by reference count. Every call is made on the thread that steps it.
 class Board {
 public:
@@ -57,7 +63,11 @@ public:
     // the main node as "host:port#key".
     static Board* open(const char* key, uint32_t launch, const char* identityDir, const char* mainNode) SWIFT_RETURNS_RETAINED;
 
+    // One step, drawing nothing.
     void step();
+    // One step. Its last system, dv.render, asks for a frame when it runs and draws the board into it as this iPad's view shows it;
+    // true when it did, false when there was none or, with renderProblem() saying why, when the device failed it.
+    bool step([[clang::noescape]] Frame (^nextFrame)());
     // Before the app may be suspended: closes the connection; the board and its unsent changes stay in memory.
     void suspend();
     void resume();
@@ -99,9 +109,6 @@ public:
     bool openRenderer();
     // The id<MTLDevice> the board draws with, for the display layer; null until openRenderer succeeds.
     void* gpu() const SWIFT_RETURNS_INDEPENDENT_VALUE;
-    // Draws the board as this iPad's view shows it into a display texture (an id<MTLTexture>) of width x height pixels
-    // in the working format; false, with renderProblem() saying why, when the device failed the frame.
-    bool draw(void* texture, uint32_t width, uint32_t height);
     // Why drawing could not open, the last frame failed, or the first entity it refused; empty when none.
     std::string renderProblem() const;
 

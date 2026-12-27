@@ -56,6 +56,14 @@ Push with `git push origin HEAD:refs/heads/pi/N7-ios`: this worktree's branch tr
 - `BoardHost.pen` says which pen the core has, for the test that picks every tool. Swift hides `BoardHost.board` from the tests, since its type is a C++ class, so what they check needs a property of its own. `DAVINCI_PALETTE_SECONDS` in the environment keeps the palette up for the UI tests, whose steps take several seconds each.
 - Squeeze: PencilKit has a palette of its own for it, with a colour button. As PencilKit's code reads, it is only a fallback, for a squeeze no app takes, and this app takes them. To be checked with a Pencil Pro.
 
+## Drawing is a system (branch `pi/render-system`)
+
+- `BoardRenderer::show` adds `dv.render` to the board's world right after `dv.scene`, the last of the core's own systems in Publish; `leave` removes it. So a step ends by drawing, after it has sent its changes.
+- The app hands a step the way to its next frame, `BoardHost.displayTick(nextFrame:)`, and `dv.render` asks for it when it runs. The display's drawable is then taken as late as before. The app still presents it and says which step is on screen.
+- In the background a step gets no way to a frame, so none is asked for. Without a GPU the world has no `dv.render`.
+- When the main node has opened another board, the step that notices it still draws the old one. The next step draws the new one.
+- The direct `BoardRenderer::draw` into the device's own texture stays for the tests that read pictures back.
+
 ## State
 
 - Step 1 green on a320274 (run 51006320306), on `pi/N4` ccc4ffd.
