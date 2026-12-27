@@ -75,7 +75,7 @@ void Board::setAddress(const char* address) { session_->set_address(address); }
 
 uint16_t Board::device() const { return session_->world().device(); }
 
-uint64_t Board::entityCount() const { return session_->world().store().index.live; }
+uint64_t Board::entityCount() const { return session_->world().store().live_entities(); }
 
 uint64_t Board::boardStep() const { return session_->world().board_step(); }
 
