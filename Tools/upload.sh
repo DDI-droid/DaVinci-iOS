@@ -5,7 +5,7 @@ set -euo pipefail
 # The log is public, and a team's name can be a person's. -l: an upload that hangs shows its log.
 hide_names() {
     sed -l -E \
-        -e 's/([Tt]eam(s, including)?),?[ =]\\*"[^"]*"/\1 (name hidden)/g' \
+        -e 's/([Tt]eam)[ =]\\*"[^"]*"/\1 (name hidden)/g' \
         -e 's/(for team) [^(].*/\1 (name hidden)/' \
         -e 's/((Apple|iPhone|iOS) (Distribution|Development|Developer)): [^"]*\([A-Z0-9]{10}\)/\1 (name hidden)/g'
 }

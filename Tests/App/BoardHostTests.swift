@@ -105,17 +105,17 @@ final class BoardHostTests: XCTestCase {
             if drawable != nil { given += 1 }
             return drawable
         }
-        host.displayTick(nextFrame: nextFrame)
+        XCTAssertTrue(host.displayTick(nextFrame: nextFrame))
         XCTAssertEqual(asked, 1)
         XCTAssertEqual(given, 1)
 
         // It steps there until its changes are saved.
         host.enterBackground()
-        host.displayTick(nextFrame: nextFrame)
+        XCTAssertFalse(host.displayTick(nextFrame: nextFrame))
         XCTAssertEqual(asked, 1)
 
         host.enterForeground()
-        host.displayTick(nextFrame: nextFrame)
+        XCTAssertTrue(host.displayTick(nextFrame: nextFrame))
         XCTAssertEqual(asked, 2)
         XCTAssertEqual(given, 2)
         XCTAssertEqual(host.renderProblem, "")
