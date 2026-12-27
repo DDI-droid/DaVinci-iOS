@@ -16,8 +16,11 @@ The app before the v1 rewrite is archived on the `archive/pre-v1` branch.
 | `Tests/App/` | Swift tests hosted by the app: the Keychain key, pairing links, finding the main node, files, lifecycle, the palette, touch translation |
 | `Tests/UI/` | The app touched as a person does: pairing with the paste button, the palette, and the pen and the finger's line a main node in the test's process gets from it |
 | `Tests/Native/` | The board session and renderer against a main node in the same process, over QUIC on the loopback address, drawn on the simulator's GPU |
+| `Tests/Upload/` | A stand-in for `xcodebuild` whose upload fails, and what the upload's log may show of it |
 | `Tools/build-core.sh` | Builds the core for the iPad or the simulator with the core's own CMake |
 | `Tools/archive.sh` | Archives the app for the iPad, unsigned |
+| `Tools/need-keys.sh` | Stops an upload that lacks one of its keys, and names it |
+| `Tools/upload.sh`, `Tools/export-options.plist` | Signs the archive and uploads it to TestFlight, and how Xcode does that |
 | `Tools/check-app.py` | Checks that a built app is for the iPad alone, and has its icon and the reasons Apple asks for |
 | `Tools/SceneShaders/` | A Linux tool that compiles the core's scene shaders for the tests' main node |
 | `Vendor/DaVinci/` | The core, as a git submodule |
