@@ -1,7 +1,7 @@
 import Foundation
 
 /// Which main node this iPad is paired with, and the board open on it. A pairing link moves the open board when it names
-/// the same main node at another address, and opens another board when it names another main node.
+/// the same main node at another address, and opens another board when it names another main node. Its code goes to that board.
 @MainActor
 final class Pairing {
     typealias Opened = Result<BoardHost, Error>
@@ -31,14 +31,17 @@ final class Pairing {
     }
 
     func join(_ link: PairingLink) {
-        let node = link.node
-        if let host, host.node.key == node.key { return host.move(to: node.address) }
-        do {
-            try saved.save(node)
-        } catch {
-            return present(.failure(error))
+        if let host, host.node.key == link.node.key {
+            host.move(to: link.node.address)
+        } else {
+            do {
+                try saved.save(link.node)
+            } catch {
+                return present(.failure(error))
+            }
+            present(open(link.node))
         }
-        present(open(node))
+        if let code = link.code { host?.board.pair(code) }
     }
 
     private func present(_ opened: Opened) {

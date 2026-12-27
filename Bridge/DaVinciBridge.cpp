@@ -79,9 +79,13 @@ bool Board::hasBoard() const { return session_->board_id() != 0; }
 
 std::string Board::problem() const { return session_->problem(); }
 
+bool Board::notPaired() const { return session_->not_paired(); }
+
 std::string Board::address() const { return session_->address(); }
 
 void Board::setAddress(const char* address) { session_->set_address(address); }
+
+void Board::pair(const char* code) { session_->pair(code); }
 
 uint16_t Board::device() const { return session_->world().device(); }
 

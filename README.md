@@ -46,13 +46,17 @@ git add Vendor/DaVinci
 - **Identity.** A P-256 key, made on the first launch and kept in the Keychain (`AfterFirstUnlockThisDeviceOnly`, never
   synced). Its hash names this iPad to the main node. Keychain items outlive the app, so a reinstalled iPad gets its
   machine entity and device number back. Beside it: the last launch's number, and the main node the iPad is paired with.
-- **Pairing.** The main node prints `davinci://join?address=<host:port>&key=<hex>`, also as a QR code. Opening it, or
-  pasting it with the button under "Pair with link…" in the menu at the top left, pins the main node's key; a node with
-  another key is refused. One pairing covers every board of that main node, which has one open at a time. When it has
-  not joined after a second, the app also looks for the key over Bonjour (`_davinci._udp`, TXT `key`) and dials the
-  address it finds, for as long as it runs; only a pairing link changes the address it keeps. A main node advertises
-  itself when it runs with `--all-interfaces`. The build setting `DAVINCI_NODE` (the link, or `host:port#key`) names a
-  main node for an iPad that is not paired yet.
+- **Pairing.** `davinci-node pair` prints `davinci://join?address=<host:port>&code=<hex>&key=<hex>`, also as a QR code.
+  Opening it, or pasting it with the button under "Pair with link…" in the menu at the top left, pins the main node's key;
+  a node with another key is refused. The code, good for one iPad, puts this one on the main node's list. The app never
+  saves, shows or logs it, and forgets it once it is in. One pairing covers every board of that main node, which has one
+  open at a time. When the app has not joined after a second, it also looks for the key over Bonjour (`_davinci._udp`, TXT
+  `key`) and dials the address it finds, for as long as it runs; only a pairing link changes the address it keeps. A main
+  node advertises itself when it runs with `--all-interfaces`. The build setting `DAVINCI_NODE` (the link, or
+  `host:port#key`) names a main node for an iPad that is not paired yet.
+- **Turned away.** An iPad that is not on the main node's list, or was taken off it, says in the status to run
+  `davinci-node pair` and scan its QR code, and goes on trying. Any new link of the open main node will do. The code is used
+  only if that main node turns the iPad away: the board then comes afresh, without changes the main node never got.
 - **Its tree.** The iPad holds its own machine entity's tree and no other entity. It makes its touch, Pencil, screen and
   view entities once; the main node makes its board entity, names the scene's shaders on it, and draws there what agent
   code asks for.
