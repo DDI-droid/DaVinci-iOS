@@ -11,6 +11,7 @@
 #include "davinci/lib/interact.hpp"
 #include "davinci/lib/machines.hpp"
 #include "davinci/lib/tree_sync.hpp"
+#include "davinci/lib/wires.hpp"
 #include "davinci/net/network.hpp"
 #include "davinci/net/quic/quic_stack.hpp"
 #include "davinci/render/world_data.hpp"
@@ -142,6 +143,7 @@ private:
     std::unique_ptr<dv::net::QuicStack> stack_;
     std::unique_ptr<dv::net::Network> network_;
     std::unique_ptr<dv::sync::TreeSync> sync_;
+    std::unique_ptr<dv::wires::Wires> wires_;
     std::unique_ptr<dv::board::Library> library_;
     bool suspended_ = false;
     Parts parts_;
