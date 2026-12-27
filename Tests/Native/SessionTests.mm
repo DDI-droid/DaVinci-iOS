@@ -163,6 +163,10 @@
     [self runScenario:dvt::draws_what_the_main_node_moves_on_its_way_there];
 }
 
+- (void)testGoesOnWhileTheGPUDrawsAStepsFrame {
+    [self runScenario:dvt::goes_on_while_the_gpu_draws_a_steps_frame];
+}
+
 - (void)testDrawsLastInAStepWhenItsChangesAreSent {
     [self runScenario:dvt::draws_last_in_a_step_when_its_changes_are_sent];
 }
