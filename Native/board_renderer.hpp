@@ -27,7 +27,7 @@ public:
     static std::unique_ptr<BoardRenderer> open(std::string* error);
 
     // Draws this world until it leaves it: the world has the system dv.render, last in each step, which runs `render`
-    // unless the GPU is still at the last frame.
+    // unless the GPU is far from done with the last frame.
     void show(dv::World& w, const dv::order::Index& order, std::function<void()> render);
     // Before the world it draws goes.
     void leave();
