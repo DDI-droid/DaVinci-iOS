@@ -12,6 +12,7 @@
 #include "davinci/lib/tree_sync.hpp"
 #include "davinci/lib/wires.hpp"
 #include "davinci/net/network.hpp"
+#include "davinci/net/streams.hpp"
 #include "davinci/save.hpp"
 #include "scenarios.hpp"
 
@@ -71,6 +72,9 @@ public:
     void step() { world_->step(); }
 
     dv::World& world() { return *world_; }
+    // The top of the main node's own tree.
+    dv::Id root() const { return library_->root(); }
+    dv::streams::Streams& streams() { return *streams_; }
     // The connection to its machine is up and the machine's tree is in step.
     bool joined(dv::Id machine) const { return sync_ && sync_->joined(machine); }
     std::string address() const { return stack_->local_addresses().front(); }
@@ -90,6 +94,7 @@ private:
     std::unique_ptr<dv::save::Saver> saver_;
     std::unique_ptr<dv::sync::TreeSync> sync_;
     std::unique_ptr<dv::wires::Wires> wires_;
+    std::unique_ptr<dv::streams::Streams> streams_;
 };
 
 // The key every iPad of the tests has, unless a test makes its own.

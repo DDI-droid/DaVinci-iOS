@@ -63,4 +63,15 @@ void steps_on_without_a_gpu_and_without_a_frame(Checks& c);
 void draws_a_line_of_one_finger_that_stays(Checks& c);
 void draws_vivid_colours_as_picked(Checks& c);
 
+void shows_what_a_node_draws_between_the_boards_ink(Checks& c);
+void a_nodes_picture_keeps_the_squares_that_did_not_change(Checks& c);
+void shows_a_nodes_video(Checks& c);
+void shows_a_nodes_video_that_is_see_through(Checks& c);
+void an_entity_goes_to_a_node_and_back_without_a_gap(Checks& c);
+void a_video_that_cannot_be_decoded_leaves_the_last_picture_and_asks_for_a_beginning(Checks& c);
+void decodes_nothing_that_is_out_of_view(Checks& c);
+void a_still_picture_sends_nothing(Checks& c);
+void a_nodes_picture_goes_on_after_the_background(Checks& c);
+void a_step_does_not_wait_for_a_nodes_video(Checks& c);
+
 } // namespace dvt
