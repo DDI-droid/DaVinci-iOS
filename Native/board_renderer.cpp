@@ -13,7 +13,7 @@ namespace {
 // The iPad draws the entities rendered on it; entities the main node renders reach it as stream surfaces.
 constexpr uint32_t kIPadMethods = 1u << uint32_t(dv::RenderMethod::IPadNative);
 constexpr const char* kSystem = "dv.render";
-// Half an update at 120 a second: a step that waits longer leaves its frame out, so touches always find a pause.
+// Half an update at 120 a second: a frame goes to a GPU that is done with the last one within this time, and else is left out.
 constexpr std::chrono::milliseconds kPatience{4};
 
 } // namespace
