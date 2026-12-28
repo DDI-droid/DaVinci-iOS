@@ -141,7 +141,7 @@ struct SurfaceTextures::Impl {
     std::mutex mutex;
     // The last is what the frame before showed, which the GPU may still be drawing.
     std::shared_ptr<Sheet> ready, taken, leaving;
-    Surface ready_surface;
+    Shown ready_as;
     Work work;
 };
 
@@ -311,7 +311,7 @@ bool SurfaceTextures::show(const Head& head) {
     m.newest = std::exchange(m.drawing, nullptr);
     const std::lock_guard lock(m.mutex);
     m.ready = m.newest;
-    m.ready_surface = head.surface;
+    m.ready_as = {(__bridge void*)m.ready->texture, head.surface, head.step};
     ++m.work.pictures;
     if (const auto came = std::exchange(m.video_came, std::nullopt)) {
         ++m.work.videos;
@@ -326,7 +326,7 @@ std::optional<SurfaceTextures::Shown> SurfaceTextures::take() {
     m.leaving = nullptr;
     if (!m.ready) return std::nullopt;
     m.leaving = std::exchange(m.taken, std::exchange(m.ready, nullptr));
-    return Shown{(__bridge void*)m.taken->texture, m.ready_surface};
+    return m.ready_as;
 }
 
 SurfaceTextures::Work SurfaceTextures::work() {

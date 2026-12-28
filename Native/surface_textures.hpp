@@ -28,6 +28,8 @@ public:
         // An id<MTLTexture>, which stays until the next one is taken.
         void* texture = nullptr;
         dv::surface::Surface surface;
+        // The board step it shows.
+        uint64_t step = 0;
     };
     // The newest whole picture, if none has taken it yet. Called once for each frame, while the GPU has at most the last one left to do.
     std::optional<Shown> take();

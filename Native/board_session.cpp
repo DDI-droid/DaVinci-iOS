@@ -249,6 +249,10 @@ void BoardSession::open_router() {
     if (!parts_.view) return;
     holds_ = std::make_unique<dv::input::LocalHolds>(*world_);
     router_ = std::make_unique<dv::input::Router>(*world_, library_->picking(), parts_.view, settings_.input);
+    router_->picture_step = [this](dv::Id id) {
+        const dv::render::NodePicture* picture = renderer_ ? renderer_->scene().picture(id) : nullptr;
+        return picture ? picture->step : 0;
+    };
     dv::input::install(*router_, *holds_, settings_.interact);
     dv::ink_input::install(*router_, *holds_, settings_.ink);
 }
