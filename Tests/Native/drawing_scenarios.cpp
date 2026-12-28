@@ -1,21 +1,14 @@
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <optional>
 
-#include "board_renderer.hpp"
 #include "davinci/lib/ink.hpp"
 #include "davinci/lib/machines.hpp"
 #include "davinci/lib/media.hpp"
 #include "davinci/lib/text.hpp"
-#include "davinci/render/colour.hpp"
-#include "davinci/render/gpu_scene.hpp"
 #include "davinci/render/shader.hpp"
-#include "pictures.hpp"
-#include "rig.hpp"
+#include "drawing.hpp"
 
 // The iPad's tree drawn by the core's renderer on the simulator's GPU, checked by pixels the tests work out.
 namespace dvt {
@@ -24,194 +17,10 @@ namespace {
 
 using namespace dv::render;
 
-// The view in points, one pixel each, with the board's origin at its centre.
-constexpr uint32_t kWidth = 1024, kHeight = 768;
-constexpr float kTolerance = 2e-3f;
-constexpr float kStrokeSize = 8;
 constexpr float kGlyphSize = 96;
 constexpr int kLeastGlyphPixels = 200;
 constexpr const char* kFont = "InterVariable.ttf";
-constexpr dv::Vec4 kPaper{0.97f, 0.95f, 0.88f, 1}, kRed{0.85f, 0.1f, 0.1f, 1}, kInkBlue{0.1f, 0.2f, 0.7f, 1};
-// The library's brush.
-constexpr dv::Vec4 kBlack{0, 0, 0, 1};
 constexpr uint8_t kGreen[3] = {40, 160, 90};
-
-std::vector<char> read_file(const std::string& path) {
-    std::ifstream f(path, std::ios::binary);
-    return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
-}
-
-// A shader as CI's Linux job wrote it: its record, then each payload it names, every part behind its 64-bit length.
-std::optional<dv::Hash128> import_shader(dv::World& w, const std::string& path) {
-    const std::vector<char> file = read_file(path);
-    std::vector<std::span<const std::byte>> parts;
-    for (size_t at = 0; at + sizeof(uint64_t) <= file.size();) {
-        uint64_t length;
-        std::memcpy(&length, file.data() + at, sizeof(length));
-        at += sizeof(length);
-        if (length > file.size() - at) return std::nullopt;
-        parts.push_back(std::as_bytes(std::span(file)).subspan(at, length));
-        at += length;
-    }
-    std::optional<Shader> shader = parts.empty() ? std::nullopt : decode_shader(parts.front());
-    if (!shader) return std::nullopt;
-    for (size_t i = 1; i < parts.size(); ++i) w.payloads().put(parts[i].data(), parts[i].size(), w.step_number());
-    return put(w, *shader);
-}
-
-// The main node shares the scene with every iPad, as davinci-node does when it starts.
-bool give_scene(Checks& c, MainNode& node) {
-    dv::World& w = node.world();
-    const auto cull = import_shader(w, c.resources + "/scene_cull.shader");
-    const auto draw = import_shader(w, c.resources + "/scene.shader");
-    if (!DVT_EXPECT(c, cull && draw)) return false;
-    return DVT_EXPECT(c, share_scene(w, *cull, *draw).empty());
-}
-
-struct Pixels {
-    std::vector<float> rgba;
-    dv::Vec4 at(dv::Vec2 board) const {
-        const float* p = &rgba[(size_t(board.y + kHeight / 2.0f) * kWidth + size_t(board.x + kWidth / 2.0f)) * 4];
-        return {p[0], p[1], p[2], p[3]};
-    }
-    bool is(dv::Vec2 board, dv::Vec4 srgb) const { return is_working(board, working_colour(srgb)); }
-    // In the working space itself: linear Display P3.
-    bool is_working(dv::Vec2 board, dv::Vec4 want) const {
-        const dv::Vec4 got = at(board);
-        return std::abs(got.x - want.x) < kTolerance && std::abs(got.y - want.y) < kTolerance && std::abs(got.z - want.z) < kTolerance &&
-               std::abs(got.w - want.w) < kTolerance;
-    }
-};
-
-// What a texture of the canvas's size holds now.
-std::optional<Pixels> pixels_in(Checks& c, MetalDevice& device, DeviceHandle texture) {
-    std::vector<std::byte> bytes;
-    if (!DVT_EXPECT(c, device.read_texture(texture, bytes))) return std::nullopt;
-    Pixels px;
-    px.rgba.resize(bytes.size() / sizeof(uint16_t));
-    for (size_t i = 0; i < px.rgba.size(); ++i) {
-        uint16_t half;
-        std::memcpy(&half, bytes.data() + i * sizeof(half), sizeof(half));
-        px.rgba[i] = from_half(half);
-    }
-    return px;
-}
-
-// What the iPad's renderer draws of the board it has open, read back from a texture instead of shown.
-class Canvas {
-public:
-    Canvas(Checks& c, dvb::BoardSession& ipad) : c_(c), ipad_(ipad) {
-        std::string error;
-        if (!ipad.open_renderer(&error)) c.failures.push_back("the GPU did not open: " + error);
-        else target_ = ipad.renderer()->device().create_texture({kWidth, kHeight, kWorkingFormat, kUseAttachment});
-    }
-    ~Canvas() {
-        if (ipad_.renderer()) ipad_.renderer()->device().destroy(target_);
-    }
-
-    // One frame with everything in it drawn, or nothing while something still has to arrive; `last` says what.
-    std::optional<Pixels> draw() {
-        if (!ipad_.renderer()) return std::nullopt;
-        const RenderResult result = ipad_.renderer()->draw(ipad_.view(), target_, kWidth, kHeight);
-        last = !result.failed.empty() ? result.failed : !result.refused.empty() ? result.refused.front().reason : std::string();
-        if (!last.empty()) return std::nullopt;
-        return pixels_in(c_, ipad_.renderer()->device(), target_);
-    }
-    std::string last;
-
-private:
-    Checks& c_;
-    dvb::BoardSession& ipad_;
-    DeviceHandle target_ = kNoHandle;
-};
-
-// The display as the app has it: a frame made outside the iPad's renderer, which is open already, for each step to draw into.
-class Display {
-public:
-    Display(Checks& c, dvb::BoardSession& ipad)
-        : c_(c), ipad_(ipad), texture_(display_texture(device().native_device(), kWidth, kHeight)),
-          readable_(device().adopt_texture(texture_.get(), {kWidth, kHeight, kWorkingFormat, kUseAttachment})) {}
-    ~Display() { device().destroy(readable_); }
-
-    dvb::BoardRenderer::Frame frame() {
-        ++asked;
-        return {texture_.get(), kWidth, kHeight};
-    }
-    // Steps the iPad once: the frame that step drew, or nothing when it drew none.
-    std::optional<Pixels> step() {
-        const auto drawn = ipad_.step([this] { return frame(); });
-        if (!drawn || !DVT_EXPECT(c_, drawn->failed.empty() && drawn->refused.empty())) return std::nullopt;
-        return pixels_in(c_, device(), readable_);
-    }
-    int asked = 0;
-
-private:
-    MetalDevice& device() { return ipad_.renderer()->device(); }
-
-    Checks& c_;
-    dvb::BoardSession& ipad_;
-    std::shared_ptr<void> texture_;
-    DeviceHandle readable_;
-};
-
-// One step's frame, kept as a picture, shows what it should.
-template <class Shows> void expect_frame(Checks& c, const std::optional<Pixels>& frame, const std::string& picture, Shows shows) {
-    if (!frame) return c.failures.push_back("the step drew no frame for " + picture);
-    keep_picture(picture, frame->rgba, kWidth, kHeight);
-    if (!shows(*frame)) c.failures.push_back("the step's frame does not show " + picture);
-}
-
-// Steps and draws until the frame shows what the test waits for, then keeps that frame as a picture.
-template <class Shows> std::optional<Pixels> draw_until(Checks& c, MainNode* node, dvb::BoardSession& ipad, Canvas& canvas, const char* picture, Shows shows) {
-    std::optional<Pixels> frame;
-    const bool shown = run_until(node, ipad, [&] {
-        frame = canvas.draw();
-        return frame && shows(*frame);
-    });
-    if (frame) keep_picture(picture, frame->rgba, kWidth, kHeight);
-    if (!shown) c.failures.push_back(std::string("never drew ") + picture + (canvas.last.empty() ? "" : ": " + canvas.last));
-    return shown ? frame : std::nullopt;
-}
-
-// An even, opaque line that follows the pen exactly.
-dv::Id line(dv::World& w, dv::Id parent, dv::Vec2 from, dv::Vec2 to, dv::Vec4 colour) {
-    constexpr int kPoints = 200;
-    std::vector<dv::ink::Sample> pen;
-    for (int i = 0; i <= kPoints; ++i) {
-        const float t = float(i) / kPoints;
-        pen.push_back({from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, 0.5f, float(i) * 4});
-    }
-    dv::ink::Brush brush;
-    brush.size = kStrokeSize;
-    brush.thinning = 0;
-    brush.streamline = 0;
-    brush.color = colour;
-    return dv::ink::create(w, pen, brush, {}, dv::Placement{}, parent);
-}
-
-dv::Placement placed(double x, double y) {
-    dv::Placement p;
-    p.pos = {x, y, 0};
-    return p;
-}
-
-std::unique_ptr<dvb::BoardSession> open_at_canvas_size(const Folder& folder, const std::string& endpoint) {
-    auto ipad = open_ipad(folder, endpoint);
-    ipad->set_screen({float(kWidth), float(kHeight)}, 1, kRefresh);
-    return ipad;
-}
-
-bool shows_the_left_board(const Pixels& px) { return px.is({0, 0}, kRed) && px.is({0, 100}, kPaper); }
-
-// The main node gives the open iPad the scene, its paper and a red line, and the iPad shows them.
-bool shows_a_board(Checks& c, MainNode& node, dvb::BoardSession& ipad, Canvas& canvas, const char* picture) {
-    const dv::Id board = ready_board(c, node, ipad);
-    if (!board || !give_scene(c, node)) return false;
-    ipad.set_screen({float(kWidth), float(kHeight)}, 1, kRefresh);
-    node.world().set(board, dv::board::Background{kPaper});
-    line(node.world(), board, {-200, 0}, {200, 0}, kRed);
-    return draw_until(c, &node, ipad, canvas, picture, shows_the_left_board) && settle(c, node, ipad);
-}
 
 // How far a test moves the board's one line down.
 constexpr double kMoved = 100;
