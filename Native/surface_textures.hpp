@@ -29,7 +29,7 @@ public:
         void* texture = nullptr;
         dv::surface::Surface surface;
     };
-    // The newest whole picture, if none has taken it yet. The one taken before is drawn over from now on, so the GPU has to be done with it.
+    // The newest whole picture, if none has taken it yet. Called once for each frame, while the GPU has at most the last one left to do.
     std::optional<Shown> take();
 
     // What came of the records since this was last asked.

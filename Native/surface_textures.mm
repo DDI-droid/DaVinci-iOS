@@ -139,18 +139,19 @@ struct SurfaceTextures::Impl {
     std::optional<Clock::time_point> video_came;
 
     std::mutex mutex;
-    std::shared_ptr<Sheet> ready, taken;
+    // The last is what the frame before showed, which the GPU may still be drawing.
+    std::shared_ptr<Sheet> ready, taken, leaving;
     Surface ready_surface;
     Work work;
 };
 
-// A texture neither shown nor about to be: two are enough while the renderer takes each picture before the next.
+// A texture neither shown nor about to be: three are enough while the renderer takes each picture before the next.
 SurfaceTextures::Impl::Sheet* SurfaceTextures::Impl::next() {
     if (drawing) return drawing.get();
     {
         const std::lock_guard lock(mutex);
         for (const auto& sheet : sheets)
-            if (sheet != ready && sheet != taken) drawing = sheet;
+            if (sheet != ready && sheet != taken && sheet != leaving) drawing = sheet;
     }
     if (drawing) return drawing.get();
     MTLTextureDescriptor* d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm_sRGB
@@ -322,8 +323,9 @@ bool SurfaceTextures::show(const Head& head) {
 std::optional<SurfaceTextures::Shown> SurfaceTextures::take() {
     Impl& m = *impl_;
     const std::lock_guard lock(m.mutex);
+    m.leaving = nullptr;
     if (!m.ready) return std::nullopt;
-    m.taken = std::exchange(m.ready, nullptr);
+    m.leaving = std::exchange(m.taken, std::exchange(m.ready, nullptr));
     return Shown{(__bridge void*)m.taken->texture, m.ready_surface};
 }
 

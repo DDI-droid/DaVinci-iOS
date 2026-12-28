@@ -23,7 +23,7 @@ public:
     Surfaces(const Surfaces&) = delete;
     Surfaces& operator=(const Surfaces&) = delete;
 
-    // Gives the scene the newest whole pictures for the frame that is drawn next, once the GPU is done with the last one.
+    // Gives the scene the newest whole pictures for the frame that is drawn next, while the GPU has at most the last one left to do.
     void update(const dv::render::ViewParams& view);
     // Decodes nothing until the next update, for an app about to be suspended.
     void rest();
