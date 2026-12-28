@@ -227,6 +227,10 @@
     [self runScenario:dvt::a_nodes_picture_goes_on_after_the_background];
 }
 
+- (void)testATouchOnANodesPictureSaysTheStepItShowed {
+    [self runScenario:dvt::a_touch_on_a_nodes_picture_says_the_step_it_showed];
+}
+
 - (void)testAPictureIsDrawnOverOnlyOnceNoFrameCanShowIt {
     [self runScenario:dvt::a_picture_is_drawn_over_only_once_no_frame_can_show_it];
 }
