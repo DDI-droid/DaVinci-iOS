@@ -159,6 +159,18 @@ std::vector<std::byte> HevcMaker::encode(const Painting& p, bool from_nothing) {
     return hevc;
 }
 
+std::vector<std::byte> exact_record(const Painting& p, const Head& head, const std::vector<uint32_t>& squares) {
+    std::vector<std::vector<std::byte>> packed(squares.size());
+    std::vector<Square> all;
+    const size_t stride = size_t(p.width) * kPixelBytes;
+    for (size_t i = 0; i < squares.size(); ++i) {
+        const Area a = square_area(p.width, p.height, squares[i]);
+        pack(p.rgba.data() + a.y * stride + size_t(a.x) * kPixelBytes, stride, a.width, a.height, packed[i]);
+        all.push_back({squares[i], packed[i]});
+    }
+    return write_squares(head, all);
+}
+
 NodeDrawing::NodeDrawing(MainNode& node, dv::Id board, dv::Vec2 at, dv::Vec2 size) : node_(node) {
     dv::World& w = node.world();
     entity = w.create(board);
@@ -202,16 +214,8 @@ bool NodeDrawing::put_exact(const Painting& p, Goes goes, std::vector<uint32_t> 
         squares.resize(square_count(p.width, p.height));
         std::iota(squares.begin(), squares.end(), 0u);
     }
-    std::vector<std::vector<std::byte>> packed(squares.size());
-    std::vector<Square> all;
-    const size_t stride = size_t(p.width) * kPixelBytes;
-    for (size_t i = 0; i < squares.size(); ++i) {
-        const Area a = square_area(p.width, p.height, squares[i]);
-        pack(p.rgba.data() + a.y * stride + size_t(a.x) * kPixelBytes, stride, a.width, a.height, packed[i]);
-        all.push_back({squares[i], packed[i]});
-    }
     const Head h = head(p, goes, last);
-    return put(write_squares(h, all), h);
+    return put(exact_record(p, h, squares), h);
 }
 
 bool NodeDrawing::put_video(const Painting& p, std::span<const std::byte> hevc, Goes goes) {

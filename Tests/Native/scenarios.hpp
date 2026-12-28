@@ -72,6 +72,7 @@ void a_video_that_cannot_be_decoded_leaves_the_last_picture_and_asks_for_a_begin
 void decodes_nothing_that_is_out_of_view(Checks& c);
 void a_still_picture_sends_nothing(Checks& c);
 void a_nodes_picture_goes_on_after_the_background(Checks& c);
+void a_picture_is_drawn_over_only_once_no_frame_can_show_it(Checks& c);
 void a_step_does_not_wait_for_a_nodes_video(Checks& c);
 
 } // namespace dvt
