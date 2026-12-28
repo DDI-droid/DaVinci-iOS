@@ -132,7 +132,7 @@ void Surfaces::show_newest(dv::Id id, Shown& shown) {
     const auto newest = shown.feed->textures().take();
     if (!newest) return;
     const DeviceHandle texture = device_.adopt_texture(newest->texture, {newest->surface.width, newest->surface.height, Format::RGBA8Srgb, kUseSampled});
-    scene_.show_picture(id, {texture, newest->surface});
+    scene_.show_picture(id, {texture, newest->surface, newest->step});
     device_.destroy(std::exchange(shown.texture, texture));
 }
 
