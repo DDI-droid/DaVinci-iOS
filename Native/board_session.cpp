@@ -53,6 +53,8 @@ void BoardSession::open() {
 }
 
 void BoardSession::close() {
+    surfaces_.reset();
+    streams_.reset();
     wires_.reset();
     sync_.reset();
     network_.reset();
@@ -83,11 +85,13 @@ void BoardSession::open_link() {
     sync.timing = settings_.timing;
     sync_ = std::make_unique<dv::sync::TreeSync>(*world_, *network_, std::move(sync));
     wires_ = std::make_unique<dv::wires::Wires>(*world_, *network_);
+    streams_ = std::make_unique<dv::streams::Streams>(*world_, *network_);
 }
 
 // iOS may take a suspended app's sockets, so the stack gives them up first and opens new ones on return.
 void BoardSession::suspend() {
     if (suspended_) return;
+    if (surfaces_) surfaces_->rest();
     stack_->pause();
     suspended_ = true;
 }
@@ -137,12 +141,15 @@ void BoardSession::use_code() {
 
 void BoardSession::show_board() {
     renderer_->show(*world_, library_->order(), [this] { render(); });
+    surfaces_ = std::make_unique<Surfaces>(*world_, *streams_, renderer_->device(), renderer_->scene());
 }
 
 // What dv.render runs: the frame is asked for as late as this, when the step has sent its changes.
 void BoardSession::render() {
     const BoardRenderer::Frame frame = next_frame_ ? next_frame_() : BoardRenderer::Frame{};
-    if (frame.texture) drawn_ = renderer_->draw(view(), frame, double(step_ns_) * 1e-9);
+    if (!frame.texture) return;
+    surfaces_->update(view());
+    drawn_ = renderer_->draw(view(), frame, double(step_ns_) * 1e-9);
 }
 
 bool BoardSession::open_renderer(std::string* error) {

@@ -14,7 +14,9 @@
 #include "davinci/lib/wires.hpp"
 #include "davinci/net/network.hpp"
 #include "davinci/net/quic/quic_stack.hpp"
+#include "davinci/net/streams.hpp"
 #include "davinci/render/world_data.hpp"
+#include "surfaces.hpp"
 
 namespace dvb {
 
@@ -151,6 +153,7 @@ private:
     std::unique_ptr<dv::net::Network> network_;
     std::unique_ptr<dv::sync::TreeSync> sync_;
     std::unique_ptr<dv::wires::Wires> wires_;
+    std::unique_ptr<dv::streams::Streams> streams_;
     std::unique_ptr<dv::board::Library> library_;
     bool suspended_ = false;
     Parts parts_;
@@ -160,6 +163,7 @@ private:
     std::unique_ptr<dv::input::LocalHolds> holds_;
     std::unique_ptr<dv::input::Router> router_;
     std::unique_ptr<BoardRenderer> renderer_;
+    std::unique_ptr<Surfaces> surfaces_;
     // Of the step that is running: when it began, where its frame comes from, and what drawing it came to.
     uint64_t step_ns_ = 0;
     NextFrame next_frame_;

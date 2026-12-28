@@ -42,6 +42,8 @@ public:
     uint64_t shown_step() { return renderer_->scene().shown_step(); }
 
     dv::render::MetalDevice& device() { return *device_; }
+    // Of the world it shows.
+    dv::render::GpuScene& scene() { return renderer_->scene(); }
 
 private:
     explicit BoardRenderer(std::unique_ptr<dv::render::MetalDevice> device) : device_(std::move(device)) {}

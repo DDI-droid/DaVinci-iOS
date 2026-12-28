@@ -1,0 +1,53 @@
+#pragma once
+#include <chrono>
+#include <cstdint>
+#include <map>
+#include <memory>
+
+#include "apple/metal_device.hpp"
+#include "davinci/net/streams.hpp"
+#include "davinci/render/gpu_scene.hpp"
+#include "davinci/render/world_data.hpp"
+#include "surface_textures.hpp"
+
+namespace dvb {
+
+// What nodes draw for this iPad: the entities that show a stream and are drawn on another machine.
+// While one is in view a thread of its own makes its records into a texture, and the scene draws that texture as the entity.
+// Every call is made on the thread that steps the board.
+class Surfaces {
+public:
+    // Everything given outlives it.
+    Surfaces(dv::World& w, dv::streams::Streams& streams, dv::render::MetalDevice& device, dv::render::GpuScene& scene);
+    ~Surfaces();
+    Surfaces(const Surfaces&) = delete;
+    Surfaces& operator=(const Surfaces&) = delete;
+
+    // Gives the scene the newest whole pictures for the frame that is drawn next, once the GPU is done with the last one.
+    void update(const dv::render::ViewParams& view);
+    // Decodes nothing until the next update, for an app about to be suspended.
+    void rest();
+
+private:
+    class Feed;
+    // An entity's feed, and the picture of it that the scene draws.
+    struct Shown {
+        std::unique_ptr<Feed> feed;
+        dv::render::DeviceHandle texture = dv::render::kNoHandle;
+    };
+
+    bool drawn_elsewhere(dv::Id id);
+    void show_newest(dv::Id id, Shown& shown);
+    void report();
+
+    dv::World& w_;
+    dv::streams::Streams& streams_;
+    dv::render::MetalDevice& device_;
+    dv::render::GpuScene& scene_;
+    std::shared_ptr<SurfaceGpu> gpu_;
+    std::map<uint64_t, Shown> shown_;
+    std::chrono::steady_clock::time_point reported_;
+    const bool hevc_, hevc_alpha_;
+};
+
+} // namespace dvb
