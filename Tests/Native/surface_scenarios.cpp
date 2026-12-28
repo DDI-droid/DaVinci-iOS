@@ -1,3 +1,5 @@
+#include <time.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -382,13 +384,13 @@ void a_picture_is_drawn_over_only_once_no_frame_can_show_it(Checks& c) {
     DVT_EXPECT(c, next_frame() == first);
 }
 
-// The steps of one second at the display's rate, with a still board and then with a video of 720p at 60 a second.
+// What a video of 720p costs the steps beside it: no wait for its pictures, and little work of their own.
 void a_step_does_not_wait_for_a_nodes_video(Checks& c) {
     OpenBoard b(c);
     if (!b.open) return;
     constexpr uint32_t kVideoSize[2] = {1280, 720};
     // Played over and over, each time from one that needs no other.
-    constexpr int kPictures = 12;
+    constexpr int kPictures = 24;
     NodeDrawing drawing(b.node, b.ipad->board(), {-640, -360}, {kVideoSize[0], kVideoSize[1]});
     if (!DVT_EXPECT(c, b.until([&] { return drawing.beginning_wanted(); }))) return;
     HevcMaker maker(kVideoSize[0], kVideoSize[1], false);
@@ -397,12 +399,38 @@ void a_step_does_not_wait_for_a_nodes_video(Checks& c) {
     for (int i = 0; i < kPictures; ++i) video.push_back(maker.encode(moving_box(i, false, kVideoSize[0], kVideoSize[1]), i == 0));
     if (!DVT_EXPECT(c, std::ranges::none_of(video, [](const auto& picture) { return picture.empty(); }))) return;
 
+    const auto shown_step = [&] {
+        const dv::render::NodePicture* picture = b.ipad->renderer()->scene().picture(drawing.entity);
+        return picture ? picture->step : 0;
+    };
+    // They come while the iPad takes hardly a step: one that decoded them itself would show them one by one, or take as long as they do.
+    for (const auto& picture : video) {
+        b.node.step();
+        DVT_EXPECT(c, drawing.put_video(painting, picture, &picture == &video.front() ? Goes::Anew : Goes::On));
+    }
+    const uint64_t newest = b.node.world().step_number();
+    int steps = 0;
+    double longest = 0;
+    do {
+        std::this_thread::sleep_for(400ms);
+        const auto from = Clock::now();
+        b.ipad->step([&] { return b.display->frame(); });
+        longest = std::max(longest, std::chrono::duration<double, std::milli>(Clock::now() - from).count());
+    } while (++steps < kPictures / 2 && shown_step() != newest);
+    DVT_EXPECT(c, shown_step() == newest);
+    if (!DVT_EXPECT(c, b.until([&] { return told(b, drawing) && told(b, drawing)->video_ms > 0; }))) return;
+    const double all_of_them = kPictures * double(told(b, drawing)->video_ms);
+    std::fprintf(stderr, "session report: %d pictures of a video took %.1f ms to decode, and step %d showed the last; the longest step took %.2f ms\n", kPictures, all_of_them,
+                 steps, longest);
+    DVT_EXPECT(c, longest < all_of_them / 2);
+
+    // The steps of one second at the display's rate: all their time, which is mostly the wait for the GPU, and the thread's own.
     struct Times {
-        double median, late;
+        double median, late, own;
         int drawn = 0;
     };
     const auto a_second = [&](bool plays) {
-        std::vector<double> ms;
+        std::vector<double> ms, own;
         Times t{};
         const auto began = Clock::now();
         for (int i = 0; i < int(kRefresh); ++i) {
@@ -411,20 +439,24 @@ void a_step_does_not_wait_for_a_nodes_video(Checks& c) {
             const int picture = i / 2 % kPictures;
             if (plays && i % 2 == 0) drawing.put_video(painting, video[size_t(picture)], picture == 0 ? Goes::Anew : Goes::On);
             const auto from = Clock::now();
+            const uint64_t own_from = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);
             t.drawn += b.ipad->step([&] { return b.display->frame(); }).has_value();
+            own.push_back(double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - own_from) * 1e-6);
             ms.push_back(std::chrono::duration<double, std::milli>(Clock::now() - from).count());
         }
         std::ranges::sort(ms);
+        std::ranges::sort(own);
         t.median = ms[ms.size() / 2];
         t.late = ms[ms.size() * 95 / 100];
+        t.own = own[own.size() / 2];
         return t;
     };
     const Times still = a_second(false), playing = a_second(true);
     if (!DVT_EXPECT(c, b.until([&] { return told(b, drawing) && told(b, drawing)->video_ms > 0; }))) return;
     const float decoding = told(b, drawing)->video_ms;
-    std::fprintf(stderr, "session report: a step takes %.2f ms (95%%: %.2f, %d frames) beside a still board, %.2f ms (95%%: %.2f, %d frames) beside a 720p video at 60 a second, whose pictures take %.2f ms each\n",
-                 still.median, still.late, still.drawn, playing.median, playing.late, playing.drawn, decoding);
-    DVT_EXPECT(c, playing.median < still.median + 1);
+    std::fprintf(stderr, "session report: a step takes %.2f ms (95%%: %.2f, its own %.2f, %d frames) beside a still board, %.2f ms (95%%: %.2f, its own %.2f, %d frames) beside a 720p video at 60 a second, whose pictures take %.2f ms each\n",
+                 still.median, still.late, still.own, still.drawn, playing.median, playing.late, playing.own, playing.drawn, decoding);
+    DVT_EXPECT(c, playing.own < still.own + 1);
 }
 
 } // namespace dvt
