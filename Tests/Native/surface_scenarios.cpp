@@ -1,0 +1,372 @@
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <optional>
+
+#include "davinci/lib/media.hpp"
+#include "drawing.hpp"
+#include "node_drawing.hpp"
+
+// What a node draws for the iPad, sent as its records over a stream and checked by the pixels of the iPad's frames.
+namespace dvt {
+
+namespace {
+
+using Goes = NodeDrawing::Goes;
+using namespace std::chrono_literals;
+
+// A picture whose squares at the right and bottom edge are cut, and a video with room for it.
+constexpr uint32_t kWide = 200, kHigh = 130, kVideoWide = 256, kVideoHigh = 192;
+constexpr dv::Vec2 kCorner{-100, -65};
+constexpr Rgba8 kSolid{10, 60, 200, 255}, kGlass{90, 30, 0, 128}, kOrange{230, 120, 20, 255}, kTeal{20, 150, 140, 255};
+// The most that video changes a colour on average, in linear light.
+constexpr float kVideoError = 0.02f;
+constexpr double kFrame = 1.0 / kRefresh;
+
+dv::Vec4 over(dv::Vec4 top, dv::Vec4 under) {
+    const float rest = 1 - top.w;
+    return {top.x + under.x * rest, top.y + under.y * rest, top.z + under.z * rest, top.w + under.w * rest};
+}
+
+dv::Vec4 paper() { return dv::render::working_colour(kPaper); }
+
+// How far a colour on the frame is from this one, in linear light.
+float away(const Pixels& px, dv::Vec2 board, dv::Vec4 want) {
+    const dv::Vec4 got = px.at(board);
+    return std::max({std::abs(got.x - want.x), std::abs(got.y - want.y), std::abs(got.z - want.z)});
+}
+
+// How far the frame's pixels are from the painting's on paper, on average and at most, below the red line, where nothing else is.
+struct Error {
+    double average = 0;
+    float most = 0;
+};
+Error error(const Pixels& px, const Painting& p, dv::Vec2 corner) {
+    Error e;
+    int count = 0;
+    for (uint32_t y = 0; y < p.height; ++y) {
+        if (std::abs(corner.y + float(y)) < kStrokeSize) continue;
+        for (uint32_t x = 0; x < p.width; ++x, ++count) {
+            const float d = away(px, {corner.x + float(x), corner.y + float(y)}, over(linear(p.at(x, y)), paper()));
+            e.average += d;
+            e.most = std::max(e.most, d);
+        }
+    }
+    e.average /= count;
+    return e;
+}
+
+auto shows_exactly(const Painting& p, dv::Vec2 corner = kCorner) {
+    return [&p, corner](const Pixels& px) { return error(px, p, corner).most < kTolerance; };
+}
+
+// An iPad with the main node's board open: its paper, and a red line from left to right through the middle.
+struct OpenBoard {
+    explicit OpenBoard(Checks& checks) : c(checks), ipad(open_at_canvas_size(folder, node.endpoint())), canvas(c, *ipad) {
+        open = shows_a_board(c, node, *ipad, canvas, "node-picture-0-before");
+        if (open) display.emplace(c, *ipad);
+    }
+
+    // Steps both until a frame of the iPad shows it, and keeps that frame as a picture.
+    template <class Shows> bool shows(const std::string& picture, Shows what) {
+        std::optional<Pixels> frame;
+        const bool shown = run_until(&node, *ipad, [&] { return (frame = display->step()) && what(*frame); });
+        if (frame) keep_picture(picture, frame->rgba, kWidth, kHeight);
+        if (!shown) c.failures.push_back("never drew " + picture);
+        return shown;
+    }
+    // Puts a picture as a node does, whole again whenever the iPad asks for a beginning, until a frame shows it.
+    bool puts(NodeDrawing& drawing, const std::string& picture, const Painting& p) {
+        bool put = false;
+        return shows(picture, [&](const Pixels& px) {
+            if (drawing.beginning_wanted()) put = drawing.put_exact(p, Goes::Anew);
+            else if (!put) put = drawing.put_exact(p, Goes::On);
+            return shows_exactly(p)(px);
+        });
+    }
+    // Whether every frame of this time shows it.
+    template <class Shows> bool keeps_showing(Clock::duration time, Shows what) {
+        bool always = true;
+        const auto end = Clock::now() + time;
+        run_until(&node, *ipad, [&] {
+            const auto frame = display->step();
+            always = always && frame && what(*frame);
+            return Clock::now() >= end;
+        });
+        return always;
+    }
+    // Steps and draws until something is so.
+    template <class Done> bool until(Done done) {
+        return run_until(&node, *ipad, [&] {
+            display->step();
+            return done();
+        });
+    }
+
+    Checks& c;
+    MainNode node;
+    Folder folder;
+    std::unique_ptr<dvb::BoardSession> ipad;
+    Canvas canvas;
+    std::optional<Display> display;
+    bool open = false;
+};
+
+// Every pixel is another colour, and see-through towards the right if it is to be.
+Painting many_colours(uint8_t seed, bool alpha = false, uint32_t width = kWide, uint32_t height = kHigh) {
+    return painted(width, height, [&](uint32_t x, uint32_t y) {
+        const uint8_t a = alpha ? uint8_t(255 - x) : 255;
+        const auto most = [&](uint32_t v) { return uint8_t((v + seed) % 256 * a / 255 / 2); };
+        return Rgba8{most(x), most(y * 2), most(x + y), a};
+    }, alpha);
+}
+
+// A box that goes from left to right over a soft ground.
+Painting moving_box(int i, bool alpha, uint32_t width = kWide, uint32_t height = kHigh) {
+    const uint32_t left = 8 + uint32_t(i) * 8 % (width - 56);
+    return painted(width, height, [&](uint32_t x, uint32_t y) {
+        if (x >= left && x < left + 40 && y >= 8 && y < 40) return kOrange;
+        if (alpha && x >= width / 2) return kGlass;
+        return Rgba8{uint8_t(30 + x / 4), uint8_t(60 + y / 4), 120, 255};
+    }, alpha);
+}
+
+// What the iPad tells the main node of an entity's picture.
+const dv::PictureState* told(OpenBoard& b, const NodeDrawing& drawing) { return b.node.world().get<dv::PictureState>(drawing.entity); }
+
+void shows_a_video(Checks& c, bool alpha) {
+    const std::string name = alpha ? "node-video-with-alpha" : "node-video";
+    OpenBoard b(c);
+    if (!b.open) return;
+    NodeDrawing drawing(b.node, b.ipad->board(), kCorner, {kWide, kHigh});
+    if (!DVT_EXPECT(c, b.until([&] { return drawing.beginning_wanted(); }))) return;
+    HevcMaker maker(kVideoWide, kVideoHigh, alpha);
+    constexpr int kPictures = 60;
+    for (int i = 0; i < kPictures; ++i) {
+        const Painting p = moving_box(i, alpha);
+        const auto hevc = maker.encode(p, i == 0);
+        if (!DVT_EXPECT(c, !hevc.empty() && b.until([&] { return drawing.ready(); }))) return;
+        DVT_EXPECT(c, drawing.put_video(p, hevc, i == 0 ? Goes::Anew : Goes::On));
+    }
+    const Painting last = moving_box(kPictures - 1, alpha);
+    Error e;
+    b.shows(name, [&](const Pixels& px) {
+        e = error(px, last, kCorner);
+        return e.average < kVideoError;
+    });
+    std::fprintf(stderr, "session report: %s: on average %.4f away from what was encoded, %.4f at most\n", name.c_str(), e.average, e.most);
+    DVT_EXPECT(c, b.until([&] { return told(b, drawing) && told(b, drawing)->videos == 1 && told(b, drawing)->video_ms > 0; }));
+
+    // Once it is still, its pixels come exactly, over what the video left.
+    const Painting still = many_colours(3, alpha);
+    DVT_EXPECT(c, drawing.put_exact(still, Goes::On));
+    b.shows(name + "-sharp", shows_exactly(still));
+}
+
+} // namespace
+
+void shows_what_a_node_draws_between_the_boards_ink(Checks& c) {
+    OpenBoard b(c);
+    if (!b.open) return;
+    dv::World& w = b.node.world();
+    NodeDrawing drawing(b.node, b.ipad->board(), kCorner, {kWide, kHigh});
+    const dv::Id above = line(w, b.ipad->board(), {-200, 30}, {200, 30}, kInkBlue);
+    if (!DVT_EXPECT(c, b.until([&] { return drawing.beginning_wanted(); }))) return;
+    const Painting p = painted(kWide, kHigh, [](uint32_t x, uint32_t) { return x < kWide / 2 ? kSolid : kGlass; }, true);
+    DVT_EXPECT(c, drawing.put_exact(p, Goes::Anew));
+    const dv::Vec4 red = dv::render::working_colour(kRed), glass = linear(kGlass);
+    b.shows("node-picture-1-between-ink", [&](const Pixels& px) {
+        return px.is_working({-50, -40}, linear(kSolid)) && px.is_working({50, -40}, over(glass, paper())) && px.is_working({-50, 0}, linear(kSolid)) &&
+               px.is_working({50, 0}, over(glass, red)) && px.is({-50, 30}, kInkBlue) && px.is({50, 30}, kInkBlue) && px.is({-150, 0}, kRed);
+    });
+    w.destroy(above);
+
+    dv::Placement at = *w.get<dv::Placement>(drawing.entity);
+    at.pos.x += 200;
+    w.set(drawing.entity, at);
+    b.shows("node-picture-2-moved", shows_exactly(p, {kCorner.x + 200, kCorner.y}));
+    w.destroy(drawing.entity);
+    b.shows("node-picture-3-deleted", [](const Pixels& px) { return px.is({150, 0}, kRed) && px.is({150, -40}, kPaper); });
+}
+
+void a_nodes_picture_keeps_the_squares_that_did_not_change(Checks& c) {
+    OpenBoard b(c);
+    if (!b.open) return;
+    NodeDrawing drawing(b.node, b.ipad->board(), kCorner, {kWide, kHigh});
+    if (!DVT_EXPECT(c, b.until([&] { return drawing.beginning_wanted(); }))) return;
+    Painting now = many_colours(0, true);
+    DVT_EXPECT(c, drawing.put_exact(now, Goes::Anew));
+    if (!b.shows("node-squares-1", shows_exactly(now))) return;
+    // Each one is another square, so what an older texture lacks has to come from the newest.
+    for (uint32_t square : {0u, 5u, 11u, 0u, 7u}) {
+        const Painting next = many_colours(uint8_t(40 + square), true);
+        const dv::surface::Area a = dv::surface::square_area(kWide, kHigh, square);
+        for (uint32_t y = a.y; y < a.y + a.height; ++y)
+            std::copy_n(&next.rgba[(size_t(y) * kWide + a.x) * 4], size_t(a.width) * 4, &now.rgba[(size_t(y) * kWide + a.x) * 4]);
+        DVT_EXPECT(c, drawing.put_exact(now, Goes::On, {square}));
+        if (!b.shows("node-squares-2-changed", shows_exactly(now))) return;
+    }
+    // Half of a step's squares are never shown.
+    const Painting before = now, whole = many_colours(200, true);
+    DVT_EXPECT(c, drawing.put_exact(whole, Goes::On, {0, 1, 2, 3, 4, 5}, false));
+    DVT_EXPECT(c, b.keeps_showing(200ms, shows_exactly(before)));
+    DVT_EXPECT(c, drawing.put_exact(whole, Goes::On, {6, 7, 8, 9, 10, 11}));
+    b.shows("node-squares-3-all-changed", shows_exactly(whole));
+}
+
+void shows_a_nodes_video(Checks& c) { shows_a_video(c, false); }
+void shows_a_nodes_video_that_is_see_through(Checks& c) { shows_a_video(c, true); }
+
+void an_entity_goes_to_a_node_and_back_without_a_gap(Checks& c) {
+    OpenBoard b(c);
+    if (!b.open) return;
+    dv::World& w = b.node.world();
+    constexpr uint8_t kGreen[3] = {40, 160, 90};
+    std::vector<uint8_t> green;
+    for (uint32_t i = 0; i < kWide * kHigh; ++i) green.insert(green.end(), {kGreen[0], kGreen[1], kGreen[2], 255});
+    const std::vector<std::byte> file = png(green, kWide, kHigh);
+    const dv::Id image = dv::image::create(w, file.data(), file.size(), placed(kCorner.x, kCorner.y), b.ipad->board());
+    const auto own_look = [&](const Pixels& px) { return px.is({0, 40}, {kGreen[0] / 255.0f, kGreen[1] / 255.0f, kGreen[2] / 255.0f, 1}); };
+    const auto nodes_look = [](const Pixels& px) { return px.is_working({0, 40}, linear(kTeal)); };
+    const auto either = [&](const Pixels& px) { return own_look(px) || nodes_look(px); };
+    if (!b.shows("to-a-node-1-drawn-here", own_look)) return;
+
+    NodeDrawing drawing(b.node, image);
+    if (!DVT_EXPECT(c, b.until([&] { return drawing.beginning_wanted(); }))) return;
+    DVT_EXPECT(c, b.keeps_showing(200ms, own_look));
+    DVT_EXPECT(c, drawing.put_exact(painted(kWide, kHigh, [](uint32_t, uint32_t) { return kTeal; }), Goes::Anew));
+    DVT_EXPECT(c, b.keeps_showing(300ms, either));
+    if (!b.shows("to-a-node-2-drawn-there", nodes_look)) return;
+
+    w.remove<dv::RenderOn>(image);
+    DVT_EXPECT(c, b.keeps_showing(300ms, either));
+    b.shows("to-a-node-3-drawn-here-again", own_look);
+}
+
+void a_video_that_cannot_be_decoded_leaves_the_last_picture_and_asks_for_a_beginning(Checks& c) {
+    OpenBoard b(c);
+    if (!b.open) return;
+    NodeDrawing drawing(b.node, b.ipad->board(), kCorner, {kWide, kHigh});
+    if (!DVT_EXPECT(c, b.until([&] { return drawing.beginning_wanted(); }))) return;
+    const Painting good = many_colours(0), next = many_colours(90);
+    DVT_EXPECT(c, drawing.put_exact(good, Goes::Anew));
+    if (!b.shows("node-video-broken-1-before", shows_exactly(good))) return;
+    const std::vector<std::byte> noise(400, std::byte(0x5a));
+    DVT_EXPECT(c, drawing.put_video(next, noise, Goes::On));
+    DVT_EXPECT(c, b.until([&] { return drawing.beginning_wanted(); }));
+    DVT_EXPECT(c, b.keeps_showing(100ms, shows_exactly(good)));
+    DVT_EXPECT(c, b.until([&] { return told(b, drawing) && told(b, drawing)->failed; }));
+    DVT_EXPECT(c, drawing.put_exact(next, Goes::Anew));
+    b.shows("node-video-broken-2-begun-again", shows_exactly(next));
+}
+
+void decodes_nothing_that_is_out_of_view(Checks& c) {
+    OpenBoard b(c);
+    if (!b.open) return;
+    NodeDrawing drawing(b.node, b.ipad->board(), kCorner, {kWide, kHigh});
+    if (!DVT_EXPECT(c, b.until([&] { return drawing.beginning_wanted(); }))) return;
+    const Painting first = many_colours(0), newest = many_colours(90);
+    DVT_EXPECT(c, drawing.put_exact(first, Goes::Anew));
+    if (!b.shows("node-picture-in-view", shows_exactly(first))) return;
+
+    const dv::ViewState here = *b.ipad->world().get<dv::ViewState>(b.ipad->view_entity());
+    dv::ViewState elsewhere = here;
+    elsewhere.camera.x += 4 * kWidth;
+    b.ipad->world().set(b.ipad->view_entity(), elsewhere);
+    b.keeps_showing(300ms, [](const Pixels&) { return true; });
+    if (!DVT_EXPECT(c, b.until([&] { return told(b, drawing) && told(b, drawing)->pictures_per_second == 0; }))) return;
+    float most = 0;
+    b.node.world().on_set<dv::PictureState>([&](dv::World&, dv::Id, const dv::PictureState& state) { most = std::max(most, state.pictures_per_second); });
+    int put = 0;
+    const auto until = Clock::now() + 2s;
+    b.until([&] {
+        put += drawing.put_exact(many_colours(uint8_t(put)), Goes::On, {uint32_t(put % 12)});
+        return Clock::now() >= until;
+    });
+    std::fprintf(stderr, "session report: out of view the iPad was sent %d pictures and showed %.0f a second\n", put, most);
+    DVT_EXPECT(c, put > 0 && most == 0);
+    DVT_EXPECT(c, !drawing.beginning_wanted());
+
+    b.ipad->world().set(b.ipad->view_entity(), here);
+    b.puts(drawing, "node-picture-in-view-again", newest);
+}
+
+void a_still_picture_sends_nothing(Checks& c) {
+    OpenBoard b(c);
+    if (!b.open) return;
+    NodeDrawing drawing(b.node, b.ipad->board(), kCorner, {kWide, kHigh});
+    if (!DVT_EXPECT(c, b.until([&] { return drawing.beginning_wanted(); }))) return;
+    const Painting p = many_colours(0);
+    DVT_EXPECT(c, drawing.put_exact(p, Goes::Anew));
+    if (!b.shows("node-picture-still", shows_exactly(p))) return;
+    if (!DVT_EXPECT(c, b.until([&] { return told(b, drawing) && told(b, drawing)->pictures_per_second > 0; }))) return;
+    if (!DVT_EXPECT(c, b.until([&] { return told(b, drawing)->pictures_per_second == 0; }))) return;
+    int written = 0;
+    b.node.world().on_set<dv::PictureState>([&](dv::World&, dv::Id, const dv::PictureState&) { ++written; });
+    b.keeps_showing(100ms, shows_exactly(p));
+    written = 0;
+    DVT_EXPECT(c, b.keeps_showing(1500ms, shows_exactly(p)));
+    DVT_EXPECT(c, written == 0);
+}
+
+void a_nodes_picture_goes_on_after_the_background(Checks& c) {
+    OpenBoard b(c);
+    if (!b.open) return;
+    NodeDrawing drawing(b.node, b.ipad->board(), kCorner, {kWide, kHigh});
+    if (!DVT_EXPECT(c, b.until([&] { return drawing.beginning_wanted(); }))) return;
+    const Painting before = many_colours(0), after = many_colours(90);
+    DVT_EXPECT(c, drawing.put_exact(before, Goes::Anew));
+    if (!b.shows("node-picture-background-1-before", shows_exactly(before))) return;
+    b.ipad->suspend();
+    run_for(&b.node, *b.ipad, 200ms);
+    b.ipad->resume();
+    b.shows("node-picture-background-2-back", shows_exactly(before));
+    b.puts(drawing, "node-picture-background-3-goes-on", after);
+}
+
+// The steps of one second at the display's rate, with a still board and then with a video of 720p at 60 a second.
+void a_step_does_not_wait_for_a_nodes_video(Checks& c) {
+    OpenBoard b(c);
+    if (!b.open) return;
+    constexpr uint32_t kVideoSize[2] = {1280, 720};
+    // Played over and over, each time from one that needs no other.
+    constexpr int kPictures = 12;
+    NodeDrawing drawing(b.node, b.ipad->board(), {-640, -360}, {kVideoSize[0], kVideoSize[1]});
+    if (!DVT_EXPECT(c, b.until([&] { return drawing.beginning_wanted(); }))) return;
+    HevcMaker maker(kVideoSize[0], kVideoSize[1], false);
+    const Painting painting = moving_box(0, false, kVideoSize[0], kVideoSize[1]);
+    std::vector<std::vector<std::byte>> video;
+    for (int i = 0; i < kPictures; ++i) video.push_back(maker.encode(moving_box(i, false, kVideoSize[0], kVideoSize[1]), i == 0));
+    if (!DVT_EXPECT(c, std::ranges::none_of(video, [](const auto& picture) { return picture.empty(); }))) return;
+
+    struct Times {
+        double median, late;
+        int drawn = 0;
+    };
+    const auto a_second = [&](bool plays) {
+        std::vector<double> ms;
+        Times t{};
+        const auto began = Clock::now();
+        for (int i = 0; i < int(kRefresh); ++i) {
+            std::this_thread::sleep_until(began + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(i * kFrame)));
+            b.node.step();
+            const int picture = i / 2 % kPictures;
+            if (plays && i % 2 == 0) drawing.put_video(painting, video[size_t(picture)], picture == 0 ? Goes::Anew : Goes::On);
+            const auto from = Clock::now();
+            t.drawn += b.ipad->step([&] { return b.display->frame(); }).has_value();
+            ms.push_back(std::chrono::duration<double, std::milli>(Clock::now() - from).count());
+        }
+        std::ranges::sort(ms);
+        t.median = ms[ms.size() / 2];
+        t.late = ms[ms.size() * 95 / 100];
+        return t;
+    };
+    const Times still = a_second(false), playing = a_second(true);
+    if (!DVT_EXPECT(c, b.until([&] { return told(b, drawing) && told(b, drawing)->video_ms > 0; }))) return;
+    const float decoding = told(b, drawing)->video_ms;
+    std::fprintf(stderr, "session report: a step takes %.2f ms (95%%: %.2f, %d frames) beside a still board, %.2f ms (95%%: %.2f, %d frames) beside a 720p video at 60 a second, whose pictures take %.2f ms each\n",
+                 still.median, still.late, still.drawn, playing.median, playing.late, playing.drawn, decoding);
+    DVT_EXPECT(c, playing.median < still.median + 1);
+}
+
+} // namespace dvt

@@ -191,4 +191,44 @@
     [self runScenario:dvt::draws_vivid_colours_as_picked];
 }
 
+- (void)testShowsWhatANodeDrawsBetweenTheBoardsInk {
+    [self runScenario:dvt::shows_what_a_node_draws_between_the_boards_ink];
+}
+
+- (void)testANodesPictureKeepsTheSquaresThatDidNotChange {
+    [self runScenario:dvt::a_nodes_picture_keeps_the_squares_that_did_not_change];
+}
+
+- (void)testShowsANodesVideo {
+    [self runScenario:dvt::shows_a_nodes_video];
+}
+
+- (void)testShowsANodesVideoThatIsSeeThrough {
+    [self runScenario:dvt::shows_a_nodes_video_that_is_see_through];
+}
+
+- (void)testAnEntityGoesToANodeAndBackWithoutAGap {
+    [self runScenario:dvt::an_entity_goes_to_a_node_and_back_without_a_gap];
+}
+
+- (void)testAVideoThatCannotBeDecodedLeavesTheLastPictureAndAsksForABeginning {
+    [self runScenario:dvt::a_video_that_cannot_be_decoded_leaves_the_last_picture_and_asks_for_a_beginning];
+}
+
+- (void)testDecodesNothingThatIsOutOfView {
+    [self runScenario:dvt::decodes_nothing_that_is_out_of_view];
+}
+
+- (void)testAStillPictureSendsNothing {
+    [self runScenario:dvt::a_still_picture_sends_nothing];
+}
+
+- (void)testANodesPictureGoesOnAfterTheBackground {
+    [self runScenario:dvt::a_nodes_picture_goes_on_after_the_background];
+}
+
+- (void)testAStepDoesNotWaitForANodesVideo {
+    [self runScenario:dvt::a_step_does_not_wait_for_a_nodes_video];
+}
+
 @end

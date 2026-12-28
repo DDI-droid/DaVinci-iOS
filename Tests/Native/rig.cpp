@@ -119,9 +119,11 @@ void MainNode::start(const std::string& listen, uint64_t board) {
     sync.board = board;
     sync_ = std::make_unique<dv::sync::TreeSync>(*world_, *network_, sync);
     wires_ = std::make_unique<dv::wires::Wires>(*world_, *network_);
+    streams_ = std::make_unique<dv::streams::Streams>(*world_, *network_);
 }
 
 void MainNode::stop() {
+    streams_.reset();
     wires_.reset();
     sync_.reset();
     saver_.reset();
