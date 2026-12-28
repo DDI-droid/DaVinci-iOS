@@ -560,6 +560,25 @@ void goes_on_while_the_gpu_draws_a_steps_frame(Checks& c) {
     expect_frame(c, display.step(), "slow-gpu-2-once-it-is-done", shows_the_moved_line);
 }
 
+void steps_at_once_while_the_gpu_is_far_from_done(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_at_canvas_size(folder, node.endpoint());
+    Canvas canvas(c, *ipad);
+    if (!shows_a_board(c, node, *ipad, canvas, "far-gpu-1-before")) return;
+    Display display(c, *ipad);
+    if (!slow_the_next_frame(c, ipad->renderer()->device(), std::chrono::milliseconds(200))) return;
+    const auto drawn = ipad->step([&] { return display.frame(); });
+    DVT_EXPECT(c, drawn && drawn->failed.empty());
+
+    const auto began = Clock::now();
+    int steps = 0;
+    while (!ipad->step([&] { return display.frame(); })) ++steps;
+    // A step that waits for the GPU takes 4 ms or more.
+    const auto took = Clock::now() - began;
+    DVT_EXPECT(c, took < steps * std::chrono::milliseconds(4));
+}
+
 void draws_last_in_a_step_when_its_changes_are_sent(Checks& c) {
     MainNode node;
     Folder folder;

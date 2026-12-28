@@ -114,8 +114,10 @@ final class BoardHostTests: XCTestCase {
         XCTAssertFalse(host.displayTick(nextFrame: nextFrame))
         XCTAssertEqual(asked, 1)
 
+        // A step has no frame while the GPU is still at the last one.
         host.enterForeground()
-        XCTAssertTrue(host.displayTick(nextFrame: nextFrame))
+        let deadline = Date().addingTimeInterval(10)
+        while !host.displayTick(nextFrame: nextFrame), Date() < deadline {}
         XCTAssertEqual(asked, 2)
         XCTAssertEqual(given, 2)
         XCTAssertEqual(host.renderProblem, "")

@@ -167,6 +167,10 @@
     [self runScenario:dvt::goes_on_while_the_gpu_draws_a_steps_frame];
 }
 
+- (void)testStepsAtOnceWhileTheGPUIsFarFromDone {
+    [self runScenario:dvt::steps_at_once_while_the_gpu_is_far_from_done];
+}
+
 - (void)testDrawsLastInAStepWhenItsChangesAreSent {
     [self runScenario:dvt::draws_last_in_a_step_when_its_changes_are_sent];
 }
