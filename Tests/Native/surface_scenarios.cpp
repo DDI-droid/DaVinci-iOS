@@ -4,6 +4,8 @@
 #include <optional>
 
 #include "davinci/lib/media.hpp"
+#include "davinci/lib/routing.hpp"
+#include "davinci/lib/wires.hpp"
 #include "drawing.hpp"
 #include "node_drawing.hpp"
 #include "surface_textures.hpp"
@@ -323,6 +325,33 @@ void a_nodes_picture_goes_on_after_the_background(Checks& c) {
     b.ipad->resume();
     b.shows("node-picture-background-2-back", shows_exactly(before));
     b.puts(drawing, "node-picture-background-3-goes-on", after);
+}
+
+void a_touch_on_a_nodes_picture_says_the_step_it_showed(Checks& c) {
+    using namespace dv::input;
+    OpenBoard b(c);
+    if (!b.open) return;
+    dv::World& w = b.node.world();
+    NodeDrawing drawing(b.node, b.ipad->board(), kCorner, {kWide, kHigh});
+    w.set(drawing.entity, Gestures{gesture_bit(GestureKind::Tap)});
+    w.set(drawing.entity, dv::SendTo<Tap>{dv::kMainMachine});
+    if (!DVT_EXPECT(c, b.until([&] { return drawing.beginning_wanted(); }))) return;
+    const Painting p = many_colours(0);
+    const uint64_t drawn_in = w.step_number();
+    DVT_EXPECT(c, drawing.put_exact(p, Goes::Anew));
+    if (!b.shows("node-picture-touched", shows_exactly(p))) return;
+    b.keeps_showing(100ms, shows_exactly(p));
+
+    std::vector<uint64_t> heard;
+    w.on<Tap>([&](dv::World&, dv::Id id, const Tap& tap) {
+        if (id == drawing.entity) heard.push_back(tap.step);
+    });
+    b.ipad->frame_shown();
+    for (Phase phase : {Phase::Down, Phase::Up}) b.ipad->feed(touch(phase, 1, kWidth / 2, kHeight / 2 - 40, phase == Phase::Up ? kSampleGapNs : 0), Source::Finger);
+    if (!DVT_EXPECT(c, b.until([&] { return !heard.empty(); }))) return;
+    std::fprintf(stderr, "session report: the main node drew the picture in step %llu, and heard of a tap on step %llu of it in step %llu\n",
+                 static_cast<unsigned long long>(drawn_in), static_cast<unsigned long long>(heard.front()), static_cast<unsigned long long>(w.step_number()));
+    DVT_EXPECT(c, heard == std::vector<uint64_t>{drawn_in});
 }
 
 void a_picture_is_drawn_over_only_once_no_frame_can_show_it(Checks& c) {
