@@ -227,6 +227,10 @@
     [self runScenario:dvt::a_nodes_picture_goes_on_after_the_background];
 }
 
+- (void)testAPictureIsDrawnOverOnlyOnceNoFrameCanShowIt {
+    [self runScenario:dvt::a_picture_is_drawn_over_only_once_no_frame_can_show_it];
+}
+
 - (void)testAStepDoesNotWaitForANodesVideo {
     [self runScenario:dvt::a_step_does_not_wait_for_a_nodes_video];
 }

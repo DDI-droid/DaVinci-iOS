@@ -30,6 +30,9 @@ Painting painted(uint32_t width, uint32_t height, const std::function<Rgba8(uint
 // The same colour as the renderer has it: linear light.
 dv::Vec4 linear(const Rgba8& pixel);
 
+// A record with these squares of the painting, exactly.
+std::vector<std::byte> exact_record(const Painting& p, const dv::surface::Head& head, const std::vector<uint32_t>& squares);
+
 // HEVC laid out as the node's NVENC writes it: limited-range BT.601, start codes, and its parameter sets before each picture that needs no other.
 // VideoToolbox encodes it, since no NVIDIA GPU is here.
 class HevcMaker {

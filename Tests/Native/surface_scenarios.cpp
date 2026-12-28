@@ -6,6 +6,7 @@
 #include "davinci/lib/media.hpp"
 #include "drawing.hpp"
 #include "node_drawing.hpp"
+#include "surface_textures.hpp"
 
 // What a node draws for the iPad, sent as its records over a stream and checked by the pixels of the iPad's frames.
 namespace dvt {
@@ -322,6 +323,34 @@ void a_nodes_picture_goes_on_after_the_background(Checks& c) {
     b.ipad->resume();
     b.shows("node-picture-background-2-back", shows_exactly(before));
     b.puts(drawing, "node-picture-background-3-goes-on", after);
+}
+
+void a_picture_is_drawn_over_only_once_no_frame_can_show_it(Checks& c) {
+    std::string error;
+    const auto device = dv::render::MetalDevice::open(&error);
+    if (!DVT_EXPECT(c, device != nullptr)) return;
+    dvb::SurfaceTextures textures(dvb::open_surface_gpu(device->native_device()));
+    dv::surface::Follower follower(textures);
+    dv::surface::Head head;
+    head.begins = head.whole = head.last = true;
+    head.surface.number = 1;
+    head.surface.width = head.surface.height = dv::surface::kSquare;
+    head.surface.max = {dv::surface::kSquare, dv::surface::kSquare};
+    // The node's next picture, and the texture of it that the iPad's next frame shows.
+    const auto next_frame = [&]() -> void* {
+        ++head.step;
+        const Painting p = many_colours(uint8_t(head.step), false, dv::surface::kSquare, dv::surface::kSquare);
+        DVT_EXPECT(c, follower.take(exact_record(p, head, {0})));
+        head.begins = false;
+        const auto shown = textures.take();
+        return DVT_EXPECT(c, shown.has_value()) ? shown->texture : nullptr;
+    };
+    void* first = next_frame();
+    void* second = next_frame();
+    // Now the GPU may still have both frames to do.
+    void* third = next_frame();
+    DVT_EXPECT(c, third != first && third != second);
+    DVT_EXPECT(c, next_frame() == first);
 }
 
 // The steps of one second at the display's rate, with a still board and then with a video of 720p at 60 a second.
