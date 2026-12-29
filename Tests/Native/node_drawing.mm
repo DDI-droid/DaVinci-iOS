@@ -232,7 +232,7 @@ NodeDrawing::NodeDrawing(MainNode& node, dv::Id entity) : entity(entity), node_(
 
 void NodeDrawing::draw_on_the_node() {
     dv::World& w = node_.world();
-    const dv::Id stream = w.create(node_.root());
+    stream = w.create(node_.root());
     w.set(stream, dv::StreamSource{});
     w.set(entity, dv::StreamSink{stream});
     w.set(entity, dv::RenderOn{dv::RenderMethod::NodeEncode});

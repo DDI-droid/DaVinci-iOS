@@ -70,7 +70,7 @@ public:
     bool beginning_wanted() const { return producer_.beginning_wanted(); }
     bool ready() const { return producer_.ready(); }
 
-    dv::Id entity;
+    dv::Id entity, stream;
 
 private:
     void draw_on_the_node();
