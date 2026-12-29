@@ -561,6 +561,38 @@ void two_boards_of_one_main_node_stay_apart(Checks& c) {
         DVT_EXPECT(c, count_at(*w, kSaved) == 1 && count_at(*w, kUnsent) == 1 && count_at(*w, kSecond) == 0);
 }
 
+// The main node is back with another board at this one's old port, which the iPad meets before the cluster has answered: with where its own listens, or that it can't be opened.
+void what_was_drawn_meanwhile_outlives_another_board_at_the_old_port(Checks& c) {
+    constexpr double kUnsent = 102;
+    for (const std::string why : {"", "the main node cannot open this board; its log says why"}) {
+        MainNode node;
+        Folder folder;
+        auto ipad = open_ipad(folder, node.endpoint());
+        if (!settle(c, node, *ipad)) return;
+        const std::string address = node.address();
+        const std::vector<std::string> old_port = node.board_addresses(), any_port = std::exchange(node.board_listens, old_port);
+        node.stop();
+        make_at(ipad->world(), ipad->machine(), kUnsent);
+        run_for(nullptr, *ipad, 50ms);
+        node.loads = true;
+        node.start(address, kSecondBoard);
+        node.board_listens = any_port;
+        if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->sync()->other_board() == kSecondBoard; }))) return;
+        node.cannot_open = why;
+        node.loads = false;
+        if (!why.empty()) {
+            DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->problem() == why; }));
+            run_for(&node, *ipad, 200ms);
+            DVT_EXPECT(c, ipad->problem() == why && !ipad->joined() && !ipad->drained() && count_at(ipad->world(), kUnsent) == 1);
+            node.stop();
+            node.cannot_open.clear();
+            node.start(address);
+        }
+        if (!settle(c, node, *ipad)) return;
+        DVT_EXPECT(c, ipad->board_id() == kFirstBoard && count_at(ipad->world(), kUnsent) == 1 && count_at(node.world(), kUnsent) == 1);
+    }
+}
+
 void opens_the_board_opened_last_and_makes_the_first_one(Checks& c) {
     MainNode node({}, "127.0.0.1:0", 0);
     Folder folder;
@@ -686,6 +718,22 @@ void another_board_opens_at_the_address_in_use_when_the_known_one_is_dead(Checks
     node.start(live, kSecondBoard);
     ipad->open_board(kSecondBoard);
     DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->joined() && ipad->board_id() == kSecondBoard && ipad->board(); }, 5s));
+}
+
+// The main node starts again while the iPad is away from where it was paired, so another address leads there, such as Tailscale's; no board is open until the iPad asks.
+void the_cluster_is_found_at_every_host_that_the_tree_names(Checks& c) {
+    MainNode node({}, "127.0.0.1:0", 0);
+    Folder folder;
+    node.board_listens = {"127.0.0.1:0", "[::1]:0"};
+    node.open(kFirstBoard);
+    auto ipad = open_ipad(folder, node.endpoint());
+    if (!settle(c, node, *ipad)) return;
+    const std::string away = "[::1]" + node.address().substr(node.address().rfind(':'));
+    node.stop();
+    make_at(ipad->world(), ipad->machine(), 1);
+    node.board_listens = {"[::1]:0"};
+    node.start(away, 0);
+    if (settle(c, node, *ipad)) DVT_EXPECT(c, ipad->board_id() == kFirstBoard && count_at(node.world(), 1) == 1);
 }
 
 void a_stopped_main_node_is_noticed_with_the_apps_own_timers(Checks& c) {

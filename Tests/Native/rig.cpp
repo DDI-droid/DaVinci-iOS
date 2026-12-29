@@ -169,7 +169,7 @@ MainNode::Board::Board(MainNode& node, uint64_t id) {
     quic.limits = dv::net::default_limits();
     quic.identity = node.identity_;
     quic.accept_peer = dv::net::Network::peer_hook(node.paired_);
-    quic.listen = {"127.0.0.1:0"};
+    quic.listen = node.board_listens;
     stack = std::make_unique<dv::net::QuicStack>(std::move(quic));
     if (!stack->error().empty()) print("the main node: " + stack->error());
     dv::net::NetworkConfig config;
