@@ -1,9 +1,11 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <numbers>
 #include <optional>
 
 #include "davinci/lib/ink.hpp"
+#include "davinci/lib/lasso.hpp"
 #include "davinci/lib/machines.hpp"
 #include "davinci/lib/media.hpp"
 #include "davinci/lib/text.hpp"
@@ -83,6 +85,21 @@ kernel void sum(device uint* turns [[buffer(0)]]) {
 }
 
 bool shows_the_moved_line(const Pixels& px) { return px.is({0, float(kMoved)}, kRed) && px.is({0, 0}, kPaper); }
+
+// How many of the columns around a point have the lasso's blue in them, a few pixels up or down.
+constexpr int kColumns = 40;
+
+int blue_columns(const Pixels& px, dv::Vec2 around) {
+    int blue = 0;
+    for (int x = -kColumns / 2; x < kColumns / 2; ++x)
+        for (int y = -3; y <= 3; ++y) {
+            const dv::Vec4 p = px.at({around.x + float(x), around.y + float(y)});
+            if (p.z < p.x + 0.3f) continue;
+            ++blue;
+            break;
+        }
+    return blue;
+}
 
 enum class Away { InTheForeground, InTheBackground };
 
@@ -476,6 +493,49 @@ void draws_a_line_of_one_finger_that_stays(Checks& c) {
             const auto strokes = strokes_of(*w);
             return strokes.size() == 2 && std::ranges::all_of(strokes, [&](dv::Id s) { return w->get<dv::ink::Stroke>(s)->complete; });
         }));
+}
+
+// The Pencil circles the board's line, and a finger inside the frame around it drags it.
+void draws_the_lassos_loop_and_the_frame_around_what_it_picks(Checks& c) {
+    using dv::input::Phase;
+    using dv::input::Source;
+    MainNode node;
+    Folder folder;
+    auto ipad = open_at_canvas_size(folder, node.endpoint());
+    Canvas canvas(c, *ipad);
+    if (!shows_a_board(c, node, *ipad, canvas, "lasso-1-before")) return;
+    ipad->use_tool(dv::input::Lasso{});
+    ipad->frame_shown();
+
+    constexpr int kPoints = 60, kDrawn = 45, kSteps = 10;
+    constexpr float kLoopHeight = 120, kAcross = 60;
+    constexpr float kFrameHeight = kStrokeSize / 2 + float(dv::input::kFrameMargin);
+    const auto feed = [&](Source source, Phase phase, uint32_t contact, float x, float y, int sample) {
+        ipad->feed(touch(phase, contact, kWidth / 2.0f + x, kHeight / 2.0f + y, uint64_t(sample) * kSampleGapNs), source);
+    };
+    const auto pencil = [&](Phase phase, int point) {
+        const float turn = 2 * std::numbers::pi_v<float> * float(point) / kPoints;
+        feed(Source::Pencil, phase, 1, 300 * std::cos(turn), kLoopHeight * std::sin(turn), point);
+    };
+    pencil(Phase::Down, 0);
+    for (int i = 1; i <= kDrawn; ++i) pencil(Phase::Move, i);
+    // Its dashes, with gaps between them.
+    if (!draw_until(c, &node, *ipad, canvas, "lasso-2-loop", [](const Pixels& px) {
+            const int blue = blue_columns(px, {0, kLoopHeight});
+            return shows_the_left_board(px) && blue > kColumns / 3 && blue < kColumns;
+        })) return;
+    for (int i = kDrawn + 1; i < kPoints; ++i) pencil(Phase::Move, i);
+    pencil(Phase::Up, kPoints);
+    const auto frame_at = [](const Pixels& px, float y) { return blue_columns(px, {0, y - kFrameHeight}) == kColumns && blue_columns(px, {0, y + kFrameHeight}) == kColumns; };
+    if (!draw_until(c, &node, *ipad, canvas, "lasso-3-frame", [&](const Pixels& px) {
+            return shows_the_left_board(px) && frame_at(px, 0) && blue_columns(px, {0, kLoopHeight}) == 0;
+        })) return;
+
+    feed(Source::Finger, Phase::Down, 2, 0, 0, 0);
+    for (int i = 1; i <= kSteps; ++i) feed(Source::Finger, Phase::Move, 2, kAcross * float(i) / kSteps, float(kMoved) * float(i) / kSteps, i);
+    if (!draw_until(c, &node, *ipad, canvas, "lasso-4-dragged", [&](const Pixels& px) { return shows_the_moved_line(px) && frame_at(px, float(kMoved)); })) return;
+    feed(Source::Finger, Phase::Up, 2, kAcross, float(kMoved), kSteps + 1);
+    DVT_EXPECT(c, run_until(&node, *ipad, [&] { return std::abs(line_y(node.world()) - kMoved) < 0.01; }));
 }
 
 // The primaries of Display P3, which sRGB lacks, as Apple's colour picker gives them: sRGB below 0 and above 1.

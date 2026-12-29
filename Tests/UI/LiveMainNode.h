@@ -1,5 +1,7 @@
 #import <Foundation/Foundation.h>
 
+#import "TouchPath.h"
+
 NS_ASSUME_NONNULL_BEGIN
 
 /// A main node the app can join, with an empty board: it runs in the UI test's process, on a thread of its own.
@@ -16,6 +18,10 @@ NS_ASSUME_NONNULL_BEGIN
 @property(readonly) NSArray<NSNumber *> *pen;
 /// The colour, as `pen` has it, of each finished stroke on the main node.
 @property(readonly) NSArray<NSArray<NSNumber *> *> *strokes;
+/// Where each of them is on its board, as a CGPoint, in the same order.
+@property(readonly) NSArray<NSValue *> *places;
+/// How many things the iPad has selected with its lasso.
+@property(readonly) NSUInteger selected;
 /// Gives each iPad's board a green background.
 - (void)makeBoardsGreen;
 - (void)stop;

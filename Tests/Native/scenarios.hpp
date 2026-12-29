@@ -61,6 +61,7 @@ void draws_last_in_a_step_when_its_changes_are_sent(Checks& c);
 void draws_nothing_while_dv_render_is_off_and_the_board_goes_on(Checks& c);
 void steps_on_without_a_gpu_and_without_a_frame(Checks& c);
 void draws_a_line_of_one_finger_that_stays(Checks& c);
+void draws_the_lassos_loop_and_the_frame_around_what_it_picks(Checks& c);
 void draws_vivid_colours_as_picked(Checks& c);
 
 void shows_what_a_node_draws_between_the_boards_ink(Checks& c);

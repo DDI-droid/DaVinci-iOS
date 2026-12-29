@@ -1,5 +1,7 @@
 #import "LiveMainNode.h"
 
+#import <UIKit/UIKit.h>
+
 #include <atomic>
 #include <future>
 #include <mutex>
@@ -9,6 +11,7 @@
 #include "../Native/rig.hpp"
 #include "davinci/lib/ink.hpp"
 #include "davinci/lib/ink_interact.hpp"
+#include "davinci/lib/lasso.hpp"
 #include "davinci/lib/machines.hpp"
 
 static NSArray<NSNumber *> *colourOf(const dv::ink::Brush &brush) { return @[ @(brush.color.x), @(brush.color.y), @(brush.color.z) ]; }
@@ -27,6 +30,8 @@ static void makeGreen(dv::World &world) {
     std::mutex _mutex;
     NSArray<NSNumber *> *_pen;
     NSArray<NSArray<NSNumber *> *> *_strokes;
+    NSArray<NSValue *> *_places;
+    NSUInteger _selected;
 }
 
 - (instancetype)init {
@@ -37,6 +42,7 @@ static void makeGreen(dv::World &world) {
     if (!(self = [super init])) return nil;
     _pen = @[];
     _strokes = @[];
+    _places = @[];
     std::promise<std::string> endpoint;
     std::future<std::string> known = endpoint.get_future();
     __unsafe_unretained LiveMainNode *unretained = self;
@@ -74,12 +80,18 @@ static void makeGreen(dv::World &world) {
         if (tool) pen = colourOf(tool->brush);
     });
     NSMutableArray<NSArray<NSNumber *> *> *strokes = [NSMutableArray array];
-    world.query<const dv::ink::Stroke>().each([&](dv::Id, const dv::ink::Stroke &stroke) {
-        if (stroke.complete) [strokes addObject:colourOf(stroke.brush)];
+    NSMutableArray<NSValue *> *places = [NSMutableArray array];
+    world.query<const dv::ink::Stroke, const dv::Placement>().each([&](dv::Id, const dv::ink::Stroke &stroke, const dv::Placement &at) {
+        if (!stroke.complete) return;
+        [strokes addObject:colourOf(stroke.brush)];
+        [places addObject:[NSValue valueWithCGPoint:CGPointMake(at.pos.x, at.pos.y)]];
     });
+    const NSUInteger selected = world.query<const dv::input::Selected>().count();
     std::lock_guard lock(_mutex);
     _pen = pen;
     _strokes = strokes;
+    _places = places;
+    _selected = selected;
 }
 
 - (NSArray<NSNumber *> *)pen {
@@ -90,6 +102,16 @@ static void makeGreen(dv::World &world) {
 - (NSArray<NSArray<NSNumber *> *> *)strokes {
     std::lock_guard lock(_mutex);
     return _strokes;
+}
+
+- (NSArray<NSValue *> *)places {
+    std::lock_guard lock(_mutex);
+    return _places;
+}
+
+- (NSUInteger)selected {
+    std::lock_guard lock(_mutex);
+    return _selected;
 }
 
 - (void)makeBoardsGreen {
