@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <vector>
 
 #include "apple/metal_device.hpp"
 #include "davinci/net/streams.hpp"
@@ -30,10 +31,12 @@ public:
 
 private:
     class Feed;
-    // An entity's feed, and the picture of it that the scene draws.
+    // An entity's feed, and the picture of it that the scene draws, which can stay for longer.
     struct Shown {
         std::unique_ptr<Feed> feed;
         dv::render::DeviceHandle texture = dv::render::kNoHandle;
+        // Whether the feed's stream was there; until then it waits for that.
+        bool had_stream = false;
     };
 
     bool open_gpu();
@@ -41,7 +44,8 @@ private:
     bool drawn_elsewhere(dv::Id id);
     bool wired(dv::Id id);
     bool shows_stream(dv::Id id);
-    void show_newest(dv::Id id, Shown& shown);
+    void show_newest(dv::Id id, Shown& shown, const dv::render::ViewParams& view);
+    void let_go(dv::Id id, Shown& shown);
     void report();
 
     dv::World& w_;
@@ -52,6 +56,8 @@ private:
     dv::Hash128 video_;
     std::shared_ptr<SurfaceGpu> gpu_;
     std::map<uint64_t, Shown> shown_;
+    // The feeds of wires that are gone, until their threads have ended.
+    std::vector<std::unique_ptr<Feed>> ending_;
     std::chrono::steady_clock::time_point reported_;
     const bool hevc_, hevc_alpha_;
 };

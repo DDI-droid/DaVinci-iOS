@@ -114,7 +114,8 @@ Surfaces::Surfaces(dv::World& w, dv::streams::Streams& streams, MetalDevice& dev
     : w_(w), streams_(streams), device_(device), scene_(scene), hevc_(hardware_decodes_hevc(false)), hevc_alpha_(hardware_decodes_hevc(true)) {}
 
 Surfaces::~Surfaces() {
-    for (const auto& [id, shown] : shown_) shown.feed->end();
+    for (const auto& [id, shown] : shown_)
+        if (shown.feed) shown.feed->end();
     for (const auto& [id, shown] : shown_) device_.destroy(shown.texture);
 }
 
@@ -147,33 +148,37 @@ void Surfaces::update(const ViewParams& view) {
     const bool ready = open_gpu();
     // Before the stream is wired here, as the node's first picture may come right behind that.
     w_.query<const dv::StreamSink>().each([&](dv::Id id, const dv::StreamSink&) {
-        if (ready && !shown_.contains(id.v) && drawn_elsewhere(id)) shown_[id.v].feed = std::make_unique<Feed>(streams_.consumer(id), gpu_);
+        if (!ready || !drawn_elsewhere(id)) return;
+        Shown& shown = shown_[id.v];
+        if (shown.feed) return;
+        shown.feed = std::make_unique<Feed>(streams_.consumer(id), gpu_);
+        shown.had_stream = false;
     });
-    for (auto it = shown_.begin(); it != shown_.end();) {
-        const dv::Id id(it->first);
-        Shown& shown = it->second;
-        const bool shows = shows_stream(id);
-        const dv::WorldPlacement* at = shows ? scene_.drawn_at(id) : nullptr;
-        shown.feed->watch(at && in_view(view, *at, w_.has<dv::Bounds>(id)));
-        if (shows) show_newest(id, shown);
-        // The picture goes with its wire, though not before the scene has the entity's own look.
-        else if (drawn_elsewhere(id) || !wired(id)) scene_.let_picture_go(id);
-        if (!scene_.picture(id)) {
-            device_.destroy(std::exchange(shown.texture, kNoHandle));
-            if (!drawn_elsewhere(id) || !w_.has<dv::StreamSink>(id)) shown.feed->end();
-        }
-        if (!shown.feed->ended()) {
-            ++it;
-            continue;
-        }
-        scene_.drop_picture(id);
-        device_.destroy(shown.texture);
-        it = shown_.erase(it);
+    for (auto& [v, shown] : shown_) {
+        const dv::Id id(v);
+        if (!shows_stream(id)) let_go(id, shown);
+        else if (shown.feed) show_newest(id, shown, view);
+        if (!scene_.picture(id)) device_.destroy(std::exchange(shown.texture, kNoHandle));
     }
+    std::erase_if(shown_, [](const auto& shown) { return !shown.second.feed && shown.second.texture == kNoHandle; });
+    std::erase_if(ending_, [](const auto& feed) { return feed->ended(); });
     report();
 }
 
-void Surfaces::show_newest(dv::Id id, Shown& shown) {
+// The picture goes with its wire, though not before the scene has the entity's own look; the feed goes at once, so what it still finishes is never shown.
+void Surfaces::let_go(dv::Id id, Shown& shown) {
+    const bool elsewhere = drawn_elsewhere(id);
+    if (elsewhere || !wired(id)) scene_.let_picture_go(id);
+    const bool waits = elsewhere && w_.has<dv::StreamSink>(id) && !shown.had_stream;
+    if (!shown.feed || waits) return;
+    shown.feed->end();
+    ending_.push_back(std::move(shown.feed));
+}
+
+void Surfaces::show_newest(dv::Id id, Shown& shown, const ViewParams& view) {
+    const dv::WorldPlacement* at = scene_.drawn_at(id);
+    shown.feed->watch(at && in_view(view, *at, w_.has<dv::Bounds>(id)));
+    shown.had_stream = true;
     const auto newest = shown.feed->textures().take();
     if (!newest) return;
     const DeviceHandle texture = device_.adopt_texture(newest->texture, {newest->surface.width, newest->surface.height, Format::RGBA8Srgb, kUseSampled});
@@ -182,7 +187,8 @@ void Surfaces::show_newest(dv::Id id, Shown& shown) {
 }
 
 void Surfaces::rest() {
-    for (const auto& [id, shown] : shown_) shown.feed->watch(false);
+    for (const auto& [id, shown] : shown_)
+        if (shown.feed) shown.feed->watch(false);
 }
 
 // Written only when it differs, so a still picture sends nothing, and removed once this iPad shows none.
@@ -191,7 +197,8 @@ void Surfaces::report() {
     if (now - reported_ < kReportEvery) return;
     const float seconds = std::chrono::duration<float>(now - std::exchange(reported_, now)).count();
     std::map<uint64_t, SurfaceTextures::Work> did;
-    for (const auto& [id, shown] : shown_) did[id] = shown.feed->textures().work();
+    for (const auto& [id, shown] : shown_)
+        if (shown.feed) did[id] = shown.feed->textures().work();
     const auto videos = std::ranges::count_if(did, [](const auto& work) { return work.second.videos > 0; });
     for (const auto& [v, work] : did) {
         const dv::Id id(v);
