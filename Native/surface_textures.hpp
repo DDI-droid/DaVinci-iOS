@@ -5,13 +5,14 @@
 #include <span>
 
 #include "davinci/lib/surface_stream.hpp"
+#include "davinci/world.hpp"
 
 namespace dvb {
 
-// What the media threads draw with: a queue beside the renderer's, and the shader for video.
+// What the media threads draw with: a queue beside the renderer's, and the node's shader for video.
 class SurfaceGpu;
-// On the renderer's own id<MTLDevice>.
-std::shared_ptr<SurfaceGpu> open_surface_gpu(void* device);
+// On the renderer's own id<MTLDevice>, with the shader of this record; null until its Metal source is here.
+std::shared_ptr<SurfaceGpu> open_surface_gpu(void* device, dv::World& w, dv::Hash128 video);
 
 // A node's picture on this iPad's GPU. A media thread draws the next one while the renderer reads the last, each in a texture of its own.
 class SurfaceTextures final : public dv::surface::Picture {

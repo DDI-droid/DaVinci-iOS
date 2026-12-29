@@ -102,7 +102,7 @@ private:
     id<MTLRenderPipelineState> video_ = nil;
 };
 
-std::shared_ptr<SurfaceGpu> open_surface_gpu(void* device) { return std::make_shared<SurfaceGpu>((__bridge id<MTLDevice>)device); }
+std::shared_ptr<SurfaceGpu> open_surface_gpu(void* device, dv::World&, dv::Hash128) { return std::make_shared<SurfaceGpu>((__bridge id<MTLDevice>)device); }
 
 struct SurfaceTextures::Impl {
     explicit Impl(std::shared_ptr<SurfaceGpu> g) : gpu(std::move(g)) {

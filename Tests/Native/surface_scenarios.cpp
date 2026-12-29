@@ -40,6 +40,21 @@ dv::Vec4 over(dv::Vec4 top, dv::Vec4 under) {
 
 dv::Vec4 paper() { return dv::render::working_colour(kPaper); }
 
+constexpr dv::Vec4 kGreen{40 / 255.0f, 160 / 255.0f, 90 / 255.0f, 1};
+
+// An image on the board where the pictures go, all in that green.
+dv::Id green_image(dv::World& w, dv::Id board) {
+    std::vector<uint8_t> green;
+    for (uint32_t i = 0; i < kWide * kHigh; ++i) green.insert(green.end(), {40, 160, 90, 255});
+    const std::vector<std::byte> file = png(green, kWide, kHigh);
+    return dv::image::create(w, file.data(), file.size(), placed(kCorner.x, kCorner.y), board);
+}
+bool shows_green(const Pixels& px) { return px.is({0, 40}, kGreen); }
+bool shows_teal(const Pixels& px) { return px.is_working({0, 40}, linear(kTeal)); }
+Painting all_teal() {
+    return painted(kWide, kHigh, [](uint32_t, uint32_t) { return kTeal; });
+}
+
 // How far a colour on the frame is from this one, in linear light.
 float away(const Pixels& px, dv::Vec2 board, dv::Vec4 want) {
     const dv::Vec4 got = px.at(board);
@@ -73,8 +88,16 @@ auto shows_exactly(const Painting& p, dv::Vec2 corner = kCorner) {
 // An iPad with the main node's board open: its paper, and a red line from left to right through the middle.
 struct OpenBoard {
     explicit OpenBoard(Checks& checks) : c(checks), ipad(open_at_canvas_size(folder, node.endpoint())), canvas(c, *ipad) {
-        open = shows_a_board(c, node, *ipad, canvas, "node-picture-0-before");
-        if (open) display.emplace(c, *ipad);
+        if (!shows_a_board(c, node, *ipad, canvas, "node-picture-0-before")) return;
+        display.emplace(c, *ipad);
+        // The app draws from its first step on, so what the node sends for its pictures is here before any of them.
+        open = DVT_EXPECT(c, until([&] { return has_shaders(); }));
+    }
+
+    bool has_shaders() {
+        dv::World& w = ipad->world();
+        const auto* scene = w.get<dv::render::SceneShaders>(ipad->board());
+        return scene && std::ranges::all_of(scene->msl, [&](dv::Hash128 code) { return w.payloads().get(code) != nullptr; });
     }
 
     // Steps both until a frame of the iPad shows it, and keeps that frame as a picture.
@@ -283,32 +306,69 @@ void a_nodes_picture_keeps_the_squares_that_did_not_change(Checks& c) {
 void shows_a_nodes_video(Checks& c) { shows_a_video(c, false); }
 void shows_a_nodes_video_that_is_see_through(Checks& c) { shows_a_video(c, true); }
 
+void draws_a_nodes_video_with_the_shader_that_the_node_sent(Checks& c) {
+    using namespace dv::render;
+    OpenBoard b(c);
+    if (!b.open) return;
+    dv::World& w = b.node.world();
+    const SceneShaders scene = *w.get<SceneShaders>(b.ipad->board());
+    Shader all_green = *get_shader(w, scene.video);
+    const std::string code = "#include <metal_stdlib>\nusing namespace metal;\nfragment float4 video_fragment() { return float4(0, 1, 0, 1); }\n";
+    for (EntryPoint& entry : all_green.entries)
+        if (entry.stage == Stage::Fragment) entry.msl = w.payloads().put(code.data(), code.size(), w.step_number());
+    if (!DVT_EXPECT(c, share_scene(w, scene.cull, scene.draw, put(w, all_green)).empty())) return;
+
+    NodeDrawing drawing(b.node, b.ipad->board(), kCorner, {kWide, kHigh});
+    HevcMaker maker(kVideoWide, kVideoHigh, false);
+    const Painting p = moving_box(0, false);
+    const auto hevc = maker.encode(p, true);
+    b.shows("node-video-with-the-nodes-shader", [&](const Pixels& px) {
+        if (drawing.beginning_wanted()) drawing.put_video(p, hevc, Goes::Anew);
+        return px.is_working({0, 40}, {0, 1, 0, 1});
+    });
+}
+
 void an_entity_goes_to_a_node_and_back_without_a_gap(Checks& c) {
     OpenBoard b(c);
     if (!b.open) return;
     dv::World& w = b.node.world();
-    constexpr uint8_t kGreen[3] = {40, 160, 90};
-    std::vector<uint8_t> green;
-    for (uint32_t i = 0; i < kWide * kHigh; ++i) green.insert(green.end(), {kGreen[0], kGreen[1], kGreen[2], 255});
-    const std::vector<std::byte> file = png(green, kWide, kHigh);
-    const dv::Id image = dv::image::create(w, file.data(), file.size(), placed(kCorner.x, kCorner.y), b.ipad->board());
-    const auto own_look = [&](const Pixels& px) { return px.is({0, 40}, {kGreen[0] / 255.0f, kGreen[1] / 255.0f, kGreen[2] / 255.0f, 1}); };
-    const auto nodes_look = [](const Pixels& px) { return px.is_working({0, 40}, linear(kTeal)); };
-    const auto either = [&](const Pixels& px) { return own_look(px) || nodes_look(px); };
-    if (!b.shows("to-a-node-1-drawn-here", own_look)) return;
+    const dv::Id image = green_image(w, b.ipad->board());
+    const auto either = [](const Pixels& px) { return shows_green(px) || shows_teal(px); };
+    if (!b.shows("to-a-node-1-drawn-here", shows_green)) return;
 
     NodeDrawing drawing(b.node, image);
     if (!DVT_EXPECT(c, b.until([&] { return drawing.beginning_wanted(); }))) return;
-    DVT_EXPECT(c, b.keeps_showing(200ms, own_look));
-    DVT_EXPECT(c, drawing.put_exact(painted(kWide, kHigh, [](uint32_t, uint32_t) { return kTeal; }), Goes::Anew));
+    DVT_EXPECT(c, b.keeps_showing(200ms, shows_green));
+    DVT_EXPECT(c, drawing.put_exact(all_teal(), Goes::Anew));
     DVT_EXPECT(c, b.keeps_showing(300ms, either));
-    if (!b.shows("to-a-node-2-drawn-there", nodes_look)) return;
+    if (!b.shows("to-a-node-2-drawn-there", shows_teal)) return;
     DVT_EXPECT(c, b.until([&] { return told(b, drawing) != nullptr; }));
 
     w.remove<dv::RenderOn>(image);
     DVT_EXPECT(c, b.keeps_showing(300ms, either));
-    b.shows("to-a-node-3-drawn-here-again", own_look);
+    b.shows("to-a-node-3-drawn-here-again", shows_green);
     DVT_EXPECT(c, b.until([&] { return told(b, drawing) == nullptr; }));
+}
+
+void a_nodes_picture_goes_with_its_wire_and_the_entity_always_shows_something(Checks& c) {
+    OpenBoard b(c);
+    if (!b.open) return;
+    dv::World& w = b.node.world();
+    // Drawn by the node from its first step on, so this iPad has never drawn it.
+    const dv::Id image = green_image(w, b.ipad->board());
+    for (const std::string time : {"wired-1", "wired-2-again"}) {
+        NodeDrawing drawing(b.node, image);
+        if (!b.shows(time + "-no-picture-yet", shows_green)) return;
+        if (!DVT_EXPECT(c, b.until([&] { return drawing.beginning_wanted(); }))) return;
+        DVT_EXPECT(c, drawing.put_exact(all_teal(), Goes::Anew));
+        if (!b.shows(time + "-the-nodes-picture", shows_teal)) return;
+        DVT_EXPECT(c, b.until([&] { return told(b, drawing) != nullptr; }));
+
+        w.remove<dv::StreamSink>(image);
+        if (!b.shows(time + "-wire-taken-away", shows_green)) return;
+        DVT_EXPECT(c, b.ipad->renderer()->scene().picture(image) == nullptr);
+        DVT_EXPECT(c, b.until([&] { return told(b, drawing) == nullptr; }));
+    }
 }
 
 void a_video_that_cannot_be_decoded_leaves_the_last_picture_and_asks_for_a_beginning(Checks& c) {
@@ -374,6 +434,25 @@ void decodes_nothing_for_steps_without_a_frame(Checks& c) {
     b.display->step();
     DVT_EXPECT(c, shown_step(b, drawing) == shown);
     b.shows("node-picture-frames-2-again", shows_exactly(next));
+}
+
+void decodes_nothing_while_dv_render_is_off(Checks& c) {
+    OpenBoard b(c);
+    if (!b.open) return;
+    NodeDrawing drawing(b.node, b.ipad->board(), kCorner, {kWide, kHigh});
+    if (!DVT_EXPECT(c, b.until([&] { return drawing.beginning_wanted(); }))) return;
+    const Painting before = many_colours(0), next = many_colours(90);
+    DVT_EXPECT(c, drawing.put_exact(before, Goes::Anew));
+    if (!b.shows("node-picture-render-off-1-before", shows_exactly(before))) return;
+    const uint64_t shown = shown_step(b, drawing);
+    b.ipad->world().enable_system("dv.render", false);
+    run_for(&b.node, *b.ipad, 1s);
+    DVT_EXPECT(c, drawing.put_exact(next, Goes::On));
+    run_for(&b.node, *b.ipad, 300ms);
+    b.ipad->world().enable_system("dv.render", true);
+    DVT_EXPECT(c, b.display->step().has_value());
+    DVT_EXPECT(c, shown_step(b, drawing) == shown);
+    b.shows("node-picture-render-off-2-on-again", shows_exactly(next));
 }
 
 void a_decoder_closes_on_its_own_thread(Checks& c) {
@@ -473,7 +552,10 @@ void a_picture_is_drawn_over_only_once_no_frame_can_show_it(Checks& c) {
     std::string error;
     const auto device = dv::render::MetalDevice::open(&error);
     if (!DVT_EXPECT(c, device != nullptr)) return;
-    dvb::SurfaceTextures textures(dvb::open_surface_gpu(device->native_device()));
+    MainNode node;
+    const auto gpu = media_gpu(c, node, *device);
+    if (!gpu) return;
+    dvb::SurfaceTextures textures(gpu);
     dv::surface::Follower follower(textures);
     dv::surface::Head head = beginning(dv::surface::kSquare, dv::surface::kSquare);
     // The node's next picture, and the texture of it that the iPad's next frame shows.
@@ -498,7 +580,10 @@ void a_frame_never_waits_for_the_picture_that_is_decoded(Checks& c) {
     std::string error;
     const auto device = dv::render::MetalDevice::open(&error);
     if (!DVT_EXPECT(c, device != nullptr)) return;
-    dvb::SurfaceTextures textures(dvb::open_surface_gpu(device->native_device()));
+    MainNode node;
+    const auto gpu = media_gpu(c, node, *device);
+    if (!gpu) return;
+    dvb::SurfaceTextures textures(gpu);
     const auto video = hd_video(c);
 
     struct Span {

@@ -207,8 +207,16 @@
     [self runScenario:dvt::shows_a_nodes_video_that_is_see_through];
 }
 
+- (void)testDrawsANodesVideoWithTheShaderThatTheNodeSent {
+    [self runScenario:dvt::draws_a_nodes_video_with_the_shader_that_the_node_sent];
+}
+
 - (void)testAnEntityGoesToANodeAndBackWithoutAGap {
     [self runScenario:dvt::an_entity_goes_to_a_node_and_back_without_a_gap];
+}
+
+- (void)testANodesPictureGoesWithItsWireAndTheEntityAlwaysShowsSomething {
+    [self runScenario:dvt::a_nodes_picture_goes_with_its_wire_and_the_entity_always_shows_something];
 }
 
 - (void)testAVideoThatCannotBeDecodedLeavesTheLastPictureAndAsksForABeginning {
@@ -221,6 +229,10 @@
 
 - (void)testDecodesNothingForStepsWithoutAFrame {
     [self runScenario:dvt::decodes_nothing_for_steps_without_a_frame];
+}
+
+- (void)testDecodesNothingWhileDvRenderIsOff {
+    [self runScenario:dvt::decodes_nothing_while_dv_render_is_off];
 }
 
 - (void)testADecoderClosesOnItsOwnThread {

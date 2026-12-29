@@ -1,4 +1,4 @@
-// scene-shaders: writes the core's scene shaders as the main node compiles them, each file a shader's record, then the payloads it names.
+// scene-shaders: writes the core's shaders for the scene and for video as the main node compiles them, each file a shader's record, then the payloads it names.
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -26,7 +26,7 @@ int main(int argc, char** argv) {
     std::filesystem::create_directories(out);
     dv::render::SlangCompiler compiler({DV_SHADERS_DIR, DV_HARFBUZZ_DIR});
     std::unique_ptr<dv::World> world = dv::World::create(0);
-    for (const std::string name : {"scene_cull", "scene"}) {
+    for (const std::string name : {"scene_cull", "scene", "video"}) {
         std::stringstream source;
         source << std::ifstream(std::string(DV_SHADERS_DIR) + "/" + name + ".slang").rdbuf();
         std::string error;

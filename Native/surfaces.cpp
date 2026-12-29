@@ -102,7 +102,7 @@ private:
 };
 
 Surfaces::Surfaces(dv::World& w, dv::streams::Streams& streams, MetalDevice& device, GpuScene& scene)
-    : w_(w), streams_(streams), device_(device), scene_(scene), gpu_(open_surface_gpu(device.native_device())),
+    : w_(w), streams_(streams), device_(device), scene_(scene), gpu_(open_surface_gpu(device.native_device(), w, {})),
       hevc_(hardware_decodes_hevc(false)), hevc_alpha_(hardware_decodes_hevc(true)) {}
 
 Surfaces::~Surfaces() {
