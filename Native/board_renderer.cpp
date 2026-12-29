@@ -46,6 +46,9 @@ void BoardRenderer::use_scene(const SceneShaders& scene) {
     if (scene.cull == shaders_.cull && scene.draw == shaders_.draw) return;
     if (scene_) world_->payloads().pin(scene_, false);
     shaders_ = scene;
+    // All at once: the renderer would ask for one after another, each a round trip later.
+    for (const dv::Hash128 h : {scene.cull, scene.draw}) world_->payloads().fetch(h, world_->step_number());
+    for (const dv::Hash128 h : scene.msl) world_->payloads().fetch(h, world_->step_number());
     scene_ = put(*world_, scene_description(scene.cull, scene.draw, renderer_->scene().kinds()));
     world_->payloads().pin(scene_, true);
     renderer_->set_scene(scene_);
