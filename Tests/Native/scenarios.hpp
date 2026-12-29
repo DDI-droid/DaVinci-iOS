@@ -71,6 +71,7 @@ void draws_a_nodes_video_with_the_shader_that_the_node_sent(Checks& c);
 void an_entity_goes_to_a_node_and_back_without_a_gap(Checks& c);
 void a_nodes_picture_goes_with_its_wire_and_the_entity_always_shows_something(Checks& c);
 void a_nodes_picture_goes_with_its_wire_from_an_entity_that_only_shows_it(Checks& c);
+void a_deleted_streams_picture_never_comes_back(Checks& c);
 void a_video_that_cannot_be_decoded_leaves_the_last_picture_and_asks_for_a_beginning(Checks& c);
 void decodes_nothing_that_is_out_of_view(Checks& c);
 void decodes_nothing_for_steps_without_a_frame(Checks& c);

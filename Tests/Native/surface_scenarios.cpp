@@ -52,6 +52,7 @@ dv::Id green_image(dv::World& w, dv::Id board) {
 bool shows_green(const Pixels& px) { return px.is({0, 40}, kGreen); }
 bool shows_teal(const Pixels& px) { return px.is_working({0, 40}, linear(kTeal)); }
 bool either(const Pixels& px) { return shows_green(px) || shows_teal(px); }
+bool shows_paper(const Pixels& px) { return px.is({0, 40}, kPaper); }
 Painting all_teal() {
     return painted(kWide, kHigh, [](uint32_t, uint32_t) { return kTeal; });
 }
@@ -128,6 +129,11 @@ struct OpenBoard {
             return Clock::now() >= end;
         });
         return always;
+    }
+    // Steps without a frame, as when the app draws late.
+    void steps_unseen(Clock::duration time) {
+        const auto end = Clock::now() + time;
+        run_until(&node, *ipad, [&] { return Clock::now() >= end; });
     }
     // Steps and draws until something is so.
     template <class Done> bool until(Done done) {
@@ -388,14 +394,53 @@ void a_nodes_picture_goes_with_its_wire_from_an_entity_that_only_shows_it(Checks
         NodeDrawing drawing(b.node, entity);
         if (!b.puts(drawing, how + "-1-the-nodes-picture", all_teal())) return;
         take_away(drawing);
-        b.shows(how + "-2-paper", [](const Pixels& px) { return px.is({0, 40}, kPaper); });
+        b.shows(how + "-2-paper", shows_paper);
         DVT_EXPECT(c, b.ipad->renderer()->scene().picture(entity) == nullptr);
     };
     goes("wire-and-render-on-removed", [&](NodeDrawing& drawing) {
         w.remove<dv::RenderOn>(drawing.entity);
         w.remove<dv::StreamSink>(drawing.entity);
     });
+    goes("render-on-removed-before-the-wire", [&](NodeDrawing& drawing) {
+        w.remove<dv::RenderOn>(drawing.entity);
+        DVT_EXPECT(c, b.until([&] { return !b.ipad->world().has<dv::RenderOn>(drawing.entity); }));
+        b.keeps_showing(50ms, [](const Pixels&) { return true; });
+        w.remove<dv::StreamSink>(drawing.entity);
+    });
     goes("stream-deleted", [&](NodeDrawing& drawing) { w.destroy(drawing.stream); });
+}
+
+void a_deleted_streams_picture_never_comes_back(Checks& c) {
+    OpenBoard b(c);
+    if (!b.open) return;
+    dv::World& w = b.node.world();
+    const dv::Id entity = w.create(b.ipad->board());
+    w.set(entity, placed(kCorner.x, kCorner.y));
+    NodeDrawing first(b.node, entity);
+    if (!b.puts(first, "stream-replaced-1-the-first", many_colours(0))) return;
+
+    // One more is whole on the iPad when the stream goes, and no frame has taken it.
+    DVT_EXPECT(c, first.put_exact(all_teal(), Goes::On));
+    b.steps_unseen(200ms);
+    w.destroy(first.stream);
+    DVT_EXPECT(c, run_until(&b.node, *b.ipad, [&] { return !b.ipad->world().has<dv::StreamEnd>(entity); }));
+    if (!b.shows("stream-replaced-2-paper", shows_paper)) return;
+
+    NodeDrawing second(b.node, entity);
+    DVT_EXPECT(c, b.keeps_showing(300ms, shows_paper));
+    const Painting next = many_colours(90);
+    if (!b.puts(second, "stream-replaced-3-the-second", next)) return;
+
+    // The first picture of one that is wired as soon as the one before is gone, which the iPad asks for once more at most.
+    w.destroy(second.stream);
+    DVT_EXPECT(c, run_until(&b.node, *b.ipad, [&] { return !b.ipad->world().has<dv::StreamEnd>(entity); }));
+    NodeDrawing third(b.node, entity);
+    int beginnings = 0;
+    b.shows("stream-replaced-4-the-third", [&](const Pixels& px) {
+        if (third.beginning_wanted()) beginnings += third.put_exact(all_teal(), Goes::Anew);
+        return shows_teal(px);
+    });
+    DVT_EXPECT(c, beginnings <= 2);
 }
 
 void a_video_that_cannot_be_decoded_leaves_the_last_picture_and_asks_for_a_beginning(Checks& c) {
