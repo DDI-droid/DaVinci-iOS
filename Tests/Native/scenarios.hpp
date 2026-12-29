@@ -89,6 +89,7 @@ void decodes_nothing_while_dv_render_is_off(Checks& c);
 void a_decoder_closes_on_its_own_thread(Checks& c);
 void a_decoder_without_video_closes_after_a_while(Checks& c);
 void a_still_picture_sends_nothing(Checks& c);
+void a_nodes_picture_that_comes_before_the_scene_is_asked_for_again(Checks& c);
 void a_nodes_picture_goes_on_after_the_background(Checks& c);
 void a_touch_on_a_nodes_picture_says_the_step_it_showed(Checks& c);
 void a_picture_is_drawn_over_only_once_no_frame_can_show_it(Checks& c);

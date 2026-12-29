@@ -291,6 +291,10 @@
     [self runScenario:dvt::a_still_picture_sends_nothing];
 }
 
+- (void)testANodesPictureThatComesBeforeTheSceneIsAskedForAgain {
+    [self runScenario:dvt::a_nodes_picture_that_comes_before_the_scene_is_asked_for_again];
+}
+
 - (void)testANodesPictureGoesOnAfterTheBackground {
     [self runScenario:dvt::a_nodes_picture_goes_on_after_the_background];
 }
