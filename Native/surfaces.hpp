@@ -37,8 +37,9 @@ private:
     };
 
     bool open_gpu();
-    // Where RenderOn names a node, and where a wire brings what that draws too.
+    // Whether RenderOn names a node, whether code has wired the entity to a stream that is there, and whether both hold, so what the node draws is shown.
     bool drawn_elsewhere(dv::Id id);
+    bool wired(dv::Id id);
     bool shows_stream(dv::Id id);
     void show_newest(dv::Id id, Shown& shown);
     void report();

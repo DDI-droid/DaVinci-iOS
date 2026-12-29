@@ -135,23 +135,29 @@ bool Surfaces::drawn_elsewhere(dv::Id id) {
     return on && on->method != dv::RenderMethod::IPadNative && on->method != dv::RenderMethod::None;
 }
 
-bool Surfaces::shows_stream(dv::Id id) { return drawn_elsewhere(id) && w_.has<dv::StreamSink>(id); }
+// Another machine's stream isn't in this tree; that it is there is what the StreamEnd says, which the main node writes beside the sink.
+bool Surfaces::wired(dv::Id id) {
+    const dv::StreamSink* sink = w_.alive(id) ? w_.get<dv::StreamSink>(id) : nullptr;
+    return sink && (w_.has<dv::StreamEnd>(id) || w_.alive(sink->stream));
+}
+
+bool Surfaces::shows_stream(dv::Id id) { return drawn_elsewhere(id) && wired(id); }
 
 void Surfaces::update(const ViewParams& view) {
     const bool ready = open_gpu();
     w_.query<const dv::StreamSink>().each([&](dv::Id id, const dv::StreamSink&) {
-        if (ready && !shown_.contains(id.v) && drawn_elsewhere(id)) shown_[id.v].feed = std::make_unique<Feed>(streams_.consumer(id), gpu_);
+        if (ready && !shown_.contains(id.v) && shows_stream(id)) shown_[id.v].feed = std::make_unique<Feed>(streams_.consumer(id), gpu_);
     });
     for (auto it = shown_.begin(); it != shown_.end();) {
         const dv::Id id(it->first);
         Shown& shown = it->second;
-        const bool wired = shows_stream(id);
-        const dv::WorldPlacement* at = wired ? scene_.drawn_at(id) : nullptr;
+        const bool shows = shows_stream(id);
+        const dv::WorldPlacement* at = shows ? scene_.drawn_at(id) : nullptr;
         shown.feed->watch(at && in_view(view, *at, w_.has<dv::Bounds>(id)));
-        if (wired) show_newest(id, shown);
+        if (shows) show_newest(id, shown);
         // The picture goes with its wire, though not before the scene has the entity's own look.
-        else if (drawn_elsewhere(id)) scene_.let_picture_go(id);
-        if (!wired && !scene_.picture(id)) shown.feed->end();
+        else if (drawn_elsewhere(id) || !wired(id)) scene_.let_picture_go(id);
+        if (!shows && !scene_.picture(id)) shown.feed->end();
         if (!shown.feed->ended()) {
             ++it;
             continue;
