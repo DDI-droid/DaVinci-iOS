@@ -16,6 +16,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property(readonly) NSArray<NSNumber *> *pen;
 /// The colour, as `pen` has it, of each finished stroke on the main node.
 @property(readonly) NSArray<NSArray<NSNumber *> *> *strokes;
+/// Gives each iPad's board a green background.
+- (void)makeBoardsGreen;
 - (void)stop;
 @end
 
