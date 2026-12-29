@@ -1,9 +1,11 @@
 #include <time.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <optional>
+#include <thread>
 
 #include "davinci/lib/media.hpp"
 #include "davinci/lib/routing.hpp"
@@ -27,6 +29,9 @@ constexpr Rgba8 kSolid{10, 60, 200, 255}, kGlass{90, 30, 0, 128}, kOrange{230, 1
 // The most that video changes a colour on average, in linear light.
 constexpr float kVideoError = 0.02f;
 constexpr double kFrame = 1.0 / kRefresh;
+// A video that is played over and over, each time from a picture that needs no other.
+constexpr uint32_t kHdWide = 1280, kHdHigh = 720;
+constexpr int kHdPictures = 24;
 
 dv::Vec4 over(dv::Vec4 top, dv::Vec4 under) {
     const float rest = 1 - top.w;
@@ -139,6 +144,62 @@ Painting moving_box(int i, bool alpha, uint32_t width = kWide, uint32_t height =
 // What the iPad tells the main node of an entity's picture.
 const dv::PictureState* told(OpenBoard& b, const NodeDrawing& drawing) { return b.node.world().get<dv::PictureState>(drawing.entity); }
 
+// The board step that the iPad's picture of it shows.
+uint64_t shown_step(OpenBoard& b, const NodeDrawing& drawing) {
+    const dv::render::NodePicture* picture = b.ipad->renderer()->scene().picture(drawing.entity);
+    return picture ? picture->step : 0;
+}
+
+// Moves the iPad's view so far that nothing on the board is in it, and gives the view it had.
+dv::ViewState look_elsewhere(dvb::BoardSession& ipad) {
+    const dv::ViewState here = *ipad.world().get<dv::ViewState>(ipad.view_entity());
+    dv::ViewState elsewhere = here;
+    elsewhere.camera.x += 4 * kWidth;
+    ipad.world().set(ipad.view_entity(), elsewhere);
+    return here;
+}
+
+Painting hd_box(int i) { return moving_box(i, false, kHdWide, kHdHigh); }
+
+std::vector<std::vector<std::byte>> hd_video(Checks& c) {
+    HevcMaker maker(kHdWide, kHdHigh, false);
+    std::vector<std::vector<std::byte>> video;
+    for (int i = 0; i < kHdPictures; ++i) video.push_back(maker.encode(hd_box(i), i == 0));
+    if (std::ranges::any_of(video, [](const auto& picture) { return picture.empty(); })) c.failures.push_back("no video was made");
+    return video;
+}
+
+// An entity whose video the iPad decodes.
+struct OpenVideo {
+    explicit OpenVideo(Checks& checks) : c(checks), b(checks) {
+        if (!b.open) return;
+        drawing.emplace(b.node, b.ipad->board(), kCorner, dv::Vec2{kWide, kHigh});
+        open = begins();
+    }
+
+    // The node's next picture of it.
+    void put(Goes goes) {
+        const Painting p = moving_box(pictures++, false);
+        const auto hevc = maker.encode(p, goes == Goes::Anew);
+        put_at = Clock::now();
+        DVT_EXPECT(c, drawing->put_video(p, hevc, goes));
+    }
+    // From a beginning that the iPad asks for, until the iPad has decoded it.
+    bool begins() {
+        if (!DVT_EXPECT(c, b.until([&] { return drawing->beginning_wanted(); }))) return false;
+        put(Goes::Anew);
+        return DVT_EXPECT(c, b.until([&] { return told(b, *drawing) && told(b, *drawing)->video_ms > 0; }));
+    }
+
+    Checks& c;
+    OpenBoard b;
+    std::optional<NodeDrawing> drawing;
+    HevcMaker maker{kVideoWide, kVideoHigh, false};
+    int pictures = 0;
+    Clock::time_point put_at;
+    bool open = false;
+};
+
 void shows_a_video(Checks& c, bool alpha) {
     const std::string name = alpha ? "node-video-with-alpha" : "node-video";
     OpenBoard b(c);
@@ -242,10 +303,12 @@ void an_entity_goes_to_a_node_and_back_without_a_gap(Checks& c) {
     DVT_EXPECT(c, drawing.put_exact(painted(kWide, kHigh, [](uint32_t, uint32_t) { return kTeal; }), Goes::Anew));
     DVT_EXPECT(c, b.keeps_showing(300ms, either));
     if (!b.shows("to-a-node-2-drawn-there", nodes_look)) return;
+    DVT_EXPECT(c, b.until([&] { return told(b, drawing) != nullptr; }));
 
     w.remove<dv::RenderOn>(image);
     DVT_EXPECT(c, b.keeps_showing(300ms, either));
     b.shows("to-a-node-3-drawn-here-again", own_look);
+    DVT_EXPECT(c, b.until([&] { return told(b, drawing) == nullptr; }));
 }
 
 void a_video_that_cannot_be_decoded_leaves_the_last_picture_and_asks_for_a_beginning(Checks& c) {
@@ -274,10 +337,7 @@ void decodes_nothing_that_is_out_of_view(Checks& c) {
     DVT_EXPECT(c, drawing.put_exact(first, Goes::Anew));
     if (!b.shows("node-picture-in-view", shows_exactly(first))) return;
 
-    const dv::ViewState here = *b.ipad->world().get<dv::ViewState>(b.ipad->view_entity());
-    dv::ViewState elsewhere = here;
-    elsewhere.camera.x += 4 * kWidth;
-    b.ipad->world().set(b.ipad->view_entity(), elsewhere);
+    const dv::ViewState here = look_elsewhere(*b.ipad);
     b.keeps_showing(300ms, [](const Pixels&) { return true; });
     if (!DVT_EXPECT(c, b.until([&] { return told(b, drawing) && told(b, drawing)->pictures_per_second == 0; }))) return;
     float most = 0;
@@ -294,6 +354,59 @@ void decodes_nothing_that_is_out_of_view(Checks& c) {
 
     b.ipad->world().set(b.ipad->view_entity(), here);
     b.puts(drawing, "node-picture-in-view-again", newest);
+}
+
+void decodes_nothing_for_steps_without_a_frame(Checks& c) {
+    OpenBoard b(c);
+    if (!b.open) return;
+    NodeDrawing drawing(b.node, b.ipad->board(), kCorner, {kWide, kHigh});
+    if (!DVT_EXPECT(c, b.until([&] { return drawing.beginning_wanted(); }))) return;
+    const Painting before = many_colours(0), next = many_colours(90);
+    DVT_EXPECT(c, drawing.put_exact(before, Goes::Anew));
+    if (!b.shows("node-picture-frames-1-before", shows_exactly(before))) return;
+    const uint64_t shown = shown_step(b, drawing);
+    b.ipad->step();
+    // By now its thread no longer waits for a record.
+    std::this_thread::sleep_for(200ms);
+    b.node.step();
+    DVT_EXPECT(c, drawing.put_exact(next, Goes::On));
+    std::this_thread::sleep_for(300ms);
+    b.display->step();
+    DVT_EXPECT(c, shown_step(b, drawing) == shown);
+    b.shows("node-picture-frames-2-again", shows_exactly(next));
+}
+
+void a_decoder_closes_on_its_own_thread(Checks& c) {
+    OpenVideo v(c);
+    if (!v.open) return;
+    decoders_closed();
+    v.b.node.world().destroy(v.drawing->entity);
+    std::vector<std::thread::id> closed;
+    DVT_EXPECT(c, v.b.until([&] { return !(closed = decoders_closed()).empty(); }));
+    DVT_EXPECT(c, std::ranges::find(closed, std::this_thread::get_id()) == closed.end());
+}
+
+void a_decoder_without_video_closes_after_a_while(Checks& c) {
+    OpenVideo v(c);
+    if (!v.open) return;
+    for (bool in_view : {true, false}) {
+        decoders_closed();
+        const dv::ViewState here = in_view ? *v.b.ipad->world().get<dv::ViewState>(v.b.ipad->view_entity()) : look_elsewhere(*v.b.ipad);
+        const auto from = Clock::now();
+        if (!DVT_EXPECT(c, v.b.until([&] { return !decoders_closed().empty(); }))) return;
+        const auto closed = Clock::now();
+        std::fprintf(stderr, "session report: %s view the decoder closed %.1f s after the last picture was sent\n", in_view ? "in" : "out of",
+                     std::chrono::duration<double>(closed - v.put_at).count());
+        DVT_EXPECT(c, closed - v.put_at > 3s && closed - from < 6s);
+
+        // A picture that builds on what it had finds no decoder, which is no failure of this iPad.
+        v.b.ipad->world().set(v.b.ipad->view_entity(), here);
+        v.put(Goes::On);
+        if (!DVT_EXPECT(c, v.b.until([&] { return v.drawing->beginning_wanted(); }))) return;
+        v.b.keeps_showing(700ms, [](const Pixels&) { return true; });
+        DVT_EXPECT(c, !told(v.b, *v.drawing)->failed);
+        if (!v.begins()) return;
+    }
 }
 
 void a_still_picture_sends_nothing(Checks& c) {
@@ -362,11 +475,7 @@ void a_picture_is_drawn_over_only_once_no_frame_can_show_it(Checks& c) {
     if (!DVT_EXPECT(c, device != nullptr)) return;
     dvb::SurfaceTextures textures(dvb::open_surface_gpu(device->native_device()));
     dv::surface::Follower follower(textures);
-    dv::surface::Head head;
-    head.begins = head.whole = head.last = true;
-    head.surface.number = 1;
-    head.surface.width = head.surface.height = dv::surface::kSquare;
-    head.surface.max = {dv::surface::kSquare, dv::surface::kSquare};
+    dv::surface::Head head = beginning(dv::surface::kSquare, dv::surface::kSquare);
     // The node's next picture, and the texture of it that the iPad's next frame shows.
     const auto next_frame = [&]() -> void* {
         ++head.step;
@@ -384,25 +493,62 @@ void a_picture_is_drawn_over_only_once_no_frame_can_show_it(Checks& c) {
     DVT_EXPECT(c, next_frame() == first);
 }
 
+// A media thread opens the decoder, compiles the shader and decodes a whole video, while frames ask for the newest picture all the time.
+void a_frame_never_waits_for_the_picture_that_is_decoded(Checks& c) {
+    std::string error;
+    const auto device = dv::render::MetalDevice::open(&error);
+    if (!DVT_EXPECT(c, device != nullptr)) return;
+    dvb::SurfaceTextures textures(dvb::open_surface_gpu(device->native_device()));
+    const auto video = hd_video(c);
+
+    struct Span {
+        Clock::time_point from, to;
+        double ms() const { return std::chrono::duration<double, std::milli>(to - from).count(); }
+    };
+    std::vector<Span> pictures, asked;
+    std::atomic<bool> over = false;
+    std::thread media([&] {
+        dv::surface::Follower follower(textures);
+        dv::surface::Head head = beginning(kHdWide, kHdHigh);
+        for (const auto& hevc : video) {
+            const auto from = Clock::now();
+            if (!follower.take(video_record(head, uint32_t(head.step), hevc))) break;
+            pictures.push_back({from, Clock::now()});
+            head.begins = false;
+            ++head.step;
+        }
+        over = true;
+    });
+    while (!over) {
+        const auto from = Clock::now();
+        textures.take();
+        textures.work();
+        asked.push_back({from, Clock::now()});
+        std::this_thread::sleep_for(100us);
+    }
+    media.join();
+    if (!DVT_EXPECT(c, pictures.size() == video.size())) return;
+
+    // One that a single call spent much of its time waiting for; now and then the machine itself stops a thread that long.
+    const auto waited_for = [&](const Span& picture) {
+        return std::ranges::any_of(asked, [&](const Span& call) { return std::min(call.to, picture.to) - std::max(call.from, picture.from) > (picture.to - picture.from) / 4; });
+    };
+    const auto waited = std::ranges::count_if(pictures, waited_for);
+    std::fprintf(stderr, "session report: the first picture took %.1f ms and the last %.1f ms, while %zu calls asked for the newest, the longest for %.2f ms; %d of %zu pictures were waited for\n",
+                 pictures.front().ms(), pictures.back().ms(), asked.size(), std::ranges::max_element(asked, {}, &Span::ms)->ms(), int(waited), pictures.size());
+    DVT_EXPECT(c, !waited_for(pictures.front()));
+    DVT_EXPECT(c, waited < kHdPictures / 2);
+}
+
 // What a video of 720p costs the steps beside it: no wait for its pictures, and little work of their own.
 void a_step_does_not_wait_for_a_nodes_video(Checks& c) {
     OpenBoard b(c);
     if (!b.open) return;
-    constexpr uint32_t kVideoSize[2] = {1280, 720};
-    // Played over and over, each time from one that needs no other.
-    constexpr int kPictures = 24;
-    NodeDrawing drawing(b.node, b.ipad->board(), {-640, -360}, {kVideoSize[0], kVideoSize[1]});
+    NodeDrawing drawing(b.node, b.ipad->board(), {-640, -360}, {kHdWide, kHdHigh});
     if (!DVT_EXPECT(c, b.until([&] { return drawing.beginning_wanted(); }))) return;
-    HevcMaker maker(kVideoSize[0], kVideoSize[1], false);
-    const Painting painting = moving_box(0, false, kVideoSize[0], kVideoSize[1]);
-    std::vector<std::vector<std::byte>> video;
-    for (int i = 0; i < kPictures; ++i) video.push_back(maker.encode(moving_box(i, false, kVideoSize[0], kVideoSize[1]), i == 0));
-    if (!DVT_EXPECT(c, std::ranges::none_of(video, [](const auto& picture) { return picture.empty(); }))) return;
+    const Painting painting = hd_box(0);
+    const auto video = hd_video(c);
 
-    const auto shown_step = [&] {
-        const dv::render::NodePicture* picture = b.ipad->renderer()->scene().picture(drawing.entity);
-        return picture ? picture->step : 0;
-    };
     // They come while the iPad takes hardly a step: one that decoded them itself would show them one by one, or take as long as they do.
     for (const auto& picture : video) {
         b.node.step();
@@ -416,11 +562,11 @@ void a_step_does_not_wait_for_a_nodes_video(Checks& c) {
         const auto from = Clock::now();
         b.ipad->step([&] { return b.display->frame(); });
         longest = std::max(longest, std::chrono::duration<double, std::milli>(Clock::now() - from).count());
-    } while (++steps < kPictures / 2 && shown_step() != newest);
-    DVT_EXPECT(c, shown_step() == newest);
+    } while (++steps < kHdPictures / 2 && shown_step(b, drawing) != newest);
+    DVT_EXPECT(c, shown_step(b, drawing) == newest);
     if (!DVT_EXPECT(c, b.until([&] { return told(b, drawing) && told(b, drawing)->video_ms > 0; }))) return;
-    const double all_of_them = kPictures * double(told(b, drawing)->video_ms);
-    std::fprintf(stderr, "session report: %d pictures of a video took %.1f ms to decode, and step %d showed the last; the longest step took %.2f ms\n", kPictures, all_of_them,
+    const double all_of_them = kHdPictures * double(told(b, drawing)->video_ms);
+    std::fprintf(stderr, "session report: %d pictures of a video took %.1f ms to decode, and step %d showed the last; the longest step took %.2f ms\n", kHdPictures, all_of_them,
                  steps, longest);
     DVT_EXPECT(c, longest < all_of_them / 2);
 
@@ -436,7 +582,7 @@ void a_step_does_not_wait_for_a_nodes_video(Checks& c) {
         for (int i = 0; i < int(kRefresh); ++i) {
             std::this_thread::sleep_until(began + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(i * kFrame)));
             b.node.step();
-            const int picture = i / 2 % kPictures;
+            const int picture = i / 2 % kHdPictures;
             if (plays && i % 2 == 0) drawing.put_video(painting, video[size_t(picture)], picture == 0 ? Goes::Anew : Goes::On);
             const auto from = Clock::now();
             const uint64_t own_from = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);

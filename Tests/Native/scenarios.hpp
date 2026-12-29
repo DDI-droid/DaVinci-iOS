@@ -70,10 +70,14 @@ void shows_a_nodes_video_that_is_see_through(Checks& c);
 void an_entity_goes_to_a_node_and_back_without_a_gap(Checks& c);
 void a_video_that_cannot_be_decoded_leaves_the_last_picture_and_asks_for_a_beginning(Checks& c);
 void decodes_nothing_that_is_out_of_view(Checks& c);
+void decodes_nothing_for_steps_without_a_frame(Checks& c);
+void a_decoder_closes_on_its_own_thread(Checks& c);
+void a_decoder_without_video_closes_after_a_while(Checks& c);
 void a_still_picture_sends_nothing(Checks& c);
 void a_nodes_picture_goes_on_after_the_background(Checks& c);
 void a_touch_on_a_nodes_picture_says_the_step_it_showed(Checks& c);
 void a_picture_is_drawn_over_only_once_no_frame_can_show_it(Checks& c);
+void a_frame_never_waits_for_the_picture_that_is_decoded(Checks& c);
 void a_step_does_not_wait_for_a_nodes_video(Checks& c);
 
 } // namespace dvt
