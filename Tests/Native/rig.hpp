@@ -44,8 +44,8 @@ class PairedList final : public dv::net::PairedDevices {
 public:
     bool has(const std::string& key) const override;
     bool expects_one() const override;
-    bool refresh() override { return true; }
-    bool pair(const std::string& key, dv::MachineKind kind, const dv::net::PairingCode& code) override;
+    void refresh() override {}
+    dv::net::PairResult pair(const std::string& key, dv::MachineKind kind, const dv::net::PairingCode& code) override;
     // This code, 32 hex digits, lets one more device in.
     void expect(const std::string& code);
     void add(const std::string& key);

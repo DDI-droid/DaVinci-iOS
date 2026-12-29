@@ -55,7 +55,7 @@ bool PairedList::expects_one() const {
     return !code_.empty();
 }
 
-bool PairedList::pair(const std::string& key, dv::MachineKind, const dv::net::PairingCode& code) {
+dv::net::PairResult PairedList::pair(const std::string& key, dv::MachineKind, const dv::net::PairingCode& code) {
     std::string shown;
     for (const uint8_t byte : code) {
         char digits[3];
@@ -63,10 +63,10 @@ bool PairedList::pair(const std::string& key, dv::MachineKind, const dv::net::Pa
         shown += digits;
     }
     const std::lock_guard guard(lock_);
-    if (code_.empty() || shown != code_) return false;
+    if (code_.empty() || shown != code_) return dv::net::PairResult::Refused;
     code_.clear();
     keys_.insert(key);
-    return true;
+    return dv::net::PairResult::Paired;
 }
 
 void PairedList::expect(const std::string& code) {
