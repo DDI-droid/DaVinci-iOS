@@ -23,6 +23,10 @@
     [self runScenario:dvt::a_relaunch_with_the_same_key_is_the_same_machine];
 }
 
+- (void)testARelaunchStartsWithNothingSelected {
+    [self runScenario:dvt::a_relaunch_starts_with_nothing_selected];
+}
+
 - (void)testMakesItsPartsOnceUnderItsMachineEntity {
     [self runScenario:dvt::makes_its_parts_once_under_its_machine_entity];
 }
@@ -45,6 +49,10 @@
 
 - (void)testThePalettesToolIsUsedAndKeptOnce {
     [self runScenario:dvt::the_palettes_tool_is_used_and_kept_once];
+}
+
+- (void)testALassoPickedAgainLooksAsCodeMadeIt {
+    [self runScenario:dvt::a_lasso_picked_again_looks_as_code_made_it];
 }
 
 - (void)testErasersEraseOnTheBoard {
