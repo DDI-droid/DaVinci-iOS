@@ -180,6 +180,11 @@ std::vector<dv::Id> strokes_of(dv::World& w) {
     return found;
 }
 
+bool holds_finished(dv::World& w, dv::Id stroke) {
+    const dv::ink::Stroke* s = w.alive(stroke) ? w.get<dv::ink::Stroke>(stroke) : nullptr;
+    return s && s->complete && !w.has<dv::ink::Unfinished>(stroke) && w.payloads().get(s->outline);
+}
+
 dv::input::Input touch(dv::input::Phase phase, uint32_t pointer, float x, float y, uint64_t time_ns, float pressure) {
     dv::input::Input in;
     in.kind = dv::input::Kind::Pointer;

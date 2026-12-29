@@ -58,6 +58,8 @@ public:
     using NextFrame = std::function<BoardRenderer::Frame()>;
     // One step, whose last system, dv.render, draws into the frame it asks for: the result, or none when it drew nothing.
     std::optional<dv::render::RenderResult> step(const NextFrame& next_frame = {});
+    // The app is left: what is changed from now on doesn't keep it from being suspended.
+    void leave() {}
     // Closes the connection and stops stepping, for an app about to be suspended; the board and its unsent changes stay in memory.
     void suspend();
     void resume();

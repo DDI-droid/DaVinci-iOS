@@ -43,6 +43,8 @@ void a_key_is_read_back_and_named_by_its_hash(Checks& c);
 
 void an_agents_system_from_the_main_node_moves_something_here(Checks& c);
 void an_agents_system_that_is_taken_away_stops_here(Checks& c);
+void what_an_agents_system_moves_goes_on_from_where_it_was_when_the_app_is_back(Checks& c);
+void leaving_waits_only_for_what_was_changed_before(Checks& c);
 
 void a_links_code_lets_the_ipad_in_once_and_is_then_forgotten(Checks& c);
 void a_new_ipad_shows_the_code_on_its_first_connection(Checks& c);
