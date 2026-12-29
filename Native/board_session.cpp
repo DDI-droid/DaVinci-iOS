@@ -7,6 +7,7 @@
 #include <type_traits>
 #include <utility>
 
+#include "davinci/ipad_code/ipad_code.hpp"
 #include "davinci/net/limits.hpp"
 #include "network_setup.hpp"
 
@@ -84,6 +85,7 @@ void BoardSession::open_link() {
     network_ = std::make_unique<dv::net::Network>(*world_, *stack_, std::move(network));
     dv::sync::SyncConfig sync;
     sync.timing = settings_.timing;
+    sync.run_code = &dv::ipad_code::add;
     sync_ = std::make_unique<dv::sync::TreeSync>(*world_, *network_, std::move(sync));
     wires_ = std::make_unique<dv::wires::Wires>(*world_, *network_);
     streams_ = std::make_unique<dv::streams::Streams>(*world_, *network_);
