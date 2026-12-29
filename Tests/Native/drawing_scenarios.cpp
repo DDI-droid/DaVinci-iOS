@@ -623,6 +623,7 @@ void steps_on_without_a_gpu_and_without_a_frame(Checks& c) {
     MainNode node;
     Folder folder;
     auto ipad = open_at_canvas_size(folder, node.endpoint());
+    if (!ready_board(c, node, *ipad)) return;
     int asked = 0;
     const auto steps_and_draws_nothing = [&] {
         const uint64_t before = ipad->world().step_number();
