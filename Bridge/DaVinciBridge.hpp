@@ -115,7 +115,7 @@ public:
     bool openRenderer();
     // The id<MTLDevice> the board draws with, for the display layer; null until openRenderer succeeds.
     void* gpu() const SWIFT_RETURNS_INDEPENDENT_VALUE;
-    // Why drawing could not open, the last frame failed, or the first entity it refused; empty when none.
+    // Why drawing could not open, the last frame failed, or the first entity it refused; empty when none, or while that is only being read, decoded or compiled.
     std::string renderProblem() const;
 
 private:

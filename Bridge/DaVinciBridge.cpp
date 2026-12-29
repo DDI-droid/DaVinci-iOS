@@ -1,5 +1,7 @@
 #include "DaVinciBridge.hpp"
 
+#include <algorithm>
+
 #include "board_session.hpp"
 #include "network_setup.hpp"
 
@@ -41,6 +43,13 @@ uint8_t flags_of(const InputSample& s) {
     return uint8_t((s.predicted ? dv::input::kPredicted : 0) | (s.estimated ? dv::input::kEstimated : 0) | (s.positioned ? dv::input::kPositioned : 0));
 }
 
+// What shows soon by itself, once it is read, decoded or compiled, is no problem.
+std::string problem_of(const dv::render::RenderResult& drawn) {
+    if (!drawn.failed.empty()) return drawn.failed;
+    const auto refused = std::find_if(drawn.refused.begin(), drawn.refused.end(), [](const dv::render::Refusal& r) { return !r.loading; });
+    return refused == drawn.refused.end() ? std::string() : refused->reason;
+}
+
 } // namespace
 
 std::string makeKey() { return make_key(); }
@@ -61,7 +70,7 @@ bool Board::step([[clang::noescape]] Frame (^nextFrame)()) {
         return BoardRenderer::Frame{frame.texture, frame.width, frame.height};
     });
     if (!drawn) return false;
-    problem_ = !drawn->failed.empty() ? drawn->failed : !drawn->refused.empty() ? drawn->refused.front().reason : std::string();
+    problem_ = problem_of(*drawn);
     return drawn->failed.empty();
 }
 
