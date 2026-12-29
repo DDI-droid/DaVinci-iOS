@@ -10,6 +10,7 @@
 #include "davinci/lib/media.hpp"
 #include "davinci/lib/routing.hpp"
 #include "davinci/lib/wires.hpp"
+#include "davinci/net/streams.hpp"
 #include "drawing.hpp"
 #include "node_drawing.hpp"
 #include "surface_textures.hpp"
@@ -580,6 +581,42 @@ void a_still_picture_sends_nothing(Checks& c) {
     written = 0;
     DVT_EXPECT(c, b.keeps_showing(1500ms, shows_exactly(p)));
     DVT_EXPECT(c, written == 0);
+}
+
+// Without the shader for video, which comes with the scene, the iPad takes nothing from a stream.
+void a_nodes_picture_that_comes_before_the_scene_is_asked_for_again(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_at_canvas_size(folder, node.endpoint());
+    Canvas canvas(c, *ipad);
+    const dv::Id board = ready_board(c, node, *ipad);
+    if (!board) return;
+    Display display(c, *ipad);
+    std::optional<Pixels> frame;
+    const auto until = [&](auto done) {
+        return DVT_EXPECT(c, run_until(&node, *ipad, [&] {
+            frame = display.step();
+            return done();
+        }));
+    };
+    NodeDrawing drawing(node, board, kCorner, {kWide, kHigh});
+    const auto arrived = [&] {
+        const dv::StreamState* state = ipad->world().get<dv::StreamState>(drawing.entity);
+        return state && state->newest > 0;
+    };
+    if (!until([&] { return drawing.beginning_wanted(); })) return;
+    DVT_EXPECT(c, drawing.put_exact(many_colours(0), Goes::Anew));
+    if (!until(arrived)) return;
+    DVT_EXPECT(c, !drawing.beginning_wanted());
+
+    // Nothing takes from the stream before the display's next step, which then has all of the scene.
+    if (!shows_a_board(c, node, *ipad, canvas, "node-picture-early-1-scene")) return;
+    DVT_EXPECT(c, !drawing.beginning_wanted());
+    if (!until([&] { return drawing.beginning_wanted(); })) return;
+    const Painting again = many_colours(90);
+    DVT_EXPECT(c, drawing.put_exact(again, Goes::Anew));
+    until([&] { return frame && shows_exactly(again)(*frame); });
+    expect_frame(c, frame, "node-picture-early-2-put-again", shows_exactly(again));
 }
 
 void a_nodes_picture_goes_on_after_the_background(Checks& c) {
