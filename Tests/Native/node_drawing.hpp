@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <thread>
 #include <vector>
 
 #include "davinci/lib/surface_stream.hpp"
@@ -30,8 +31,15 @@ Painting painted(uint32_t width, uint32_t height, const std::function<Rgba8(uint
 // The same colour as the renderer has it: linear light.
 dv::Vec4 linear(const Rgba8& pixel);
 
+// What a node says of the first picture of a new surface, which one record holds whole.
+dv::surface::Head beginning(uint32_t width, uint32_t height);
 // A record with these squares of the painting, exactly.
 std::vector<std::byte> exact_record(const Painting& p, const dv::surface::Head& head, const std::vector<uint32_t>& squares);
+// A record with the video's picture of this number for every square, which builds on the one before unless the record begins.
+std::vector<std::byte> video_record(const dv::surface::Head& head, uint32_t number, std::span<const std::byte> hevc);
+
+// The threads on which video decoders were closed since this was last asked.
+std::vector<std::thread::id> decoders_closed();
 
 // HEVC laid out as the node's NVENC writes it: limited-range BT.601, start codes, and its parameter sets before each picture that needs no other.
 // VideoToolbox encodes it, since no NVIDIA GPU is here.

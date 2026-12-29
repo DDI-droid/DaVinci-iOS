@@ -219,6 +219,18 @@
     [self runScenario:dvt::decodes_nothing_that_is_out_of_view];
 }
 
+- (void)testDecodesNothingForStepsWithoutAFrame {
+    [self runScenario:dvt::decodes_nothing_for_steps_without_a_frame];
+}
+
+- (void)testADecoderClosesOnItsOwnThread {
+    [self runScenario:dvt::a_decoder_closes_on_its_own_thread];
+}
+
+- (void)testADecoderWithoutVideoClosesAfterAWhile {
+    [self runScenario:dvt::a_decoder_without_video_closes_after_a_while];
+}
+
 - (void)testAStillPictureSendsNothing {
     [self runScenario:dvt::a_still_picture_sends_nothing];
 }
@@ -233,6 +245,10 @@
 
 - (void)testAPictureIsDrawnOverOnlyOnceNoFrameCanShowIt {
     [self runScenario:dvt::a_picture_is_drawn_over_only_once_no_frame_can_show_it];
+}
+
+- (void)testAFrameNeverWaitsForThePictureThatIsDecoded {
+    [self runScenario:dvt::a_frame_never_waits_for_the_picture_that_is_decoded];
 }
 
 - (void)testAStepDoesNotWaitForANodesVideo {

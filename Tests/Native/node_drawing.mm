@@ -4,17 +4,42 @@
 #import <CoreVideo/CoreVideo.h>
 #import <Foundation/Foundation.h>
 #import <VideoToolbox/VideoToolbox.h>
+#include <dlfcn.h>
 
 #include <algorithm>
 #include <cmath>
+#include <mutex>
 #include <numeric>
 #include <span>
+#include <utility>
 
 #include "davinci/render/description.hpp"
+
+namespace {
+
+std::mutex closed_lock;
+std::vector<std::thread::id> closed_on;
+
+} // namespace
+
+// The app's code is linked to this one, which notes the thread and calls the system's.
+void VTDecompressionSessionInvalidate(VTDecompressionSessionRef session) {
+    static const auto system = reinterpret_cast<void (*)(VTDecompressionSessionRef)>(dlsym(RTLD_NEXT, "VTDecompressionSessionInvalidate"));
+    {
+        const std::lock_guard lock(closed_lock);
+        closed_on.push_back(std::this_thread::get_id());
+    }
+    system(session);
+}
 
 namespace dvt {
 
 using namespace dv::surface;
+
+std::vector<std::thread::id> decoders_closed() {
+    const std::lock_guard lock(closed_lock);
+    return std::exchange(closed_on, {});
+}
 
 namespace {
 
@@ -159,6 +184,17 @@ std::vector<std::byte> HevcMaker::encode(const Painting& p, bool from_nothing) {
     return hevc;
 }
 
+Head beginning(uint32_t width, uint32_t height) {
+    Head head;
+    head.begins = head.whole = head.last = true;
+    head.step = 1;
+    head.surface.number = 1;
+    head.surface.width = width;
+    head.surface.height = height;
+    head.surface.max = {float(width), float(height)};
+    return head;
+}
+
 std::vector<std::byte> exact_record(const Painting& p, const Head& head, const std::vector<uint32_t>& squares) {
     std::vector<std::vector<std::byte>> packed(squares.size());
     std::vector<Square> all;
@@ -169,6 +205,16 @@ std::vector<std::byte> exact_record(const Painting& p, const Head& head, const s
         all.push_back({squares[i], packed[i]});
     }
     return write_squares(head, all);
+}
+
+std::vector<std::byte> video_record(const Head& head, uint32_t number, std::span<const std::byte> hevc) {
+    Video video;
+    video.number = number;
+    video.after = head.begins ? 0 : number - 1;
+    video.squares.resize(square_count(head.surface.width, head.surface.height));
+    std::iota(video.squares.begin(), video.squares.end(), 0u);
+    video.hevc = hevc;
+    return write_video(head, video);
 }
 
 NodeDrawing::NodeDrawing(MainNode& node, dv::Id board, dv::Vec2 at, dv::Vec2 size) : node_(node) {
@@ -219,14 +265,8 @@ bool NodeDrawing::put_exact(const Painting& p, Goes goes, std::vector<uint32_t> 
 }
 
 bool NodeDrawing::put_video(const Painting& p, std::span<const std::byte> hevc, Goes goes) {
-    Video video;
-    video.number = ++videos_;
-    video.after = goes == Goes::Anew ? 0 : videos_ - 1;
-    video.squares.resize(square_count(p.width, p.height));
-    std::iota(video.squares.begin(), video.squares.end(), 0u);
-    video.hevc = hevc;
     const Head h = head(p, goes, true);
-    return put(write_video(h, video), h);
+    return put(video_record(h, ++videos_, hevc), h);
 }
 
 } // namespace dvt
