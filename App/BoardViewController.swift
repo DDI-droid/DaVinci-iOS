@@ -108,7 +108,8 @@ final class BoardViewController: UIViewController {
             let link = host.board.joined() ? "joined · \(host.board.entityCount()) entities"
                 : host.board.notPaired() ? ""
                 : host.board.hasBoard() ? "not connected · changes wait here while the app is open"
-                : "no board yet · connecting to the main node"
+                : !host.board.reached() ? "no board yet · connecting to the main node"
+                : host.problem.isEmpty ? "no board yet · the main node is opening the board" : "no board yet"
             return [link, host.problem, host.renderProblem].filter { !$0.isEmpty }.joined(separator: "\n")
         }
     }

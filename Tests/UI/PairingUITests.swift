@@ -32,6 +32,7 @@ final class PairingUITests: XCTestCase {
         node.loads = true
         try paste(node.linkWithCode(), from: turnedAway, in: app)
         try wait(for: status("no board yet · the main node is opening the board", in: app), "exists == true", "that the board loads")
+        try keepPicture("board-loads")
         node.loads = false
         try wait(for: status("joined", in: app), "exists == true", "the board, with the code")
         XCTAssertFalse(status(turnedAway, in: app).exists)
