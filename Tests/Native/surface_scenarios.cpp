@@ -378,6 +378,26 @@ void a_nodes_picture_goes_with_its_wire_and_the_entity_always_shows_something(Ch
     }
 }
 
+void a_nodes_picture_goes_with_its_wire_from_an_entity_that_only_shows_it(Checks& c) {
+    OpenBoard b(c);
+    if (!b.open) return;
+    dv::World& w = b.node.world();
+    const auto goes = [&](const std::string& how, auto take_away) {
+        const dv::Id entity = w.create(b.ipad->board());
+        w.set(entity, placed(kCorner.x, kCorner.y));
+        NodeDrawing drawing(b.node, entity);
+        if (!b.puts(drawing, how + "-1-the-nodes-picture", all_teal())) return;
+        take_away(drawing);
+        b.shows(how + "-2-paper", [](const Pixels& px) { return px.is({0, 40}, kPaper); });
+        DVT_EXPECT(c, b.ipad->renderer()->scene().picture(entity) == nullptr);
+    };
+    goes("wire-and-render-on-removed", [&](NodeDrawing& drawing) {
+        w.remove<dv::RenderOn>(drawing.entity);
+        w.remove<dv::StreamSink>(drawing.entity);
+    });
+    goes("stream-deleted", [&](NodeDrawing& drawing) { w.destroy(drawing.stream); });
+}
+
 void a_video_that_cannot_be_decoded_leaves_the_last_picture_and_asks_for_a_beginning(Checks& c) {
     OpenBoard b(c);
     if (!b.open) return;
