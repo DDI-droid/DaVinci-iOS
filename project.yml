@@ -31,6 +31,10 @@ settings:
     OTHER_CFLAGS:
       - $(inherited)
       - -ffp-contract=off
+  configs:
+    # Fast rather than small, as the core is built; Xcode's own default is -Os.
+    Release:
+      GCC_OPTIMIZATION_LEVEL: "3"
 targets:
   # The app's own C++: the iPad's board session and renderer, and the classes Swift calls. The core is linked from build/core.
   DaVinciNative:
