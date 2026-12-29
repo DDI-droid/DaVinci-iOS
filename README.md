@@ -29,9 +29,9 @@ The app before the v1 rewrite is archived on the `archive/pre-v1` branch.
 ## How the core comes in
 
 `Tools/build-core.sh iphoneos` (or `iphonesimulator`) builds OpenSSL and then the core's own targets (`dv_core`, `dv_quic`
-with picoquic and picotls, `dv_render_metal`) the way the core's CI builds them, and merges everything into
-`build/core/<sdk>/libdavinci_core.a`. The app and the native tests link that one library, so floats and protocol match the
-main node's. `DaVinciNative` holds only this repo's C++. Swift talks to it through Swift/C++ interop
+with picoquic and picotls, `dv_render_metal`, `dv_ipad_code` with Wasmi) the way the core's CI builds them, and merges
+everything into `build/core/<sdk>/libdavinci_core.a`. The app and the native tests link that one library, so floats and
+protocol match the main node's. `DaVinciNative` holds only this repo's C++. Swift talks to it through Swift/C++ interop
 (`SWIFT_OBJC_INTEROP_MODE = objcxx`) and imports only `Bridge/`.
 
 To move to a newer core:
@@ -60,6 +60,9 @@ git add Vendor/DaVinci
 - **Its tree.** The iPad holds its own machine entity's tree and no other entity. It makes its touch, Pencil, screen and
   view entities once; the main node makes its board entity, names the scene's shaders on it, and draws there what agent
   code asks for.
+- **Agents' systems.** A system or an observer that an agent's code puts into this iPad's tree comes from the main node as
+  WebAssembly and runs here, over this tree only, also while the main node is away. None is part of the app. One that
+  crashes or runs too long is off, and its author is told.
 - **Nothing of a board is saved here.** Opening the app connects to the main node and gets the board open there; until
   then there is no board, and the status at the top left says why. While the app is in memory, a dropped connection loses
   nothing: drawing goes on, and every change is sent once when the main node is back, also after a trip to the background.
@@ -112,7 +115,7 @@ repository's environment `testflight` needs:
 | `ASC_PRIVATE_KEY`, a secret | The text of that key's `.p8` file, which Apple lets you download once |
 | `APPLE_TEAM_ID`, a secret | The team ID, from developer.apple.com/account, Membership details |
 
-On a Mac (CMake, Ninja and XcodeGen from Homebrew):
+On a Mac (CMake, Ninja and XcodeGen from Homebrew, and Rust from rustup.rs):
 
 ```
 git clone --recursive https://github.com/DDI-droid/DaVinci-iOS
@@ -122,4 +125,5 @@ xcodegen generate
 open DaVinci.xcodeproj
 ```
 
-The drawing tests also need the scene shaders in `build/shaders`, which CI compiles on Linux (artifact `scene-shaders`).
+The drawing tests also need the scene shaders in `build/shaders`, and the tests of agents' systems their code in
+`build/agent-code`; CI compiles both on Linux (artifacts `scene-shaders` and `agent-code`).
