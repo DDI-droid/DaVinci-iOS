@@ -223,6 +223,10 @@
     [self runScenario:dvt::a_nodes_picture_goes_with_its_wire_from_an_entity_that_only_shows_it];
 }
 
+- (void)testADeletedStreamsPictureNeverComesBack {
+    [self runScenario:dvt::a_deleted_streams_picture_never_comes_back];
+}
+
 - (void)testAVideoThatCannotBeDecodedLeavesTheLastPictureAndAsksForABeginning {
     [self runScenario:dvt::a_video_that_cannot_be_decoded_leaves_the_last_picture_and_asks_for_a_beginning];
 }
