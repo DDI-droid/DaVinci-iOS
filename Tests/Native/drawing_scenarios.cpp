@@ -509,7 +509,7 @@ void draws_the_lassos_loop_and_the_frame_around_what_it_picks(Checks& c) {
 
     constexpr int kPoints = 60, kDrawn = 45, kSteps = 10;
     constexpr float kLoopHeight = 120, kAcross = 60;
-    constexpr float kFrameHeight = kStrokeSize / 2 + float(dv::input::kFrameMargin);
+    constexpr float kFrameHeight = kStrokeSize / 2 + dv::input::Lasso{}.margin;
     const auto feed = [&](Source source, Phase phase, uint32_t contact, float x, float y, int sample) {
         ipad->feed(touch(phase, contact, kWidth / 2.0f + x, kHeight / 2.0f + y, uint64_t(sample) * kSampleGapNs), source);
     };
