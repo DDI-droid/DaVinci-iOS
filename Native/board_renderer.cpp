@@ -10,7 +10,7 @@ using namespace dv::render;
 
 namespace {
 
-// The iPad draws the entities rendered on it; entities the main node renders reach it as stream surfaces.
+// The iPad draws the entities rendered on it; what a node renders reaches it only over a stream that an agent's code wired.
 constexpr uint32_t kIPadMethods = 1u << uint32_t(dv::RenderMethod::IPadNative);
 constexpr const char* kSystem = "dv.render";
 // Half an update at 120 a second: a frame goes to a GPU that is done with the last one within this time, and else is left out.
