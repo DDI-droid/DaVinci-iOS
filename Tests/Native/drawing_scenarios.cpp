@@ -5,8 +5,10 @@
 #include <numbers>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
+#include "../../Bridge/DaVinciBridge.hpp"
 #include "davinci/lib/ink.hpp"
 #include "davinci/lib/lasso.hpp"
 #include "davinci/lib/machines.hpp"
@@ -489,6 +491,39 @@ void steps_on_without_a_gpu_and_without_a_frame(Checks& c) {
     std::string error;
     if (!DVT_EXPECT(c, ipad->open_renderer(&error))) return;
     DVT_EXPECT(c, steps_and_draws_nothing() && asked == 1);
+}
+
+// By the class that Swift calls, as the app shows what this says.
+void a_shader_that_is_still_being_compiled_is_no_problem(Checks& c) {
+    MainNode node;
+    Folder folder;
+    const std::shared_ptr<dvb::Board> app(dvb::Board::open(ipad_key().c_str(), 1, (folder.path + "/identity").c_str(), node.endpoint().c_str()), dvbRelease);
+    app->setScreen(float(kWidth), float(kHeight), 1, kRefresh);
+    if (!DVT_EXPECT(c, app->openRenderer())) return;
+    const auto texture = display_texture(app->gpu(), kWidth, kHeight);
+    const auto until = [&](auto done) {
+        for (const auto deadline = Clock::now() + kPatience; Clock::now() < deadline; std::this_thread::sleep_for(kTick)) {
+            const dvb::Frame frame{texture.get(), kWidth, kHeight};
+            node.step();
+            app->step(^dvb::Frame { return frame; });
+            if (done()) return true;
+        }
+        c.failures.push_back("in vain; the app says: " + app->renderProblem());
+        return false;
+    };
+    dv::World& w = node.world();
+    dv::Id board;
+    if (!until([&] {
+        w.query<const dv::IPad>().each([&](dv::Id ipad, const dv::IPad&) { board = dv::machines::board_of(w, ipad); });
+        return board && app->joined() && app->hasBoard();
+    })) return;
+
+    line(w, board, {-200, 0}, {200, 0}, kRed);
+    if (!give_scene(c, node)) return;
+    // The iPad has to ask for the scene's code, and compiles it in the first frame that finds all of it here.
+    const auto on_its_way = [&] { return app->renderProblem().find("not here") != std::string::npos; };
+    if (!until(on_its_way) || !until([&] { return !on_its_way(); })) return;
+    if (const std::string problem = app->renderProblem(); !problem.empty()) c.failures.push_back("the app says: " + problem);
 }
 
 // With iPadOS's "Only Draw with Apple Pencil" off.
