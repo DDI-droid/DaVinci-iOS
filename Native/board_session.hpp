@@ -59,7 +59,7 @@ public:
     // One step, whose last system, dv.render, draws into the frame it asks for: the result, or none when it drew nothing.
     std::optional<dv::render::RenderResult> step(const NextFrame& next_frame = {});
     // The app is left: what is changed from now on doesn't keep it from being suspended.
-    void leave() {}
+    void leave() { left_at_ = world_->step_number(); }
     // Closes the connection and stops stepping, for an app about to be suspended; the board and its unsent changes stay in memory.
     void suspend();
     void resume();
@@ -75,8 +75,8 @@ public:
     bool joined() const { return !suspended_ && connected() && sync_->joined(); }
     // The main node has saved every change this iPad made.
     bool drained() const { return sync_->outbox() == 0; }
-    // Stepping on would save nothing more: the main node has every change, or is not reached.
-    bool ready_to_suspend() const { return !joined() || drained(); }
+    // Stepping on would save nothing more that was changed before the app was left: the main node has it, or is not reached.
+    bool ready_to_suspend() const { return !joined() || (left_at_ ? sync_->saved_through(*left_at_) : drained()); }
     // The main node turned this iPad away: it isn't paired, or no longer is.
     bool not_paired() const { return network_->not_paired(); }
     // Why the main node is not reached; empty while joined or before the first attempt ends.
@@ -159,6 +159,8 @@ private:
     std::unique_ptr<dv::streams::Streams> streams_;
     std::unique_ptr<dv::board::Library> library_;
     bool suspended_ = false;
+    // The step the app was left in, until it is back.
+    std::optional<uint64_t> left_at_;
     Parts parts_;
     bool parts_made_ = false;
     bool problem_reported_ = false;

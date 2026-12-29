@@ -5,7 +5,8 @@ import QuartzCore
 import UIKit
 
 /// The board this app shows: the one its main node has open, stepped by the display while in the foreground, and, before the
-/// app may be suspended, stepped until the main node has saved this iPad's changes, then disconnected until it returns.
+/// app may be suspended, stepped until the main node has saved what was changed before it was left, then disconnected until
+/// it returns.
 /// It lives in memory only.
 @MainActor
 final class BoardHost {
@@ -104,6 +105,7 @@ final class BoardHost {
     func enterBackground() {
         guard foreground else { return }
         foreground = false
+        board.leave()
         dialingSince = nil
         finder?.stop()
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: BoardHost.backgroundTaskName) { [weak self] in

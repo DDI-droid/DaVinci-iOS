@@ -67,11 +67,13 @@ public:
     void step();
     // One step, whose last system, dv.render, draws into the frame it asks for; true when it did, else renderProblem() may say why.
     bool step([[clang::noescape]] Frame (^nextFrame)());
+    // The app is left: what is changed from now on doesn't keep it from being suspended.
+    void leave();
     // Before the app may be suspended: closes the connection; the board and its unsent changes stay in memory.
     void suspend();
     void resume();
     bool suspended() const;
-    // The main node has saved every change this iPad made, or is not reached.
+    // The main node has saved every change this iPad made before the app was left, or is not reached.
     bool readyToSuspend() const;
     // The link is up and this iPad's tree holds the main node's copy.
     bool joined() const;

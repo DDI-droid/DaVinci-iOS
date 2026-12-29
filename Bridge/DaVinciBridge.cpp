@@ -65,6 +65,8 @@ bool Board::step([[clang::noescape]] Frame (^nextFrame)()) {
     return drawn->failed.empty();
 }
 
+void Board::leave() { session_->leave(); }
+
 void Board::suspend() { session_->suspend(); }
 
 void Board::resume() { session_->resume(); }
