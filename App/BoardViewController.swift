@@ -57,9 +57,9 @@ final class BoardViewController: UIViewController {
         }
         status.configuration = look
         status.contentHorizontalAlignment = .leading
-        let pens = UIAction(title: "Pens and erasers", image: UIImage(systemName: "pencil.tip.crop.circle")) { [weak self] _ in self?.palette?.show() }
+        let tools = UIAction(title: "Tools", image: UIImage(systemName: "pencil.tip.crop.circle")) { [weak self] _ in self?.palette?.show() }
         let link = UIAction(title: "Pair with link…", image: UIImage(systemName: "link")) { [weak self] _ in self?.askForLink() }
-        status.menu = UIMenu(children: host == nil ? [link] : [pens, link])
+        status.menu = UIMenu(children: host == nil ? [link] : [tools, link])
         status.showsMenuAsPrimaryAction = true
         status.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(status)
