@@ -51,6 +51,7 @@ dv::Id green_image(dv::World& w, dv::Id board) {
 }
 bool shows_green(const Pixels& px) { return px.is({0, 40}, kGreen); }
 bool shows_teal(const Pixels& px) { return px.is_working({0, 40}, linear(kTeal)); }
+bool either(const Pixels& px) { return shows_green(px) || shows_teal(px); }
 Painting all_teal() {
     return painted(kWide, kHigh, [](uint32_t, uint32_t) { return kTeal; });
 }
@@ -333,7 +334,6 @@ void an_entity_goes_to_a_node_and_back_without_a_gap(Checks& c) {
     if (!b.open) return;
     dv::World& w = b.node.world();
     const dv::Id image = green_image(w, b.ipad->board());
-    const auto either = [](const Pixels& px) { return shows_green(px) || shows_teal(px); };
     if (!b.shows("to-a-node-1-drawn-here", shows_green)) return;
 
     NodeDrawing drawing(b.node, image);
@@ -363,8 +363,15 @@ void a_nodes_picture_goes_with_its_wire_and_the_entity_always_shows_something(Ch
         DVT_EXPECT(c, drawing.put_exact(all_teal(), Goes::Anew));
         if (!b.shows(time + "-the-nodes-picture", shows_teal)) return;
         DVT_EXPECT(c, b.until([&] { return told(b, drawing) != nullptr; }));
+        // So long that the iPad has let go of what it drew the image with.
+        uint64_t frames = 0;
+        DVT_EXPECT(c, run_until(&b.node, *b.ipad, [&] {
+            frames += b.display->draw();
+            return frames > dv::render::kKeepRenderings + 30;
+        }));
 
         w.remove<dv::StreamSink>(image);
+        DVT_EXPECT(c, b.keeps_showing(300ms, either));
         if (!b.shows(time + "-wire-taken-away", shows_green)) return;
         DVT_EXPECT(c, b.ipad->renderer()->scene().picture(image) == nullptr);
         DVT_EXPECT(c, b.until([&] { return told(b, drawing) == nullptr; }));

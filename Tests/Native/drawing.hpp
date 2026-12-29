@@ -87,12 +87,13 @@ public:
         ++asked;
         return {texture_.get(), kWidth, kHeight};
     }
-    // Steps the iPad once: the frame that step drew, or nothing when it drew none.
-    std::optional<Pixels> step() {
+    // Steps the iPad once; whether that step drew a frame.
+    bool draw() {
         const auto drawn = ipad_.step([this] { return frame(); });
-        if (!drawn || !DVT_EXPECT(c_, drawn->failed.empty() && drawn->refused.empty())) return std::nullopt;
-        return pixels_in(c_, device(), readable_);
+        return drawn && DVT_EXPECT(c_, drawn->failed.empty() && drawn->refused.empty());
     }
+    // The frame such a step drew, or nothing when it drew none.
+    std::optional<Pixels> step() { return draw() ? pixels_in(c_, device(), readable_) : std::nullopt; }
     int asked = 0;
 
 private:
