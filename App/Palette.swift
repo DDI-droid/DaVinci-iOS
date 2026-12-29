@@ -12,7 +12,7 @@ final class Palette: NSObject, PKToolPickerObserver {
 
     let picker = PKToolPicker(toolItems: [
         PKToolPickerInkingItem(type: .pen), PKToolPickerInkingItem(type: .monoline), PKToolPickerInkingItem(type: .marker),
-        PKToolPickerEraserItem(type: .vector),
+        PKToolPickerEraserItem(type: .vector), PKToolPickerLassoItem(),
     ])
     private unowned let view: BoardView
     private let use: @MainActor (BoardTool) -> Void
@@ -61,6 +61,7 @@ final class Palette: NSObject, PKToolPickerObserver {
         switch picker.selectedToolItem {
         case let ink as PKToolPickerInkingItem: return ink.inkingTool
         case let eraser as PKToolPickerEraserItem: return eraser.eraserTool
+        case let lasso as PKToolPickerLassoItem: return lasso.lassoTool
         default: return nil
         }
     }

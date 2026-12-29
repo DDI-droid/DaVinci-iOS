@@ -1,7 +1,7 @@
 import DaVinciBridge
 import PencilKit
 
-/// A tool picked in the palette, as the board's own tools have it: a pen with a brush of the core's ink, or an eraser.
+/// A tool picked in the palette, as the board's own tools have it: a pen with a brush of the core's ink, an eraser, or the lasso.
 enum BoardTool: Equatable {
     /// Colour in sRGB with its opacity; thinning is how much a lighter press narrows the line.
     struct Pen: Equatable {
@@ -22,7 +22,7 @@ enum BoardTool: Equatable {
     static let markerOpacity: Float = 0.5
     static let penThinning: Float = 0.5
 
-    /// None for the picker's tools the board has nothing for, such as the lasso.
+    /// None for the picker's tools the board has nothing for.
     init?(_ tool: PKTool) {
         switch tool {
         case let ink as PKInkingTool:
@@ -33,6 +33,8 @@ enum BoardTool: Equatable {
                             opacity: Float(opacity) * (ink.inkType == .marker ? BoardTool.markerOpacity : 1)))
         case let eraser as PKEraserTool:
             self = eraser.eraserType == .vector ? .entityEraser : .strokeEraser(radius: Float(eraser.width / 2))
+        case is PKLassoTool:
+            self = .lasso
         default:
             return nil
         }
@@ -43,7 +45,7 @@ enum BoardTool: Equatable {
         case .pen(let pen): board.usePen(pen.size, pen.thinning, pen.red, pen.green, pen.blue, pen.opacity)
         case .entityEraser: board.useEntityEraser()
         case .strokeEraser(let radius): board.useStrokeEraser(radius)
-        case .lasso: break
+        case .lasso: board.useLasso()
         }
     }
 }
