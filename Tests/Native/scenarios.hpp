@@ -32,6 +32,7 @@ void ink_text_and_an_image_from_the_main_node_arrive(Checks& c);
 void suspends_once_the_main_node_has_saved_everything_and_resumes(Checks& c);
 void a_stroke_that_ends_while_suspended_lets_the_next_one_draw(Checks& c);
 void two_boards_of_one_main_node_stay_apart(Checks& c);
+void what_was_drawn_meanwhile_outlives_another_board_at_the_old_port(Checks& c);
 void opens_the_board_opened_last_and_makes_the_first_one(Checks& c);
 void suspends_while_a_board_loads_and_opens_it_when_it_is_back(Checks& c);
 void a_board_that_cannot_open_says_why_and_opens_when_the_main_node_starts_again(Checks& c);
@@ -39,6 +40,7 @@ void a_main_node_that_answers_nothing_is_reported_once_and_joined_when_it_comes(
 void a_main_node_with_another_key_is_refused(Checks& c);
 void a_main_node_found_at_a_new_address_is_the_same_board(Checks& c);
 void another_board_opens_at_the_address_in_use_when_the_known_one_is_dead(Checks& c);
+void the_cluster_is_found_at_every_host_that_the_tree_names(Checks& c);
 void a_stopped_main_node_is_noticed_with_the_apps_own_timers(Checks& c);
 void input_waits_for_the_view_and_carries_the_step_on_screen(Checks& c);
 void pointers_are_never_reused_across_launches(Checks& c);

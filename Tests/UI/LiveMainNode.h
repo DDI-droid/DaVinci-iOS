@@ -14,6 +14,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (NSString *)linkWithCode;
 /// As `davinci-node unpair` does, for every device on its list.
 - (void)unpairAll;
+/// While this is set the main node loads the board, and the app waits for it.
+@property BOOL loads;
 /// The red, green and blue of the pen the iPad draws with, as the main node has it; empty while there is none.
 @property(readonly) NSArray<NSNumber *> *pen;
 /// The colour, as `pen` has it, of each finished stroke on the main node.

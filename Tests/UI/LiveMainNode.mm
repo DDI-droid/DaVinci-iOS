@@ -26,7 +26,7 @@ static void makeGreen(dv::World &world) {
 @implementation LiveMainNode {
     std::unique_ptr<dv::pairing::Paired> _list;
     std::thread _thread;
-    std::atomic<bool> _stopping, _green;
+    std::atomic<bool> _stopping, _green, _loads;
     std::mutex _mutex;
     NSArray<NSNumber *> *_pen;
     NSArray<NSArray<NSNumber *> *> *_strokes;
@@ -52,6 +52,7 @@ static void makeGreen(dv::World &world) {
         endpoint.set_value(node.endpoint());
         for (; !unretained->_stopping; std::this_thread::sleep_for(dvt::kTick)) {
             @autoreleasepool {
+                node.loads = unretained->_loads;
                 node.step();
                 [unretained takeInkOf:node.world()];
                 if (unretained->_green) makeGreen(node.world());
@@ -111,6 +112,14 @@ static void makeGreen(dv::World &world) {
 - (NSUInteger)selected {
     std::lock_guard lock(_mutex);
     return _selected;
+}
+
+- (BOOL)loads {
+    return _loads;
+}
+
+- (void)setLoads:(BOOL)loads {
+    _loads = loads;
 }
 
 - (void)makeBoardsGreen {

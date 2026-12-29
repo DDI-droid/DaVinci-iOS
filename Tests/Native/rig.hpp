@@ -73,10 +73,14 @@ public:
     std::string address() const { return cluster_->stack().local_addresses().front(); }
     std::string endpoint() const { return address() + "#" + cluster_->stack().key(); }
     const std::vector<dv::node_process::Board>& boards() const { return list_.boards(); }
+    // Where the board opened last listens.
+    std::vector<std::string> board_addresses() const { return boards_.at(opened_)->stack->local_addresses(); }
 
     // A board that an iPad opens goes on loading while this is set, and can't be opened while this says why.
     bool loads = false;
     std::string cannot_open;
+    // Where a board listens that starts from now on.
+    std::vector<std::string> board_listens{"127.0.0.1:0"};
 
 private:
     struct Board {

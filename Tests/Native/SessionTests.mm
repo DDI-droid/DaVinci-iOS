@@ -91,6 +91,10 @@
     [self runScenario:dvt::another_board_opens_at_the_address_in_use_when_the_known_one_is_dead];
 }
 
+- (void)testTheClusterIsFoundAtEveryHostThatTheTreeNames {
+    [self runScenario:dvt::the_cluster_is_found_at_every_host_that_the_tree_names];
+}
+
 - (void)testAStoppedMainNodeIsNoticedWithTheAppsOwnTimers {
     [self runScenario:dvt::a_stopped_main_node_is_noticed_with_the_apps_own_timers];
 }
@@ -165,6 +169,10 @@
 
 - (void)testTwoBoardsOfOneMainNodeStayApart {
     [self runScenario:dvt::two_boards_of_one_main_node_stay_apart];
+}
+
+- (void)testWhatWasDrawnMeanwhileOutlivesAnotherBoardAtTheOldPort {
+    [self runScenario:dvt::what_was_drawn_meanwhile_outlives_another_board_at_the_old_port];
 }
 
 - (void)testOpensTheBoardOpenedLastAndMakesTheFirstOne {
