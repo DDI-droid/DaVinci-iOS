@@ -72,12 +72,13 @@ git add Vendor/DaVinci
   samples, and feeds the core's router, which runs the library's recognizers. Contact numbers carry the launch's number,
   so none repeats on the iPad. With the system's "Only Draw with Apple Pencil" setting on, one finger pans the board. With it
   off, one finger draws, and its line stays when the finger lifts. Two fingers pan and zoom either way.
-- **Tools.** Apple's tool picker is the palette, with its colours and its colour wheel: a pen, a monoline, a marker, and an
-  eraser for whole entities or parts of strokes. Each ink's colour, opacity and thickness can be chosen, and a later start
-  has them again. A vivid colour from the wheel, one that Display P3 has and sRGB lacks, is drawn as picked. The palette
-  only sets the active tool on the iPad's view entity; the core's ink draws. It comes up when the board opens, on a Pencil
-  squeeze or double-tap, and from the menu, and goes away when the board is touched or after 10 seconds without a choice.
-  While Apple's colour picker or a popover is open, it stays, and the 10 seconds start once that closes.
+- **Tools.** Apple's tool picker is the palette, with its colours and its colour wheel: a pen, a monoline, a marker, an
+  eraser for whole entities or parts of strokes, and the lasso, which circles things to move them together. Each ink's
+  colour, opacity and thickness can be chosen, and a later start has them again. A vivid colour from the wheel, one that
+  Display P3 has and sRGB lacks, is drawn as picked. The palette only sets the active tool on the iPad's view entity; the
+  core's ink draws. It comes up when the board opens, on a Pencil squeeze or double-tap, and from the menu, and goes away
+  when the board is touched or after 10 seconds without a choice. While Apple's colour picker or a popover is open, it
+  stays, and the 10 seconds start once that closes.
 - **Drawing.** The system `dv.render`, the last of each step, draws the board, so what a step changes is in the frame it
   draws, and a stroke shows in the frame its touch arrived in. Like any system it can be switched off by name, and the board
   goes on. The core's renderer draws into a Metal layer in its working space (16-bit float, linear Display P3), one frame per
