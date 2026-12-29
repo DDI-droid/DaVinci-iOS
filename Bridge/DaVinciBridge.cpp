@@ -137,6 +137,8 @@ void Board::useStrokeEraser(float radius) {
     session_->use_tool(eraser);
 }
 
+void Board::useLasso() { session_->use_tool(dv::input::Lasso{}); }
+
 Pen Board::pen() const {
     const auto& tool = session_->tool();
     const auto* ink = tool ? std::get_if<dv::ink_input::InkTool>(&*tool) : nullptr;

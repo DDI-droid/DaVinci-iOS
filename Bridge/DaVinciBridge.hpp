@@ -101,11 +101,12 @@ public:
     void setPencilOnlyDraws(bool on);
 
     // The Pencil's tool from now on: a pen of the core's ink (colour in sRGB, thinning by pressure), an eraser of whole
-    // entities, or one that cuts strokes within a radius in points.
+    // entities, one that cuts strokes within a radius in points, or the lasso.
     void usePen(float size, float thinning, float red, float green, float blue, float opacity);
     void useEntityEraser();
     void useStrokeEraser(float radius);
-    // The pen in use as the core has it; its size is 0 while an eraser is.
+    void useLasso();
+    // The pen in use as the core has it; its size is 0 while another tool is.
     Pen pen() const;
 
     // Opens the GPU for drawing; false, with renderProblem() saying why, when it cannot.
