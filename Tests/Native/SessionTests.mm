@@ -107,6 +107,14 @@
     [self runScenario:dvt::a_key_is_read_back_and_named_by_its_hash];
 }
 
+- (void)testAnAgentsSystemFromTheMainNodeMovesSomethingHere {
+    [self runScenario:dvt::an_agents_system_from_the_main_node_moves_something_here];
+}
+
+- (void)testAnAgentsSystemThatIsTakenAwayStopsHere {
+    [self runScenario:dvt::an_agents_system_that_is_taken_away_stops_here];
+}
+
 - (void)testALinksCodeLetsTheIPadInOnceAndIsThenForgotten {
     [self runScenario:dvt::a_links_code_lets_the_ipad_in_once_and_is_then_forgotten];
 }
