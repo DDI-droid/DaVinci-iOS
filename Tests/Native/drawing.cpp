@@ -42,8 +42,16 @@ bool give_scene(Checks& c, MainNode& node) {
     dv::World& w = node.world();
     const auto cull = import_shader(w, c.resources + "/scene_cull.shader");
     const auto draw = import_shader(w, c.resources + "/scene.shader");
-    if (!DVT_EXPECT(c, cull && draw)) return false;
-    return DVT_EXPECT(c, share_scene(w, *cull, *draw).empty());
+    const auto video = import_shader(w, c.resources + "/video.shader");
+    if (!DVT_EXPECT(c, cull && draw && video)) return false;
+    return DVT_EXPECT(c, share_scene(w, *cull, *draw, *video).empty());
+}
+
+std::shared_ptr<dvb::SurfaceGpu> media_gpu(Checks& c, MainNode& node, MetalDevice& device) {
+    const auto video = import_shader(node.world(), c.resources + "/video.shader");
+    auto gpu = video ? dvb::open_surface_gpu(device.native_device(), node.world(), *video) : nullptr;
+    DVT_EXPECT(c, gpu != nullptr);
+    return gpu;
 }
 
 std::optional<Pixels> pixels_in(Checks& c, MetalDevice& device, DeviceHandle texture) {
