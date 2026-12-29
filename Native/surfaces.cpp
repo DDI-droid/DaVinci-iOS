@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "davinci/lib/machines.hpp"
 #include "video_decoder.hpp"
 
 namespace dvb {
@@ -28,6 +29,8 @@ constexpr std::chrono::milliseconds kReportEvery{500};
 constexpr std::chrono::seconds kAskAgain{1};
 // A node ends a video sooner, so one that goes on finds its decoder.
 constexpr std::chrono::seconds kKeepDecoder{3};
+// How long one frame has its records taken, so a dv.render that is switched off soon has none decoded.
+constexpr std::chrono::milliseconds kWatch{500};
 
 } // namespace
 
@@ -41,22 +44,27 @@ public:
         thread_.join();
     }
 
-    void watch(bool on) { set(watched_, on); }
+    // Said for every frame, as it holds only for a while.
+    void watch(bool on) {
+        {
+            const std::lock_guard lock(mutex_);
+            watched_until_ = on ? Clock::now() + kWatch : Clock::time_point{};
+        }
+        if (on) changed_.notify_one();
+    }
     // The thread ends by itself soon, and then nothing waits for it.
-    void end() { set(ending_, true); }
+    void end() {
+        {
+            const std::lock_guard lock(mutex_);
+            ending_ = true;
+        }
+        changed_.notify_one();
+    }
     bool ended() const { return ended_; }
 
     SurfaceTextures& textures() { return textures_; }
 
 private:
-    void set(bool& what, bool to) {
-        {
-            const std::lock_guard lock(mutex_);
-            if (std::exchange(what, to) == to) return;
-        }
-        changed_.notify_one();
-    }
-
     void run() {
         pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);
         while (watched()) {
@@ -70,7 +78,7 @@ private:
 
     // Waits until it is, without a decoder once that takes long; false once the thread is to end.
     bool watched() {
-        const auto needed = [&] { return watched_ || ending_; };
+        const auto needed = [&] { return ending_ || Clock::now() < watched_until_; };
         std::unique_lock lock(mutex_);
         if (!changed_.wait_for(lock, kKeepDecoder, needed)) {
             lock.unlock();
@@ -96,38 +104,54 @@ private:
     Clock::time_point asked_;
     std::mutex mutex_;
     std::condition_variable changed_;
-    bool watched_ = false, ending_ = false;
+    Clock::time_point watched_until_;
+    bool ending_ = false;
     std::atomic<bool> ended_ = false;
     std::thread thread_;
 };
 
 Surfaces::Surfaces(dv::World& w, dv::streams::Streams& streams, MetalDevice& device, GpuScene& scene)
-    : w_(w), streams_(streams), device_(device), scene_(scene), gpu_(open_surface_gpu(device.native_device(), w, {})),
-      hevc_(hardware_decodes_hevc(false)), hevc_alpha_(hardware_decodes_hevc(true)) {}
+    : w_(w), streams_(streams), device_(device), scene_(scene), hevc_(hardware_decodes_hevc(false)), hevc_alpha_(hardware_decodes_hevc(true)) {}
 
 Surfaces::~Surfaces() {
     for (const auto& [id, shown] : shown_) shown.feed->end();
     for (const auto& [id, shown] : shown_) device_.destroy(shown.texture);
 }
 
+// The node names the shader on this iPad's board entity, and nothing is taken before its code is here.
+bool Surfaces::open_gpu() {
+    const dv::Id board = dv::machines::own_board(w_);
+    const SceneShaders* shaders = board ? w_.get<SceneShaders>(board) : nullptr;
+    if (!shaders) return false;
+    if (shaders->video != video_) {
+        gpu_ = open_surface_gpu(device_.native_device(), w_, shaders->video);
+        if (gpu_) video_ = shaders->video;
+    }
+    return gpu_ != nullptr;
+}
+
 bool Surfaces::drawn_elsewhere(dv::Id id) {
-    const dv::RenderOn* on = w_.alive(id) && w_.has<dv::StreamSink>(id) ? w_.get<dv::RenderOn>(id) : nullptr;
+    const dv::RenderOn* on = w_.alive(id) ? w_.get<dv::RenderOn>(id) : nullptr;
     return on && on->method != dv::RenderMethod::IPadNative && on->method != dv::RenderMethod::None;
 }
 
+bool Surfaces::shows_stream(dv::Id id) { return drawn_elsewhere(id) && w_.has<dv::StreamSink>(id); }
+
 void Surfaces::update(const ViewParams& view) {
+    const bool ready = open_gpu();
     w_.query<const dv::StreamSink>().each([&](dv::Id id, const dv::StreamSink&) {
-        if (!shown_.contains(id.v) && drawn_elsewhere(id)) shown_[id.v].feed = std::make_unique<Feed>(streams_.consumer(id), gpu_);
+        if (ready && !shown_.contains(id.v) && drawn_elsewhere(id)) shown_[id.v].feed = std::make_unique<Feed>(streams_.consumer(id), gpu_);
     });
     for (auto it = shown_.begin(); it != shown_.end();) {
         const dv::Id id(it->first);
         Shown& shown = it->second;
-        const bool elsewhere = drawn_elsewhere(id);
-        const dv::WorldPlacement* at = elsewhere ? scene_.drawn_at(id) : nullptr;
+        const bool wired = shows_stream(id);
+        const dv::WorldPlacement* at = wired ? scene_.drawn_at(id) : nullptr;
         shown.feed->watch(at && in_view(view, *at, w_.has<dv::Bounds>(id)));
-        if (elsewhere) show_newest(id, shown);
-        // One that this iPad draws itself again keeps the picture until the scene no longer needs it.
-        else if (!scene_.picture(id)) shown.feed->end();
+        if (wired) show_newest(id, shown);
+        // The picture goes with its wire, but one that this iPad draws itself again keeps it until the scene no longer needs it.
+        else if (drawn_elsewhere(id)) scene_.drop_picture(id);
+        if (!wired && !scene_.picture(id)) shown.feed->end();
         if (!shown.feed->ended()) {
             ++it;
             continue;
@@ -151,7 +175,7 @@ void Surfaces::rest() {
     for (const auto& [id, shown] : shown_) shown.feed->watch(false);
 }
 
-// Written only when it differs, so a still picture sends nothing, and removed once this iPad draws the entity itself.
+// Written only when it differs, so a still picture sends nothing, and removed once this iPad shows none.
 void Surfaces::report() {
     const auto now = Clock::now();
     if (now - reported_ < kReportEvery) return;
@@ -161,7 +185,7 @@ void Surfaces::report() {
     const auto videos = std::ranges::count_if(did, [](const auto& work) { return work.second.videos > 0; });
     for (const auto& [v, work] : did) {
         const dv::Id id(v);
-        if (!drawn_elsewhere(id)) continue;
+        if (!shows_stream(id)) continue;
         dv::PictureState state;
         state.video_ms = work.videos ? float(work.video_ms / work.videos) : 0;
         state.pictures_per_second = float(work.pictures) / seconds;
@@ -174,7 +198,7 @@ void Surfaces::report() {
     }
     std::vector<dv::Id> stale;
     w_.query<const dv::PictureState>().each([&](dv::Id id, const dv::PictureState&) {
-        if (!drawn_elsewhere(id)) stale.push_back(id);
+        if (!shows_stream(id)) stale.push_back(id);
     });
     for (dv::Id id : stale) w_.remove<dv::PictureState>(id);
 }

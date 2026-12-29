@@ -25,7 +25,7 @@ public:
 
     // Gives the scene the newest whole pictures for the frame that is drawn next, while the GPU has at most the last one left to do.
     void update(const dv::render::ViewParams& view);
-    // Decodes nothing until the next update: no frame shows it, or the app is about to be suspended.
+    // Decodes nothing until the next update, at once: no frame shows it, or the app is about to be suspended. Without updates that comes by itself.
     void rest();
 
 private:
@@ -36,7 +36,10 @@ private:
         dv::render::DeviceHandle texture = dv::render::kNoHandle;
     };
 
+    bool open_gpu();
+    // Where RenderOn names a node, and where a wire brings what that draws too.
     bool drawn_elsewhere(dv::Id id);
+    bool shows_stream(dv::Id id);
     void show_newest(dv::Id id, Shown& shown);
     void report();
 
@@ -44,6 +47,8 @@ private:
     dv::streams::Streams& streams_;
     dv::render::MetalDevice& device_;
     dv::render::GpuScene& scene_;
+    // The shader for video that the media threads draw with, and their GPU once it is here.
+    dv::Hash128 video_;
     std::shared_ptr<SurfaceGpu> gpu_;
     std::map<uint64_t, Shown> shown_;
     std::chrono::steady_clock::time_point reported_;

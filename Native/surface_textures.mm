@@ -8,56 +8,25 @@
 #include <utility>
 #include <vector>
 
+#include "apple/metal_device.hpp"
+#include "davinci/payloads.hpp"
+#include "davinci/render/shader.hpp"
 #include "video_decoder.hpp"
 
 namespace dvb {
 
+using namespace dv::render;
 using namespace dv::surface;
 
 namespace {
 
 using Clock = std::chrono::steady_clock;
 
-// A video's pixels are Y'CbCr of colours that are premultiplied in linear light, which compression may leave above their alpha.
-constexpr const char* kShader = R"(
-#include <metal_stdlib>
-using namespace metal;
+constexpr const char *kVertex = "video_vertex", *kFragment = "video_fragment";
 
-struct Video {
-    float2 size;
-    float kr, kb;
-    uint alpha;
-};
-
-struct Pixel {
-    float4 position [[position]];
-};
-
-vertex Pixel square(uint corner [[vertex_id]], uint index [[instance_id]], device const uint4* squares [[buffer(0)]], constant Video& video [[buffer(1)]]) {
-    const uint4 area = squares[index];
-    const float2 at = float2(area.xy) + float2(area.zw) * float2(corner & 1, corner >> 1);
-    return {float4(at / video.size * float2(2, -2) + float2(-1, 1), 0, 1)};
-}
-
-float3 light(float3 srgb) { return select(pow((srgb + 0.055) / 1.055, float3(2.4)), srgb / 12.92, srgb <= 0.04045); }
-
-fragment float4 colour(Pixel in [[stage_in]], constant Video& video [[buffer(1)]], texture2d<float> luma [[texture(0)]],
-                       texture2d<float> chroma [[texture(1)]], texture2d<float> alphas [[texture(2)]]) {
-    constexpr sampler between(filter::linear, address::clamp_to_edge);
-    const uint2 at = uint2(in.position.xy);
-    // HEVC's chroma lies on every other column and between two rows.
-    const float2 chroma_at = (in.position.xy / 2 + float2(0.25, 0)) / float2(chroma.get_width(), chroma.get_height());
-    const float y = (luma.read(at).r * 255 - 16) / 219;
-    const float2 c = (chroma.sample(between, chroma_at).rg * 255 - 128) / 224;
-    const float r = y + 2 * (1 - video.kr) * c.g, b = y + 2 * (1 - video.kb) * c.r;
-    const float g = (y - video.kr * r - video.kb * b) / (1 - video.kr - video.kb);
-    const float a = video.alpha ? alphas.read(at).r : 1;
-    return float4(min(light(saturate(float3(r, g, b))), float3(a)), a);
-}
-)";
-
+// As video.slang lays them out.
 struct VideoData {
-    float size[2];
+    float size[2], chroma_size[2];
     float kr, kb;
     uint32_t alpha;
     uint32_t pad;
@@ -79,30 +48,59 @@ void set_matrix(VideoData& data, CVPixelBufferRef picture) {
 
 class SurfaceGpu {
 public:
-    explicit SurfaceGpu(id<MTLDevice> d) : device(d), queue([d newCommandQueue]) {}
+    SurfaceGpu(id<MTLDevice> d, Shader record, NSString* vertex, NSString* fragment)
+        : device(d), queue([d newCommandQueue]), record_(std::move(record)), vertex_(vertex), fragment_(fragment) {
+        MTLSamplerDescriptor* linear = [MTLSamplerDescriptor new];
+        linear.minFilter = linear.magFilter = MTLSamplerMinMagFilterLinear;
+        between = [d newSamplerStateWithDescriptor:linear];
+    }
 
     // Compiled for the first video, by the media thread it comes to; nil if this GPU does not take it.
     id<MTLRenderPipelineState> video() {
         std::call_once(compiled_, [this] {
-            id<MTLLibrary> library = [device newLibraryWithSource:@(kShader) options:nil error:nil];
             MTLRenderPipelineDescriptor* pipeline = [MTLRenderPipelineDescriptor new];
-            pipeline.vertexFunction = [library newFunctionWithName:@"square"];
-            pipeline.fragmentFunction = [library newFunctionWithName:@"colour"];
+            pipeline.vertexFunction = function(vertex_, kVertex);
+            pipeline.fragmentFunction = function(fragment_, kFragment);
             pipeline.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA8Unorm_sRGB;
             if (pipeline.vertexFunction && pipeline.fragmentFunction) video_ = [device newRenderPipelineStateWithDescriptor:pipeline error:nil];
         });
         return video_;
     }
+    // Where the shader has a parameter, in Metal's table for its kind.
+    NSUInteger place(const char* parameter) const {
+        const Param* p = find_param(record_, parameter);
+        return p ? p->metal_index : 0;
+    }
 
     const id<MTLDevice> device;
     const id<MTLCommandQueue> queue;
+    id<MTLSamplerState> between;
 
 private:
+    id<MTLFunction> function(NSString* source, const char* name) {
+        return [[device newLibraryWithSource:source options:msl_options() error:nil] newFunctionWithName:@(name)];
+    }
+
+    const Shader record_;
+    NSString* const vertex_;
+    NSString* const fragment_;
     std::once_flag compiled_;
     id<MTLRenderPipelineState> video_ = nil;
 };
 
-std::shared_ptr<SurfaceGpu> open_surface_gpu(void* device, dv::World&, dv::Hash128) { return std::make_shared<SurfaceGpu>((__bridge id<MTLDevice>)device); }
+std::shared_ptr<SurfaceGpu> open_surface_gpu(void* device, dv::World& w, dv::Hash128 video) {
+    std::optional<Shader> record = get_shader(w, video);
+    if (!record) return nullptr;
+    const auto source = [&](const char* name) -> NSString* {
+        const EntryPoint* entry = find_entry(*record, name);
+        const dv::PayloadBytes* code = entry ? w.payloads().fetch(entry->msl, w.step_number()) : nullptr;
+        return code ? [[NSString alloc] initWithBytes:code->data() length:code->size() encoding:NSUTF8StringEncoding] : nil;
+    };
+    NSString* vertex = source(kVertex);
+    NSString* fragment = source(kFragment);
+    if (!vertex || !fragment) return nullptr;
+    return std::make_shared<SurfaceGpu>((__bridge id<MTLDevice>)device, std::move(*record), vertex, fragment);
+}
 
 struct SurfaceTextures::Impl {
     explicit Impl(std::shared_ptr<SurfaceGpu> g) : gpu(std::move(g)) {
@@ -188,7 +186,7 @@ bool SurfaceTextures::Impl::draw_video(const Surface& s, const std::vector<uint3
     Sheet* sheet = next();
     if (!luma || !chroma || !alpha || !sheet || !gpu->video()) return false;
 
-    VideoData data{{float(s.width), float(s.height)}, 0, 0, s.alpha, 0};
+    VideoData data{{float(s.width), float(s.height)}, {float(chroma.width), float(chroma.height)}, 0, 0, s.alpha, 0};
     set_matrix(data, decoded);
     std::vector<SquareData> areas;
     for (uint32_t i : squares) {
@@ -203,12 +201,13 @@ bool SurfaceTextures::Impl::draw_video(const Surface& s, const std::vector<uint3
     into.colorAttachments[0].storeAction = MTLStoreActionStore;
     id<MTLRenderCommandEncoder> pass = [commands() renderCommandEncoderWithDescriptor:into];
     [pass setRenderPipelineState:gpu->video()];
-    [pass setVertexBuffer:places offset:0 atIndex:0];
-    [pass setVertexBytes:&data length:sizeof(data) atIndex:1];
-    [pass setFragmentBytes:&data length:sizeof(data) atIndex:1];
-    [pass setFragmentTexture:luma atIndex:0];
-    [pass setFragmentTexture:chroma atIndex:1];
-    [pass setFragmentTexture:alpha atIndex:2];
+    [pass setVertexBuffer:places offset:0 atIndex:gpu->place("squares")];
+    [pass setVertexBytes:&data length:sizeof(data) atIndex:gpu->place("video")];
+    [pass setFragmentBytes:&data length:sizeof(data) atIndex:gpu->place("video")];
+    [pass setFragmentTexture:luma atIndex:gpu->place("luma")];
+    [pass setFragmentTexture:chroma atIndex:gpu->place("chroma")];
+    [pass setFragmentTexture:alpha atIndex:gpu->place("alphas")];
+    [pass setFragmentSamplerState:gpu->between atIndex:gpu->place("between")];
     [pass drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4 instanceCount:areas.size()];
     [pass endEncoding];
     return true;
