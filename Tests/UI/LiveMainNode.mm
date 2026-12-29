@@ -4,17 +4,26 @@
 #include <future>
 #include <mutex>
 #include <thread>
+#include <vector>
 
 #include "../Native/rig.hpp"
 #include "davinci/lib/ink.hpp"
 #include "davinci/lib/ink_interact.hpp"
+#include "davinci/lib/machines.hpp"
 
 static NSArray<NSNumber *> *colourOf(const dv::ink::Brush &brush) { return @[ @(brush.color.x), @(brush.color.y), @(brush.color.z) ]; }
+
+static void makeGreen(dv::World &world) {
+    std::vector<dv::Id> boards;
+    world.query<const dv::IPad>().each([&](dv::Id ipad, const dv::IPad &) { boards.push_back(dv::machines::board_of(world, ipad)); });
+    for (const dv::Id board : boards)
+        if (board && !world.has<dv::board::Background>(board)) world.set(board, dv::board::Background{{0, 1, 0, 1}});
+}
 
 @implementation LiveMainNode {
     dvt::PairedList _list;
     std::thread _thread;
-    std::atomic<bool> _stopping;
+    std::atomic<bool> _stopping, _green;
     std::mutex _mutex;
     NSArray<NSNumber *> *_pen;
     NSArray<NSArray<NSNumber *> *> *_strokes;
@@ -39,6 +48,7 @@ static NSArray<NSNumber *> *colourOf(const dv::ink::Brush &brush) { return @[ @(
             @autoreleasepool {
                 node.step();
                 [unretained takeInkOf:node.world()];
+                if (unretained->_green) makeGreen(node.world());
             }
         }
     });
@@ -80,6 +90,10 @@ static NSArray<NSNumber *> *colourOf(const dv::ink::Brush &brush) { return @[ @(
 - (NSArray<NSArray<NSNumber *> *> *)strokes {
     std::lock_guard lock(_mutex);
     return _strokes;
+}
+
+- (void)makeBoardsGreen {
+    _green = true;
 }
 
 - (void)stop {

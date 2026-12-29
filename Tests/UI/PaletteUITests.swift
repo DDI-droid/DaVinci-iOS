@@ -87,6 +87,39 @@ final class PaletteUITests: XCTestCase {
         XCTAssertTrue(node.strokes.allSatisfy { isClose($0.map(\.doubleValue), to: [0.99, 0.19, 0.26]) }, "\(node.strokes)")
     }
 
+    /// The board's background comes from the main node, so only the app's own drawing can bring it to the screen.
+    func testTheAppDrawsTheBoardOnceItHasJoined() throws {
+        let node = LiveMainNode()
+        defer { node.stop() }
+        let app = try openPalette()
+        try pair(app, with: node)
+        node.makeBoardsGreen()
+
+        let deadline = Date().addingTimeInterval(30)
+        var middle = middleOfTheScreen()
+        while middle[1] < middle[0] + 0.4 || middle[1] < middle[2] + 0.4 {
+            guard Date() < deadline else {
+                try keepPicture("failed-\(type(of: self))")
+                return XCTFail("the board never turned green: \(middle)")
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            middle = middleOfTheScreen()
+        }
+    }
+
+    /// The red, green and blue of the pixel there.
+    private func middleOfTheScreen() -> [Double] {
+        guard let picture = XCUIScreen.main.screenshot().image.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return [0, 0, 0] }
+        let size = CGSize(width: picture.width, height: picture.height)
+        var pixel = [UInt8](repeating: 0, count: 4)
+        pixel.withUnsafeMutableBytes { bytes in
+            CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(picture, in: CGRect(origin: CGPoint(x: -size.width / 2, y: -size.height / 2), size: size))
+        }
+        return pixel.prefix(3).map { Double($0) / 255 }
+    }
+
     private func pair(_ app: XCUIApplication, with node: LiveMainNode) throws {
         UIPasteboard.general.string = node.link
         try touch(status("no board yet", in: app), "the status")

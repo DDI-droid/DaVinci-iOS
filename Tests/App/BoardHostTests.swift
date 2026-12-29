@@ -88,38 +88,19 @@ final class BoardHostTests: XCTestCase {
         XCTAssertNotNil(host.gpu, host.renderProblem)
     }
 
-    func testAStepAsksForItsFrameInTheForegroundAndNotInTheBackground() throws {
+    /// The main node says what runs here, the drawing too, so there is nothing to draw before. PaletteUITests sees what comes then.
+    func testAnIPadThatHasNotJoinedAsksForNoFrame() throws {
         let rig = try HostedBoard("frame-tests")
         defer { rig.remove() }
         let host = try rig.open(HostedBoard.unanswered()).get()
-        let screen = UIViewController(), view = BoardView(frame: .zero)
-        view.use(gpu: host.gpu)
-        screen.view = view
-        let window = try openWindow(showing: screen)
-        defer { window.isHidden = true }
-        window.layoutIfNeeded()
-        var asked = 0, given = 0
-        let nextFrame: () -> CAMetalDrawable? = {
-            asked += 1
-            let drawable = view.metalLayer.nextDrawable()
-            if drawable != nil { given += 1 }
-            return drawable
+        var asked = 0
+        for _ in 0..<3 {
+            XCTAssertFalse(host.displayTick {
+                asked += 1
+                return nil
+            })
         }
-        XCTAssertTrue(host.displayTick(nextFrame: nextFrame))
-        XCTAssertEqual(asked, 1)
-        XCTAssertEqual(given, 1)
-
-        // It steps there until its changes are saved.
-        host.enterBackground()
-        XCTAssertFalse(host.displayTick(nextFrame: nextFrame))
-        XCTAssertEqual(asked, 1)
-
-        // A step has no frame while the GPU is still at the last one.
-        host.enterForeground()
-        let deadline = Date().addingTimeInterval(10)
-        while !host.displayTick(nextFrame: nextFrame), Date() < deadline {}
-        XCTAssertEqual(asked, 2)
-        XCTAssertEqual(given, 2)
+        XCTAssertEqual(asked, 0)
         XCTAssertEqual(host.renderProblem, "")
     }
 }
