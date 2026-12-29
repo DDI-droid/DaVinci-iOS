@@ -99,7 +99,8 @@ struct OpenBoard {
     bool has_shaders() {
         dv::World& w = ipad->world();
         const auto* scene = w.get<dv::render::SceneShaders>(ipad->board());
-        return scene && std::ranges::all_of(scene->msl, [&](dv::Hash128 code) { return w.payloads().get(code) != nullptr; });
+        const auto here = [&](dv::Hash128 h) { return w.payloads().get(h) != nullptr; };
+        return scene && here(scene->video) && std::ranges::all_of(scene->msl, here);
     }
 
     // Steps both until a frame of the iPad shows it, and keeps that frame as a picture.
