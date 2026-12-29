@@ -211,6 +211,10 @@
     [self runScenario:dvt::steps_on_without_a_gpu_and_without_a_frame];
 }
 
+- (void)testAShaderThatIsStillBeingCompiledIsNoProblem {
+    [self runScenario:dvt::a_shader_that_is_still_being_compiled_is_no_problem];
+}
+
 - (void)testDrawsALineOfOneFingerThatStays {
     [self runScenario:dvt::draws_a_line_of_one_finger_that_stays];
 }
