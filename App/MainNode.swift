@@ -43,7 +43,7 @@ struct MainNode: Equatable {
     var endpoint: String { "\(address)#\(key)" }
 }
 
-/// What a pairing link holds: the main node, and the code that lets one iPad in. The code goes to the board and is kept nowhere.
+/// What a pairing link holds: the main node, and the code that lets one iPad in. The code goes to that main node and is kept nowhere.
 struct PairingLink: Equatable {
     static let codeLength = 32
 

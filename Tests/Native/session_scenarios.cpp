@@ -294,7 +294,7 @@ void a_wired_tap_still_arrives_once_after_the_background_and_on_another_board(Ch
     DVT_EXPECT(c, hears(node, *ipad, taps.on_ipad, {button}));
     DVT_EXPECT(c, hears(node, *ipad, taps.on_main, {button}));
 
-    switch_board(node, kSecondBoard);
+    switch_board(node, *ipad, kSecondBoard);
     if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->board_id() == kSecondBoard; }))) return;
     const dv::Id next_board = ready_board(c, node, *ipad);
     if (!next_board) return;
@@ -535,12 +535,16 @@ void two_boards_of_one_main_node_stay_apart(Checks& c) {
     ipad->step();
     if (!settle(c, node, *ipad)) return;
 
-    // The main node goes, the iPad works on, and the main node is back with another board open.
+    // The main node goes, the iPad works on, and the main node is back with another board open: the iPad goes on with its own.
     node.stop();
     make_at(ipad->world(), ipad->machine(), kUnsent);
     run_for(nullptr, *ipad, 50ms);
     DVT_EXPECT(c, !ipad->drained() && ipad->board_id() == kFirstBoard);
     node.start(address, kSecondBoard);
+    if (!settle(c, node, *ipad)) return;
+    DVT_EXPECT(c, ipad->board_id() == kFirstBoard && count_at(node.world(), kUnsent) == 1);
+
+    switch_board(node, *ipad, kSecondBoard);
     if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->board_id() == kSecondBoard; }))) return;
     if (!settle(c, node, *ipad)) return;
     make_at(ipad->world(), ipad->machine(), kSecond);
@@ -549,12 +553,62 @@ void two_boards_of_one_main_node_stay_apart(Checks& c) {
     for (dv::World* w : {&node.world(), &ipad->world()})
         DVT_EXPECT(c, count_at(*w, kSaved) == 0 && count_at(*w, kUnsent) == 0 && count_at(*w, kSecond) == 1);
 
-    // The first board again: what the main node had of it, without what was dropped with it, and nothing of the second.
-    switch_board(node, kFirstBoard);
+    // The first board again, with all that was made on it and nothing of the second.
+    switch_board(node, *ipad, kFirstBoard);
     if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->board_id() == kFirstBoard; }))) return;
     if (!settle(c, node, *ipad)) return;
     for (dv::World* w : {&node.world(), &ipad->world()})
-        DVT_EXPECT(c, count_at(*w, kSaved) == 1 && count_at(*w, kUnsent) == 0 && count_at(*w, kSecond) == 0);
+        DVT_EXPECT(c, count_at(*w, kSaved) == 1 && count_at(*w, kUnsent) == 1 && count_at(*w, kSecond) == 0);
+}
+
+void opens_the_board_opened_last_and_makes_the_first_one(Checks& c) {
+    MainNode node({}, "127.0.0.1:0", 0);
+    Folder folder;
+    DVT_EXPECT(c, node.boards().empty());
+    {
+        auto ipad = open_ipad(folder, node.endpoint());
+        if (!settle(c, node, *ipad)) return;
+        DVT_EXPECT(c, node.boards().size() == 1 && node.boards().front().name == "Untitled" && node.boards().front().id == ipad->board_id());
+    }
+    for (const uint64_t board : {kFirstBoard, kSecondBoard}) {
+        node.open(kFirstBoard);
+        node.open(board);
+        auto ipad = open_ipad(folder, node.endpoint());
+        if (!settle(c, node, *ipad)) return;
+        DVT_EXPECT(c, ipad->board_id() == board && node.boards().size() == 3 - (board == kFirstBoard ? 1 : 0));
+    }
+}
+
+// The app is left while the main node loads the board, which listens by the time the app is back.
+void suspends_while_a_board_loads_and_opens_it_when_it_is_back(Checks& c) {
+    MainNode node;
+    Folder folder;
+    node.loads = true;
+    auto ipad = open_ipad(folder, node.endpoint());
+    if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->reached(); }))) return;
+    run_for(&node, *ipad, 200ms);
+    DVT_EXPECT(c, !ipad->joined() && ipad->problem().empty() && ipad->ready_to_suspend());
+    ipad->suspend();
+    DVT_EXPECT(c, !ipad->reached());
+    node.loads = false;
+    run_for(&node, *ipad, 200ms);
+    DVT_EXPECT(c, !ipad->board_id());
+    ipad->resume();
+    if (settle(c, node, *ipad)) DVT_EXPECT(c, ipad->board_id() == kFirstBoard);
+}
+
+void a_board_that_cannot_open_says_why_and_opens_when_the_main_node_starts_again(Checks& c) {
+    MainNode node;
+    Folder folder;
+    node.cannot_open = "the main node cannot open this board; its log says why";
+    auto ipad = open_ipad(folder, node.endpoint());
+    DVT_EXPECT(c, run_until(&node, *ipad, [&] { return !ipad->problem().empty(); }));
+    if (ipad->problem() != node.cannot_open) c.failures.push_back("it says something else: " + ipad->problem());
+    const std::string address = node.address();
+    node.stop();
+    node.cannot_open.clear();
+    node.start(address);
+    if (settle(c, node, *ipad)) DVT_EXPECT(c, ipad->problem().empty());
 }
 
 void a_main_node_that_answers_nothing_is_reported_once_and_joined_when_it_comes(Checks& c) {
@@ -628,9 +682,10 @@ void another_board_opens_at_the_address_in_use_when_the_known_one_is_dead(Checks
     run_for(&node, *ipad, 50ms);
     DVT_EXPECT(c, ipad->joined() && ipad->address() == dead.address);
 
-    switch_board(node, kSecondBoard);
+    node.stop();
+    node.start(live, kSecondBoard);
+    ipad->open_board(kSecondBoard);
     DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->joined() && ipad->board_id() == kSecondBoard && ipad->board(); }, 5s));
-    DVT_EXPECT(c, ipad->address() == live);
 }
 
 void a_stopped_main_node_is_noticed_with_the_apps_own_timers(Checks& c) {
@@ -642,8 +697,8 @@ void a_stopped_main_node_is_noticed_with_the_apps_own_timers(Checks& c) {
     node.stop();
     // The stack's idle timeout alone would take 30 s.
     DVT_EXPECT(c, run_until(nullptr, *ipad, [&] { return !ipad->joined(); }, 5s));
-    node.start(address, kSecondBoard);
-    DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->joined() && ipad->board_id() == kSecondBoard; }));
+    node.start(address);
+    DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->joined() && ipad->board_id() == kFirstBoard; }));
 }
 
 void input_waits_for_the_view_and_carries_the_step_on_screen(Checks& c) {

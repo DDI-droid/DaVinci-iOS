@@ -4,14 +4,14 @@ import Foundation
 import QuartzCore
 import UIKit
 
-/// The board this app shows: the one its main node has open, stepped by the display while in the foreground, and, before the
-/// app may be suspended, stepped until the main node has saved what was changed before it was left, then disconnected until
-/// it returns.
+/// The board this app shows: the one opened last on its main node, or a new one if that has none, stepped by the display while
+/// in the foreground, and, before the app may be suspended, stepped until the main node has saved what was changed before it
+/// was left, then disconnected until it returns.
 /// It lives in memory only.
 @MainActor
 final class BoardHost {
     static let backgroundTaskName = "DaVinci: send the board's last changes to the main node"
-    /// How long the iPad dials before it also looks for the main node on the local network. An iPad that joins sooner,
+    /// How long the iPad dials before it also looks for the main node on the local network. An iPad that reaches it sooner,
     /// as over Tailscale, doesn't look, so iPadOS doesn't ask about that network. That holds for the first join only: from
     /// then on the iPad knows the main node's home address too and tries it when it reconnects.
     static let looksAfter: TimeInterval = 1
@@ -33,18 +33,18 @@ final class BoardHost {
         finder = NodeFinder(key: node.key, browser: browser) { [weak self] address in self?.board.setAddress(address) }
     }
 
-    /// The board shared with this main node, or why it cannot open. Without a GPU it still runs, and `renderProblem` says so.
-    static func open(_ node: MainNode, service: String = DeviceKey.appService, files: AppFiles? = nil,
+    /// The board of the main node this link names, or why it cannot open. Without a GPU it still runs, and `renderProblem` says so.
+    static func open(_ link: PairingLink, service: String = DeviceKey.appService, files: AppFiles? = nil,
                      browser: NodeBrowser? = nil) -> Result<BoardHost, Error> {
         Result {
             let device = DeviceKey(service: service)
             let key = try device.load()
             let launch = try device.nextLaunch()
             let files = try files ?? AppFiles()
-            let board: dvb.Board = dvb.Board.open(key, launch, files.identity.path, node.endpoint)
+            let board: dvb.Board = dvb.Board.open(key, launch, files.identity.path, link.node.endpoint, link.code ?? "")
             board.setPencilOnlyDraws(UIPencilInteraction.prefersPencilOnlyDrawing)
             _ = board.openRenderer()
-            return BoardHost(board: board, node: node, saved: SavedMainNode(service: service), browser: browser ?? BonjourBrowser())
+            return BoardHost(board: board, node: link.node, saved: SavedMainNode(service: service), browser: browser ?? BonjourBrowser())
         }
     }
 
@@ -81,7 +81,7 @@ final class BoardHost {
         }
         drawable?.present()
         if shown { board.frameShown() }
-        guard !board.joined() else {
+        guard !board.reached() else {
             dialingSince = nil
             finder?.stop()
             return shown

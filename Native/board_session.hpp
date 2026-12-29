@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <variant>
+#include <vector>
 
 #include "board_renderer.hpp"
 #include "davinci/lib/board.hpp"
@@ -13,6 +14,7 @@
 #include "davinci/lib/machines.hpp"
 #include "davinci/lib/tree_sync.hpp"
 #include "davinci/lib/wires.hpp"
+#include "davinci/net/cluster.hpp"
 #include "davinci/net/network.hpp"
 #include "davinci/net/quic/quic_stack.hpp"
 #include "davinci/net/streams.hpp"
@@ -23,20 +25,22 @@ namespace dvb {
 
 void log_to_system(const std::string& message);
 
-// What one launch opens the board with.
+// What one launch reaches its cluster with.
 struct Launch {
     // This iPad's private key as PEM, and the folder the stack reads it from.
     std::string key;
     std::string identity_dir;
-    // The main node, as "host:port#key".
+    // The cluster's main node, as "host:port#key".
     std::string main_node;
     // This launch's number, never reused on the iPad.
     uint32_t number = 0;
+    // The code of the pairing link, 32 hex digits, if there is one.
+    std::string code = {};
 };
 
-// This iPad's tree: its world and library, kept in step with the main node's copy over the core's network, and only in memory.
-// It holds no board until it joins the main node and gets the one open there. When the connection drops the board stays, and
-// what changes meanwhile goes out once it is back. When the main node has another board open, this one goes and that one comes.
+// The connection to this iPad's cluster, and one of its boards: this iPad's world and library, kept in step with the main
+// node's copy over the core's network, and only in memory. The main node says where a board listens, and starts it first if it
+// has to. When the connection drops the board stays, and what changes meanwhile goes out once it is back.
 // Every call is made on the thread that steps the board.
 class BoardSession {
 public:
@@ -66,23 +70,27 @@ public:
     bool suspended() const { return suspended_; }
     // The same main node, found at another "host:port"; its key stays the one the connection must prove.
     void set_address(const std::string& address);
-    // The code of a pairing link of this main node, 32 hex digits, which it is shown if it needs one.
-    void pair(std::string code) { code_ = std::move(code); }
-    // Where the main node is dialed: the address given, or the one in use when it opened another board.
+    // Shows the main node the code of its new pairing link; an iPad it lets in without one doesn't use it up.
+    void pair(const std::string& code);
+    // Where the main node is dialed.
     const std::string& address() const { return address_; }
+    // Opens this board of the cluster's list. The one that is open goes, with what the main node doesn't have of it yet.
+    void open_board(uint64_t board);
 
     // The link is up, and this iPad's tree holds the main node's copy and is live.
     bool joined() const { return !suspended_ && connected() && sync_->joined(); }
+    // The main node answers, though the board may still load.
+    bool reached() const { return joined() || (!suspended_ && cluster_->connected()); }
     // The main node has saved every change this iPad made.
     bool drained() const { return sync_->outbox() == 0; }
     // Stepping on would save nothing more that was changed before the app was left: the main node has it, or is not reached.
     bool ready_to_suspend() const { return !joined() || (left_at_ ? sync_->saved_through(*left_at_) : drained()); }
     // The main node turned this iPad away: it isn't paired, or no longer is.
-    bool not_paired() const { return network_->not_paired(); }
-    // Why the main node is not reached; empty while joined or before the first attempt ends.
+    bool not_paired() const { return cluster_->not_paired() || network_->not_paired(); }
+    // Why the main node is not reached or can't open the board; empty while joined or before the first attempt ends.
     std::string problem() const;
 
-    // The main node's board this iPad has open; 0 until it joins.
+    // The save of the board this iPad has open, by the main node's number; 0 until it joins.
     uint64_t board_id() const { return sync_->board(); }
     // This iPad's machine entity, and the board entity the main node made under it; none until they are here.
     dv::Id machine() const;
@@ -125,11 +133,15 @@ private:
     };
 
     bool connected() const { return network_->epoch(network_->main_link()) != 0; }
-    std::string endpoint() const { return address_ + "#" + main_key_; }
+    void reach_cluster(const std::string& code);
+    void ask_cluster();
+    void hear_cluster();
+    void dial_board(uint16_t port);
+    void open_last(const std::vector<dv::net::BoardInfo>& boards);
+    void follow_connection();
     void open();
     void close();
     void open_link();
-    void use_code();
     void show_board();
     void render();
     void tend_parts();
@@ -146,11 +158,17 @@ private:
 
     Launch launch_;
     std::string address_, main_key_;
-    // Until the network has it, or the main node let this iPad in without it.
-    std::string code_;
     Settings settings_;
     std::string identity_error_;
     dv::net::QuicIdentity identity_;
+    std::unique_ptr<dv::net::ClusterLink> cluster_;
+    // The board of the cluster's list that is open, 0 until one is chosen, and where it listens, "host:port#key".
+    uint64_t opens_ = 0;
+    std::string board_at_;
+    // The cluster's answer to the last thing asked has come, and why it wasn't done, if it wasn't.
+    bool answered_ = false;
+    std::string refused_;
+    bool was_joined_ = false;
     std::unique_ptr<dv::World> world_;
     std::unique_ptr<dv::net::QuicStack> stack_;
     std::unique_ptr<dv::net::Network> network_;
