@@ -145,8 +145,9 @@ bool Surfaces::shows_stream(dv::Id id) { return drawn_elsewhere(id) && wired(id)
 
 void Surfaces::update(const ViewParams& view) {
     const bool ready = open_gpu();
+    // Before the stream is wired here, as the node's first picture may come right behind that.
     w_.query<const dv::StreamSink>().each([&](dv::Id id, const dv::StreamSink&) {
-        if (ready && !shown_.contains(id.v) && shows_stream(id)) shown_[id.v].feed = std::make_unique<Feed>(streams_.consumer(id), gpu_);
+        if (ready && !shown_.contains(id.v) && drawn_elsewhere(id)) shown_[id.v].feed = std::make_unique<Feed>(streams_.consumer(id), gpu_);
     });
     for (auto it = shown_.begin(); it != shown_.end();) {
         const dv::Id id(it->first);
@@ -157,7 +158,10 @@ void Surfaces::update(const ViewParams& view) {
         if (shows) show_newest(id, shown);
         // The picture goes with its wire, though not before the scene has the entity's own look.
         else if (drawn_elsewhere(id) || !wired(id)) scene_.let_picture_go(id);
-        if (!shows && !scene_.picture(id)) shown.feed->end();
+        if (!scene_.picture(id)) {
+            device_.destroy(std::exchange(shown.texture, kNoHandle));
+            if (!drawn_elsewhere(id) || !w_.has<dv::StreamSink>(id)) shown.feed->end();
+        }
         if (!shown.feed->ended()) {
             ++it;
             continue;
