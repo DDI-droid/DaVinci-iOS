@@ -24,7 +24,7 @@ static void makeGreen(dv::World &world) {
 }
 
 @implementation LiveMainNode {
-    dvt::PairedList _list;
+    std::unique_ptr<dv::pairing::Paired> _list;
     std::thread _thread;
     std::atomic<bool> _stopping, _green;
     std::mutex _mutex;
@@ -43,12 +43,12 @@ static void makeGreen(dv::World &world) {
     _pen = @[];
     _strokes = @[];
     _places = @[];
+    _list = std::make_unique<dv::pairing::Paired>(list ? "paired" : dvt::kEveryone);
     std::promise<std::string> endpoint;
     std::future<std::string> known = endpoint.get_future();
     __unsafe_unretained LiveMainNode *unretained = self;
-    _thread = std::thread([unretained, list, endpoint = std::move(endpoint)]() mutable {
-        const auto made = list ? std::make_unique<dvt::MainNode>(unretained->_list) : std::make_unique<dvt::MainNode>();
-        dvt::MainNode &node = *made;
+    _thread = std::thread([unretained, endpoint = std::move(endpoint)]() mutable {
+        dvt::MainNode node(*unretained->_list);
         endpoint.set_value(node.endpoint());
         for (; !unretained->_stopping; std::this_thread::sleep_for(dvt::kTick)) {
             @autoreleasepool {
@@ -63,14 +63,13 @@ static void makeGreen(dv::World &world) {
 }
 
 - (NSString *)linkWithCode {
-    NSString *code = [[NSUUID UUID].UUIDString stringByReplacingOccurrencesOfString:@"-" withString:@""].lowercaseString;
-    _list.expect(code.UTF8String);
+    NSString *code = @(_list->new_code().c_str());
     NSArray<NSString *> *parts = [_link componentsSeparatedByString:@"#"];
     return [NSString stringWithFormat:@"davinci://join?address=%@&code=%@&key=%@", parts[0], code, parts[1]];
 }
 
 - (void)unpairAll {
-    _list.clear();
+    for (const dv::pairing::Device &device : _list->list()) _list->remove(device.key);
 }
 
 - (void)takeInkOf:(dv::World &)world {

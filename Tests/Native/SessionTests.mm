@@ -167,6 +167,18 @@
     [self runScenario:dvt::two_boards_of_one_main_node_stay_apart];
 }
 
+- (void)testOpensTheBoardOpenedLastAndMakesTheFirstOne {
+    [self runScenario:dvt::opens_the_board_opened_last_and_makes_the_first_one];
+}
+
+- (void)testSuspendsWhileABoardLoadsAndOpensItWhenItIsBack {
+    [self runScenario:dvt::suspends_while_a_board_loads_and_opens_it_when_it_is_back];
+}
+
+- (void)testABoardThatCannotOpenSaysWhyAndOpensWhenTheMainNodeStartsAgain {
+    [self runScenario:dvt::a_board_that_cannot_open_says_why_and_opens_when_the_main_node_starts_again];
+}
+
 - (void)testDrawsWhicheverBoardTheMainNodeHasOpen {
     [self runScenario:dvt::draws_whichever_board_the_main_node_has_open];
 }

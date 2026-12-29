@@ -18,8 +18,10 @@ final class HostedBoard {
         try Keychain(service: service).removeAll()
     }
 
-    func open(_ node: MainNode) -> Result<BoardHost, Error> {
-        BoardHost.open(node, service: service, files: files, browser: browser)
+    func open(_ node: MainNode) -> Result<BoardHost, Error> { open(PairingLink(node: node)) }
+
+    func open(_ link: PairingLink) -> Result<BoardHost, Error> {
+        BoardHost.open(link, service: service, files: files, browser: browser)
     }
 
     func remove() {

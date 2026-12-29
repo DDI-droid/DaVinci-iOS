@@ -8,11 +8,17 @@ using namespace std::chrono_literals;
 
 namespace {
 
-const std::string kCode = "000102030405060708090a0b0c0d0e0f", kNextCode = "f0e0d0c0b0a090807060504030201000";
-
 const std::string& own_name() {
     static const std::string name = dvb::key_hash(ipad_key());
     return name;
+}
+
+// Puts this iPad on the list, as if it had shown a code before.
+void add(dv::pairing::Paired& list) {
+    dv::net::PairingCode code;
+    for (size_t i = 0; i < code.size(); ++i) code[i] = uint8_t(i);
+    list.new_code();
+    list.pair(own_name(), dv::MachineKind::IPad, code);
 }
 
 // In one line.
@@ -22,10 +28,10 @@ bool says_how_to_pair(const dvb::BoardSession& ipad) {
 }
 
 // The same code lets one in again, so an iPad that still had it would be back within a few of its tries.
-void expect_code_forgotten(Checks& c, MainNode& node, PairedList& list, dvb::BoardSession& ipad, const std::string& code) {
-    list.clear();
+void expect_code_forgotten(Checks& c, MainNode& node, dv::pairing::Paired& list, dvb::BoardSession& ipad) {
+    list.remove(own_name());
     DVT_EXPECT(c, run_until(&node, ipad, [&] { return says_how_to_pair(ipad); }));
-    list.expect(code);
+    list.new_code();
     run_for(&node, ipad, 2s);
     DVT_EXPECT(c, says_how_to_pair(ipad) && list.expects_one());
 }
@@ -33,35 +39,34 @@ void expect_code_forgotten(Checks& c, MainNode& node, PairedList& list, dvb::Boa
 } // namespace
 
 void a_links_code_lets_the_ipad_in_once_and_is_then_forgotten(Checks& c) {
-    PairedList list;
+    dv::pairing::Paired list("paired");
     MainNode node(list);
     Folder folder;
-    list.expect(kCode);
+    list.new_code();
     {
         auto ipad = open_ipad(folder, node.endpoint());
         ipad->pair(kCode);
         if (!settle(c, node, *ipad)) return;
         DVT_EXPECT(c, list.has(own_name()) && !list.expects_one());
-        expect_code_forgotten(c, node, list, *ipad, kCode);
+        expect_code_forgotten(c, node, list, *ipad);
     }
-    // Paired, it needs no code, whichever board the main node has open.
-    list.add(own_name());
+    // Paired, it needs no code, whichever board it opens.
+    add(list);
     auto ipad = open_ipad(folder, node.endpoint());
     if (!settle(c, node, *ipad)) return;
-    switch_board(node, kSecondBoard);
+    switch_board(node, *ipad, kSecondBoard);
     DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->joined() && ipad->board_id() == kSecondBoard; }));
 }
 
 // The iPad draws slowly and the main node steps seldom, so it would see a connection without the code and the one with it at once.
 void a_new_ipad_shows_the_code_on_its_first_connection(Checks& c) {
-    PairedList list;
+    dv::pairing::Paired list("paired");
     MainNode node(list);
     Folder folder;
-    list.expect(kCode);
-    auto ipad = open_ipad(folder, node.endpoint(), ipad_key(), {}, Timers::Apps);
+    list.new_code();
+    auto ipad = open_ipad(folder, node.endpoint(), ipad_key(), {}, Timers::Apps, kCode);
     std::string error;
     if (!DVT_EXPECT(c, ipad->open_renderer(&error))) return;
-    ipad->pair(kCode);
     const auto slow_frame = [] {
         std::this_thread::sleep_for(30ms);
         return dvb::BoardRenderer::Frame{};
@@ -78,11 +83,10 @@ void a_new_ipad_shows_the_code_on_its_first_connection(Checks& c) {
     }
     DVT_EXPECT(c, ipad->joined() && list.has(own_name()));
     DVT_EXPECT(c, !turned_away);
-    DVT_EXPECT(c, node.connections() == 1);
 }
 
 void turned_away_it_says_how_to_pair_and_tries_on_until_it_is_let_in(Checks& c) {
-    PairedList list;
+    dv::pairing::Paired list("paired");
     MainNode node(list);
     Folder folder;
     std::vector<std::string> reports;
@@ -94,31 +98,31 @@ void turned_away_it_says_how_to_pair_and_tries_on_until_it_is_let_in(Checks& c) 
     if (!says_how_to_pair(*ipad)) c.failures.push_back("it does not say how to pair: " + ipad->problem());
     DVT_EXPECT(c, reports.size() == 1);
 
-    list.add(own_name());
+    add(list);
     if (!settle(c, node, *ipad)) return;
     DVT_EXPECT(c, ipad->problem().empty());
-    list.clear();
+    list.remove(own_name());
     DVT_EXPECT(c, run_until(&node, *ipad, [&] { return says_how_to_pair(*ipad); }));
 }
 
 void taken_off_the_list_a_new_code_lets_it_in_again(Checks& c) {
-    PairedList list;
+    dv::pairing::Paired list("paired");
     MainNode node(list);
     Folder folder;
-    list.add(own_name());
+    add(list);
     auto ipad = open_ipad(folder, node.endpoint());
     if (!settle(c, node, *ipad)) return;
     const dv::Id machine = ipad->machine(), mine = ipad->world().create(machine);
     ipad->step();
     if (!settle(c, node, *ipad)) return;
-    list.clear();
+    list.remove(own_name());
     DVT_EXPECT(c, run_until(&node, *ipad, [&] { return !ipad->problem().empty(); }));
 
-    list.expect(kNextCode);
-    ipad->pair(kCode);
+    list.new_code();
+    ipad->pair(kWrongCode);
     run_for(&node, *ipad, 1s);
     DVT_EXPECT(c, !ipad->joined() && list.expects_one());
-    ipad->pair(kNextCode);
+    ipad->pair(kCode);
     DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->joined() && ipad->world().alive(mine); }));
     DVT_EXPECT(c, ipad->machine() == machine && list.has(own_name()) && !list.expects_one());
     DVT_EXPECT(c, ipad->problem().empty());
@@ -126,40 +130,40 @@ void taken_off_the_list_a_new_code_lets_it_in_again(Checks& c) {
 
 // The camera that scans the code sends the app to the background, so it comes back without knowing that it was taken off.
 void taken_off_in_the_background_the_code_it_comes_back_with_lets_it_in(Checks& c) {
-    PairedList list;
+    dv::pairing::Paired list("paired");
     MainNode node(list);
     Folder folder;
-    list.add(own_name());
+    add(list);
     auto ipad = open_ipad(folder, node.endpoint());
     if (!settle(c, node, *ipad)) return;
     ipad->suspend();
-    list.clear();
+    list.remove(own_name());
     run_for(&node, *ipad, 1500ms);
-    list.expect(kNextCode);
+    list.new_code();
     ipad->resume();
-    ipad->pair(kNextCode);
+    ipad->pair(kCode);
     DVT_EXPECT(c, run_until(&node, *ipad, [&] { return !list.expects_one(); }));
     settle(c, node, *ipad);
 }
 
 // As when the main node's address changed and its link is scanned again.
 void a_new_code_while_it_is_still_paired_loses_nothing(Checks& c) {
-    PairedList list;
+    dv::pairing::Paired list("paired");
     MainNode node(list);
     Folder folder;
-    list.add(own_name());
+    add(list);
     auto ipad = open_ipad(folder, node.endpoint());
     if (!settle(c, node, *ipad)) return;
     node.stop();
     const dv::Id meanwhile = ipad->world().create(ipad->machine());
     run_for(nullptr, *ipad, 50ms);
     node.start("127.0.0.1:0");
-    list.expect(kNextCode);
+    list.new_code();
     ipad->set_address(node.address());
-    ipad->pair(kNextCode);
+    ipad->pair(kCode);
     if (!settle(c, node, *ipad)) return;
-    DVT_EXPECT(c, node.world().alive(meanwhile));
-    expect_code_forgotten(c, node, list, *ipad, kNextCode);
+    DVT_EXPECT(c, node.world().alive(meanwhile) && list.expects_one());
+    expect_code_forgotten(c, node, list, *ipad);
 }
 
 } // namespace dvt

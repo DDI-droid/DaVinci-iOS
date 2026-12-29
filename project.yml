@@ -118,6 +118,10 @@ targets:
       - path: Tests/UI
       # The native tests' main node, for the app to join.
       - path: Tests/Native/rig.cpp
+      # The main node's own code that hears iPads and keeps the list of boards.
+      - path: Vendor/DaVinci/node/board_list.cpp
+      - path: Vendor/DaVinci/node/cluster.cpp
+      - path: Vendor/DaVinci/node/kept_file.cpp
     dependencies:
       - target: DaVinci
       - target: DaVinciNative
@@ -140,6 +144,10 @@ targets:
     platform: iOS
     sources:
       - path: Tests/Native
+      # The main node's own code that hears iPads and keeps the list of boards.
+      - path: Vendor/DaVinci/node/board_list.cpp
+      - path: Vendor/DaVinci/node/cluster.cpp
+      - path: Vendor/DaVinci/node/kept_file.cpp
       # The scene shaders CI compiles, which the tests' main node writes into the iPad's tree.
       - path: build/shaders
         buildPhase: resources

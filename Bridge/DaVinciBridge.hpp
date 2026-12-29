@@ -59,9 +59,10 @@ struct Frame {
 // The board the app shows; Swift holds it by reference count. Every call is made on the thread that steps it.
 class Board {
 public:
-    // key is this iPad's private key and launch this launch's number; the stack reads the key from identityDir; mainNode is
-    // the main node as "host:port#key".
-    static Board* open(const char* key, uint32_t launch, const char* identityDir, const char* mainNode) SWIFT_RETURNS_RETAINED;
+    // The board of this main node that was opened last, or a new one if it has none. key is this iPad's private key and launch
+    // this launch's number; the stack reads the key from identityDir; mainNode is the main node as "host:port#key", and code
+    // that of its pairing link, empty without one.
+    static Board* open(const char* key, uint32_t launch, const char* identityDir, const char* mainNode, const char* code) SWIFT_RETURNS_RETAINED;
 
     // One step, drawing nothing.
     void step();
@@ -77,16 +78,18 @@ public:
     bool readyToSuspend() const;
     // The link is up and this iPad's tree holds the main node's copy.
     bool joined() const;
-    // This iPad has got the main node's open board; it keeps it when the link drops.
+    // The main node answers, though the board may still load.
+    bool reached() const;
+    // This iPad has got the board; it keeps it when the link drops.
     bool hasBoard() const;
-    // Why the main node is not reached; empty while joined or before the first attempt ends.
+    // Why the main node is not reached or can't open the board; empty while joined or before the first attempt ends.
     std::string problem() const;
     // The main node turned this iPad away: it isn't paired, or no longer is.
     bool notPaired() const;
     // Where the main node is dialed, "host:port", and a new place to find the same main node.
     std::string address() const;
     void setAddress(const char* address);
-    // The code of a pairing link of this main node, which it is shown if it needs one.
+    // Shows the main node the code of its new pairing link; an iPad it lets in without one doesn't use it up.
     void pair(const char* code);
     uint16_t device() const;
     uint64_t entityCount() const;

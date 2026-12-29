@@ -49,26 +49,29 @@ git add Vendor/DaVinci
 - **Pairing.** `davinci-node pair` prints `davinci://join?address=<host:port>&code=<hex>&key=<hex>`, also as a QR code.
   Opening it, or pasting it with the button under "Pair with link…" in the menu at the top left, pins the main node's key;
   a node with another key is refused. The code, good for one iPad, puts this one on the main node's list. The app never
-  saves, shows or logs it, and forgets it once it is in. One pairing covers every board of that main node, which has one
-  open at a time. When the app has not joined after a second, it also looks for the key over Bonjour (`_davinci._udp`, TXT
+  saves, shows or logs it, and forgets it once it is in. One pairing covers every board of that main node, the later ones
+  too. When the app has not reached it after a second, it also looks for the key over Bonjour (`_davinci._udp`, TXT
   `key`) and dials the address it finds, for as long as it runs; only a pairing link changes the address it keeps. A main
   node advertises itself when it runs with `--all-interfaces`. The build setting `DAVINCI_NODE` (the link, or
   `host:port#key`) names a main node for an iPad that is not paired yet.
 - **Turned away.** An iPad that is not on the main node's list, or was taken off it, says in the status to run
   `davinci-node pair` and scan its QR code, and goes on trying. Any new link of the open main node will do. The code is used
-  only if that main node turns the iPad away: the board then comes afresh, without changes the main node never got.
+  up only if that main node had turned the iPad away.
+- **Which board.** The app keeps one connection to the main node, asks it for its boards and opens one; the main node says
+  on which port that board listens, and starts it first if it has to. Until there is a screen with the boards, the app
+  opens the one that was opened last, and makes one if there is none (`BoardSession::open_last`, the one place that a screen
+  replaces). After a lost connection and after the background it asks again, as the board may listen elsewhere by then.
 - **Its tree.** The iPad holds its own machine entity's tree and no other entity. It makes its touch, Pencil, screen and
   view entities once; the main node makes its board entity, names the scene's shaders on it, and draws there what agent
   code asks for.
 - **Agents' systems.** A system or an observer that an agent's code puts into this iPad's tree comes from the main node as
   WebAssembly and runs here, over this tree only, also while the main node is away. None is part of the app. One that
   crashes or runs too long is off, and its author is told.
-- **Nothing of a board is saved here.** Opening the app connects to the main node and gets the board open there; until
+- **Nothing of a board is saved here.** Opening the app connects to the main node and gets the board from it; until
   then there is no board, and the status at the top left says why. While the app is in memory, a dropped connection loses
   nothing: drawing goes on, and every change is sent once when the main node is back, also after a trip to the background.
-  Changes the main node does not have yet are gone when the app is closed, or when the main node has opened another board,
-  which the iPad then shows. On disk there is only `Application Support/DaVinci/Identity/`, out of backups: the key's files
-  as the network stack reads them.
+  Changes the main node does not have yet are gone when the app is closed. On disk there is only
+  `Application Support/DaVinci/Identity/`, out of backups: the key's files as the network stack reads them.
 - **Input.** Touch and the Pencil only: the app adds no way to type. The one place where a keyboard can come up is Apple's
   colour picker, behind the palette's colour wheel, which has number fields. The board view reads every coalesced sample
   (predicted ones marked as preview only), Pencil hover, double-tap and squeeze, and the final values of estimated Pencil

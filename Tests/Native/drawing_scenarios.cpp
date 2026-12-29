@@ -263,7 +263,7 @@ void draws_whichever_board_the_main_node_has_open(Checks& c) {
     } boards[] = {{kFirstBoard, kRed, "first-board"}, {kSecondBoard, kInkBlue, "second-board"}, {kFirstBoard, kRed, "first-board-again"}};
     for (const auto& board : boards) {
         const bool running = ipad->board_id() != 0;
-        if (running) switch_board(node, board.id);
+        if (running) switch_board(node, *ipad, board.id);
         if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return canvas.draw() && ipad->board_id() == board.id; }))) return;
         const dv::Id entity = ready_board(c, node, *ipad);
         if (!entity || !give_scene(c, node)) return;
@@ -497,7 +497,7 @@ void steps_on_without_a_gpu_and_without_a_frame(Checks& c) {
 void a_shader_that_is_still_being_compiled_is_no_problem(Checks& c) {
     MainNode node;
     Folder folder;
-    const std::shared_ptr<dvb::Board> app(dvb::Board::open(ipad_key().c_str(), 1, (folder.path + "/identity").c_str(), node.endpoint().c_str()), dvbRelease);
+    const std::shared_ptr<dvb::Board> app(dvb::Board::open(ipad_key().c_str(), 1, (folder.path + "/identity").c_str(), node.endpoint().c_str(), ""), dvbRelease);
     app->setScreen(float(kWidth), float(kHeight), 1, kRefresh);
     if (!DVT_EXPECT(c, app->openRenderer())) return;
     const auto texture = display_texture(app->gpu(), kWidth, kHeight);
