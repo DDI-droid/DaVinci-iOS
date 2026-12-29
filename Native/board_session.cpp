@@ -102,6 +102,8 @@ void BoardSession::suspend() {
 void BoardSession::resume() {
     if (!suspended_) return;
     stack_->unpause();
+    world_->skip_time();
+    left_at_.reset();
     suspended_ = false;
 }
 
