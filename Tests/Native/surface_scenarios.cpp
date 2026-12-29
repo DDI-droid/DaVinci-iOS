@@ -471,14 +471,17 @@ void decodes_nothing_that_is_out_of_view(Checks& c) {
     NodeDrawing drawing(b.node, b.ipad->board(), kCorner, {kWide, kHigh});
     if (!DVT_EXPECT(c, b.until([&] { return drawing.beginning_wanted(); }))) return;
     const Painting first = many_colours(0), newest = many_colours(90);
+    float most = 0;
+    b.node.world().on_set<dv::PictureState>([&](dv::World&, dv::Id, const dv::PictureState& state) { most = std::max(most, state.pictures_per_second); });
     DVT_EXPECT(c, drawing.put_exact(first, Goes::Anew));
     if (!b.shows("node-picture-in-view", shows_exactly(first))) return;
+    // The iPad counts this picture in its next report, which may come after the frame that shows it.
+    if (!DVT_EXPECT(c, b.until([&] { return most > 0; }))) return;
 
     const dv::ViewState here = look_elsewhere(*b.ipad);
     b.keeps_showing(300ms, [](const Pixels&) { return true; });
     if (!DVT_EXPECT(c, b.until([&] { return told(b, drawing) && told(b, drawing)->pictures_per_second == 0; }))) return;
-    float most = 0;
-    b.node.world().on_set<dv::PictureState>([&](dv::World&, dv::Id, const dv::PictureState& state) { most = std::max(most, state.pictures_per_second); });
+    most = 0;
     int put = 0;
     const auto until = Clock::now() + 2s;
     b.until([&] {
