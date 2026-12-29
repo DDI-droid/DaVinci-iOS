@@ -25,6 +25,8 @@ constexpr std::chrono::milliseconds kWait{100};
 constexpr std::chrono::milliseconds kReportEvery{500};
 // So a video this iPad cannot decode at all does not come over and over.
 constexpr std::chrono::seconds kAskAgain{1};
+// A node ends a video sooner, so one that goes on finds its decoder.
+constexpr std::chrono::seconds kKeepDecoder{3};
 
 } // namespace
 
@@ -59,14 +61,22 @@ private:
         while (watched()) {
             const auto record = consumer_.next(kWait);
             if (record && !follower_.take(record->bytes->bytes())) begin_again();
+            textures_.close_decoder(kKeepDecoder);
         }
+        textures_.close_decoder();
         ended_ = true;
     }
 
-    // Waits until it is; false once the thread is to end.
+    // Waits until it is, without a decoder once that takes long; false once the thread is to end.
     bool watched() {
+        const auto needed = [&] { return watched_ || ending_; };
         std::unique_lock lock(mutex_);
-        changed_.wait(lock, [&] { return watched_ || ending_; });
+        if (!changed_.wait_for(lock, kKeepDecoder, needed)) {
+            lock.unlock();
+            textures_.close_decoder();
+            lock.lock();
+            changed_.wait(lock, needed);
+        }
         return !ending_;
     }
 
