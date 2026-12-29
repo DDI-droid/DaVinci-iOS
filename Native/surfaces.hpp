@@ -25,7 +25,7 @@ public:
 
     // Gives the scene the newest whole pictures for the frame that is drawn next, while the GPU has at most the last one left to do.
     void update(const dv::render::ViewParams& view);
-    // Decodes nothing until the next update, for an app about to be suspended.
+    // Decodes nothing until the next update: no frame shows it, or the app is about to be suspended.
     void rest();
 
 private:
