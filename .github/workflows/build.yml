@@ -87,6 +87,26 @@ jobs:
           path: build/shaders
           if-no-files-found: error
 
+  # Agents' code for an iPad as the main node compiles it, for the tests only: the app gets it from its main node.
+  agent-code:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Clang 18 for WebAssembly
+        run: |
+          sudo apt-get update -qq -o Acquire::Retries=3
+          sudo apt-get install -y -qq clang-18 lld-18 libc++-18-dev-wasm32 libclang-rt-18-dev-wasm32 wasi-libc
+      - name: Compile the code that the core's tests run on an iPad
+        run: bash Vendor/DaVinci/tests/ipad_code/modules.sh build/agent-code
+      - uses: actions/upload-artifact@v7
+        with:
+          name: agent-code
+          path: build/agent-code
+          if-no-files-found: error
+
   ipa:
     needs: core
     runs-on: macos-latest
@@ -139,7 +159,7 @@ jobs:
           path: build/archive.log
 
   tests:
-    needs: [core, shaders]
+    needs: [core, shaders, agent-code]
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -151,6 +171,11 @@ jobs:
         with:
           name: scene-shaders
           path: build/shaders
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: agent-code
+          path: build/agent-code
 
       - uses: ./.github/actions/project
         with:

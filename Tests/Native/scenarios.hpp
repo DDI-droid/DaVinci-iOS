@@ -41,6 +41,9 @@ void input_waits_for_the_view_and_carries_the_step_on_screen(Checks& c);
 void pointers_are_never_reused_across_launches(Checks& c);
 void a_key_is_read_back_and_named_by_its_hash(Checks& c);
 
+void an_agents_system_from_the_main_node_moves_something_here(Checks& c);
+void an_agents_system_that_is_taken_away_stops_here(Checks& c);
+
 void a_links_code_lets_the_ipad_in_once_and_is_then_forgotten(Checks& c);
 void a_new_ipad_shows_the_code_on_its_first_connection(Checks& c);
 void turned_away_it_says_how_to_pair_and_tries_on_until_it_is_let_in(Checks& c);
