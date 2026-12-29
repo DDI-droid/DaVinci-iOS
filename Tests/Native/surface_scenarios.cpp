@@ -119,16 +119,19 @@ struct OpenBoard {
             return shows_exactly(p)(px);
         });
     }
-    // Whether every frame of this time shows it.
+    // Whether every frame of this time shows it; a step that finds the GPU busy draws none, and the display keeps the one before.
     template <class Shows> bool keeps_showing(Clock::duration time, Shows what) {
         bool always = true;
+        int frames = 0;
         const auto end = Clock::now() + time;
         run_until(&node, *ipad, [&] {
-            const auto frame = display->step();
-            always = always && frame && what(*frame);
+            if (const auto frame = display->step()) {
+                ++frames;
+                always = always && what(*frame);
+            }
             return Clock::now() >= end;
         });
-        return always;
+        return always && frames > 0;
     }
     // Steps without a frame, as when the app draws late.
     void steps_unseen(Clock::duration time) {
