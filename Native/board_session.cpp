@@ -4,6 +4,7 @@
 #include <time.h>
 
 #include <cstring>
+#include <type_traits>
 #include <utility>
 
 #include "davinci/net/limits.hpp"
@@ -294,11 +295,14 @@ void BoardSession::use_tool(const Tool& tool) {
 void BoardSession::write_tool() {
     if (!tool_ || !parts_.view || !world_->alive(parts_.view)) return;
     std::visit([&](const auto& tool) {
+        using Kind = std::decay_t<decltype(tool)>;
         dv::Id entity;
         for (dv::Handle kid : world_->kids(parts_.view))
-            if (world_->has<std::decay_t<decltype(tool)>>(kid)) entity = kid.id;
+            if (world_->has<Kind>(kid)) entity = kid.id;
+        // The palette has no settings for its lasso, so what code changed on this one stays.
+        const bool as_it_is = entity && std::is_same_v<Kind, dv::input::Lasso>;
         if (!entity) entity = world_->create(parts_.view);
-        put(entity, tool);
+        if (!as_it_is) put(entity, tool);
         put(parts_.view, dv::input::ActiveTool{entity});
     }, *tool_);
 }
