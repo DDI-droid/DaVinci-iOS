@@ -103,8 +103,17 @@ void BoardSession::open_board(uint64_t board) {
 
 // Once a connection is lost the board may listen elsewhere, or not at all.
 void BoardSession::follow_connection() {
-    const bool lost = std::exchange(was_joined_, joined()) && !was_joined_;
-    if (answered_ && (lost || (!was_joined_ && !cluster_->connected()))) ask_cluster();
+    const bool was = std::exchange(was_joined_, joined());
+    if (was_joined_ && !was) know_hosts();
+    if (answered_ && !was_joined_ && (was || !cluster_->connected())) ask_cluster();
+}
+
+// The cluster answers at every host of the main node that this iPad's tree names, such as Tailscale's.
+void BoardSession::know_hosts() {
+    const dv::Id end = dv::machines::end_to(*world_, machine(), dv::kMainMachine);
+    if (!end) return;
+    const std::string port = address_.substr(address_.rfind(':'));
+    for (const std::string& at : dv::machines::endpoints(*world_->get<dv::Connection>(end))) cluster_->set_address(at.substr(0, at.rfind(':')) + port);
 }
 
 // Until the main node gives this iPad its machine entity, its world is device kLocalDevice and makes nothing.
@@ -191,8 +200,8 @@ std::optional<dv::render::RenderResult> BoardSession::step(const NextFrame& next
     next_frame_ = next_frame;
     world_->step();
     next_frame_ = {};
-    // Its save is another one by now. One met before the cluster has answered is another board at the old address.
-    if (sync_->other_board() && answered_) {
+    // Its save is another one by now. A board met before the cluster has said where this one listens is another one at its old port.
+    if (connected() && answered_ && refused_.empty() && sync_->other_board()) {
         close();
         open();
     }

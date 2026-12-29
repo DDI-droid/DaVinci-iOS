@@ -139,6 +139,7 @@ private:
     void dial_board(uint16_t port);
     void open_last(const std::vector<dv::net::BoardInfo>& boards);
     void follow_connection();
+    void know_hosts();
     void open();
     void close();
     void open_link();
