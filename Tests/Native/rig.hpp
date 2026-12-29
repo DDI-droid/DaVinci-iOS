@@ -124,6 +124,8 @@ dv::Id ready_board(Checks& c, MainNode& node, dvb::BoardSession& ipad);
 void switch_board(MainNode& node, uint64_t board);
 
 std::vector<dv::Id> strokes_of(dv::World& w);
+// The stroke is finished, and its outline is here with it.
+bool holds_finished(dv::World& w, dv::Id stroke);
 
 dv::input::Input touch(dv::input::Phase phase, uint32_t pointer, float x, float y, uint64_t time_ns, float pressure = -1);
 // A Pencil contact drawn from one screen point to another: down with the first samples, then the rest and the lift.

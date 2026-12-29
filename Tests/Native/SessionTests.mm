@@ -115,6 +115,14 @@
     [self runScenario:dvt::an_agents_system_that_is_taken_away_stops_here];
 }
 
+- (void)testWhatAnAgentsSystemMovesGoesOnFromWhereItWasWhenTheAppIsBack {
+    [self runScenario:dvt::what_an_agents_system_moves_goes_on_from_where_it_was_when_the_app_is_back];
+}
+
+- (void)testLeavingWaitsOnlyForWhatWasChangedBefore {
+    [self runScenario:dvt::leaving_waits_only_for_what_was_changed_before];
+}
+
 - (void)testALinksCodeLetsTheIPadInOnceAndIsThenForgotten {
     [self runScenario:dvt::a_links_code_lets_the_ipad_in_once_and_is_then_forgotten];
 }

@@ -123,12 +123,6 @@ bool hears(MainNode& node, dvb::BoardSession& ipad, const std::vector<dv::Id>& h
     return heard == expected;
 }
 
-// The stroke is finished, and its outline is here with it.
-bool holds_finished(dv::World& w, dv::Id stroke) {
-    const dv::ink::Stroke* s = w.alive(stroke) ? w.get<dv::ink::Stroke>(stroke) : nullptr;
-    return s && s->complete && !w.has<dv::ink::Unfinished>(stroke) && w.payloads().get(s->outline);
-}
-
 // Drawn through the router on this iPad, the stroke is on the main node while it is drawn, then finished there.
 void draws_a_stroke_the_main_node_gets(Checks& c, MainNode& node, dvb::BoardSession& ipad, dv::Id board) {
     const PencilLine line{{450, 400}, {550, 440}};
