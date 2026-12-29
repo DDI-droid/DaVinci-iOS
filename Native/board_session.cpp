@@ -19,6 +19,9 @@ namespace {
 // iPadOS tells an app nothing when its person refused it the local network: the main node just never answers.
 constexpr const char* kLocalNetwork = "If it is running, allow DaVinci in Settings › Privacy & Security › Local Network.";
 
+// The first board of a cluster, as Freeform names one that has no name yet.
+constexpr const char* kUnnamed = "Untitled";
+
 constexpr const char* kNotPaired = "not paired · run davinci-node pair on the main node, then scan its QR code";
 
 // The clock of UIKit's touch timestamps: time since boot, not counting sleep.
@@ -83,7 +86,9 @@ void BoardSession::dial_board(uint16_t port) {
 
 // Until a screen shows the cluster's boards and calls open_board: the one opened last, or a new one if there is none.
 void BoardSession::open_last(const std::vector<dv::net::BoardInfo>& boards) {
-    if (!boards.empty()) open_board(boards.front().id);
+    const auto last = std::max_element(boards.begin(), boards.end(), [](const auto& a, const auto& b) { return a.opened_ms < b.opened_ms; });
+    if (last == boards.end()) cluster_->make(kUnnamed);
+    else open_board(last->id);
 }
 
 void BoardSession::open_board(uint64_t board) {
@@ -98,7 +103,8 @@ void BoardSession::open_board(uint64_t board) {
 
 // Once a connection is lost the board may listen elsewhere, or not at all.
 void BoardSession::follow_connection() {
-    was_joined_ = joined();
+    const bool lost = std::exchange(was_joined_, joined()) && !was_joined_;
+    if (answered_ && (lost || (!was_joined_ && !cluster_->connected()))) ask_cluster();
 }
 
 // Until the main node gives this iPad its machine entity, its world is device kLocalDevice and makes nothing.
@@ -165,6 +171,7 @@ void BoardSession::resume() {
     world_->skip_time();
     left_at_.reset();
     suspended_ = false;
+    if (answered_) ask_cluster();
 }
 
 void BoardSession::set_address(const std::string& address) {
@@ -221,6 +228,7 @@ std::string BoardSession::problem() const {
     if (!cluster_->connected()) return cannot_reach(address_, cluster_->problem(), cluster_->heard());
     // Until the main node has answered, the board loads.
     if (!answered_) return {};
+    if (!refused_.empty()) return refused_;
     const auto link = stack_->link_stats(network_->main_link());
     return link ? cannot_reach(board_at_.substr(0, board_at_.find('#')), link->last_failure, link->packets_received != 0) : std::string();
 }
