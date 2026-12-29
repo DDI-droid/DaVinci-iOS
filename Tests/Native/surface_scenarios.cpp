@@ -537,7 +537,7 @@ void a_frame_never_waits_for_the_picture_that_is_decoded(Checks& c) {
     std::fprintf(stderr, "session report: the first picture took %.1f ms and the last %.1f ms, while %zu calls asked for the newest, the longest for %.2f ms; %d of %zu pictures were waited for\n",
                  pictures.front().ms(), pictures.back().ms(), asked.size(), std::ranges::max_element(asked, {}, &Span::ms)->ms(), int(waited), pictures.size());
     DVT_EXPECT(c, !waited_for(pictures.front()));
-    DVT_EXPECT(c, waited < kHdPictures / 2);
+    DVT_EXPECT(c, waited < kHdPictures / 4);
 }
 
 // What a video of 720p costs the steps beside it: no wait for its pictures, and little work of their own.
@@ -555,20 +555,24 @@ void a_step_does_not_wait_for_a_nodes_video(Checks& c) {
         DVT_EXPECT(c, drawing.put_video(painting, picture, &picture == &video.front() ? Goes::Anew : Goes::On));
     }
     const uint64_t newest = b.node.world().step_number();
+    // Counted from the first that shows one, as compiling the shader for it can take CI's simulator 8 s.
     int steps = 0;
     double longest = 0;
+    const auto latest = Clock::now() + kPatience;
     do {
         std::this_thread::sleep_for(400ms);
         const auto from = Clock::now();
         b.ipad->step([&] { return b.display->frame(); });
         longest = std::max(longest, std::chrono::duration<double, std::milli>(Clock::now() - from).count());
-    } while (++steps < kHdPictures / 2 && shown_step(b, drawing) != newest);
+        steps += shown_step(b, drawing) != 0;
+    } while (shown_step(b, drawing) != newest && steps < kHdPictures / 2 && Clock::now() < latest);
     DVT_EXPECT(c, shown_step(b, drawing) == newest);
     if (!DVT_EXPECT(c, b.until([&] { return told(b, drawing) && told(b, drawing)->video_ms > 0; }))) return;
     const double all_of_them = kHdPictures * double(told(b, drawing)->video_ms);
     std::fprintf(stderr, "session report: %d pictures of a video took %.1f ms to decode, and step %d showed the last; the longest step took %.2f ms\n", kHdPictures, all_of_them,
                  steps, longest);
-    DVT_EXPECT(c, longest < all_of_them / 2);
+    // CI's simulator alone has held one step for 100 ms, with a still board and no video.
+    DVT_EXPECT(c, longest < std::min(all_of_them / 2, 30 * kFrame * 1000));
 
     // The steps of one second at the display's rate: all their time, which is mostly the wait for the GPU, and the thread's own.
     struct Times {
@@ -603,6 +607,7 @@ void a_step_does_not_wait_for_a_nodes_video(Checks& c) {
     std::fprintf(stderr, "session report: a step takes %.2f ms (95%%: %.2f, its own %.2f, %d frames) beside a still board, %.2f ms (95%%: %.2f, its own %.2f, %d frames) beside a 720p video at 60 a second, whose pictures take %.2f ms each\n",
                  still.median, still.late, still.own, still.drawn, playing.median, playing.late, playing.own, playing.drawn, decoding);
     DVT_EXPECT(c, playing.own < still.own + 1);
+    DVT_EXPECT(c, playing.late < 4 * kFrame * 1000);
 }
 
 } // namespace dvt
