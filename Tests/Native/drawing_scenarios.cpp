@@ -1,8 +1,11 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <iterator>
 #include <numbers>
 #include <optional>
+#include <string>
+#include <vector>
 
 #include "davinci/lib/ink.hpp"
 #include "davinci/lib/lasso.hpp"
@@ -403,6 +406,29 @@ void steps_at_once_while_the_gpu_is_far_from_done(Checks& c) {
     // A step that waits for the GPU takes 4 ms or more.
     const auto took = Clock::now() - began;
     DVT_EXPECT(c, took < steps * std::chrono::milliseconds(4));
+}
+
+void asks_for_its_whole_scene_in_one_frame(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_at_canvas_size(folder, node.endpoint());
+    Canvas canvas(c, *ipad);
+    if (!ready_board(c, node, *ipad) || !give_scene(c, node)) return;
+    dv::World& w = ipad->world();
+    const auto named = [&] { return w.get<SceneShaders>(ipad->board()); };
+    if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return named() != nullptr; }))) return;
+    std::vector<dv::Hash128> asked;
+    const auto ask = w.payloads().ask_peers;
+    w.payloads().ask_peers = [&](dv::Hash128 h) {
+        asked.push_back(h);
+        ask(h);
+    };
+    canvas.draw();
+    w.payloads().ask_peers = ask;
+    std::vector<dv::Hash128> scene{named()->cull, named()->draw};
+    std::ranges::copy(named()->msl, std::back_inserter(scene));
+    const auto missed = std::ranges::count_if(scene, [&](dv::Hash128 h) { return h && !w.payloads().get(h) && std::ranges::find(asked, h) == asked.end(); });
+    if (missed) c.failures.push_back("the frame left out " + std::to_string(missed) + " of the scene's payloads");
 }
 
 void draws_last_in_a_step_when_its_changes_are_sent(Checks& c) {

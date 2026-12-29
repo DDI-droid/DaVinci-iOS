@@ -187,6 +187,10 @@
     [self runScenario:dvt::steps_at_once_while_the_gpu_is_far_from_done];
 }
 
+- (void)testAsksForItsWholeSceneInOneFrame {
+    [self runScenario:dvt::asks_for_its_whole_scene_in_one_frame];
+}
+
 - (void)testDrawsLastInAStepWhenItsChangesAreSent {
     [self runScenario:dvt::draws_last_in_a_step_when_its_changes_are_sent];
 }
