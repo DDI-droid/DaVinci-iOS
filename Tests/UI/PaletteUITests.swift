@@ -167,7 +167,7 @@ final class PaletteUITests: XCTestCase {
 
     private func showPalette(_ app: XCUIApplication) throws {
         try touch(status("joined", in: app), "the status")
-        try touch(app.buttons["Pens and erasers"].firstMatch, "the menu's pens")
+        try touch(app.buttons["Tools"].firstMatch, "the menu's tools")
         try wait(for: app.buttons["Object Eraser"].firstMatch, "exists == true", "the palette")
     }
 

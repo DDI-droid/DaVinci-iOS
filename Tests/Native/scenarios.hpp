@@ -18,12 +18,14 @@ using Scenario = void (*)(Checks&);
 
 void joins_as_an_ipad_with_its_commit(Checks& c);
 void a_relaunch_with_the_same_key_is_the_same_machine(Checks& c);
+void a_relaunch_starts_with_nothing_selected(Checks& c);
 void makes_its_parts_once_under_its_machine_entity(Checks& c);
 void a_tap_reaches_the_main_node_once_and_only_from_an_entity_wired_to_it(Checks& c);
 void a_wired_tap_still_arrives_once_after_the_background_and_on_another_board(Checks& c);
 void a_pencil_stroke_over_an_image_reaches_the_main_node_live_and_finished(Checks& c);
 void a_pencil_stroke_on_the_empty_board_reaches_the_main_node_live_and_finished(Checks& c);
 void the_palettes_tool_is_used_and_kept_once(Checks& c);
+void a_lasso_picked_again_looks_as_code_made_it(Checks& c);
 void erasers_erase_on_the_board(Checks& c);
 void two_fingers_pan_and_zoom_the_view(Checks& c);
 void ink_text_and_an_image_from_the_main_node_arrive(Checks& c);

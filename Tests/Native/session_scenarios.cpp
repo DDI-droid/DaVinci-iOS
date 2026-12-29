@@ -207,6 +207,28 @@ void a_relaunch_with_the_same_key_is_the_same_machine(Checks& c) {
     DVT_EXPECT(c, another->machine() != machine);
 }
 
+void a_relaunch_starts_with_nothing_selected(Checks& c) {
+    MainNode node;
+    Folder folder;
+    dv::Id line;
+    const auto selected = [](dv::World& w) { return w.query<const dv::input::Selected>().count(); };
+    {
+        auto ipad = open_ipad(folder, node.endpoint());
+        const dv::Id board = ready_board(c, node, *ipad);
+        if (!board) return;
+        line = dv::ink::create(node.world(), pen_line(40), dv::ink::Brush{}, {}, dv::Placement{}, board);
+        if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->world().alive(line); }))) return;
+        ipad->world().set(line, dv::input::Selected{ipad->view_entity()});
+        if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return selected(node.world()) == 1; }))) return;
+    }
+    auto ipad = open_ipad(folder, node.endpoint());
+    if (!ready_board(c, node, *ipad)) return;
+    run_for(&node, *ipad, 200ms);
+    DVT_EXPECT(c, ipad->world().alive(line));
+    DVT_EXPECT(c, selected(ipad->world()) == 0);
+    DVT_EXPECT(c, selected(node.world()) == 0);
+}
+
 void makes_its_parts_once_under_its_machine_entity(Checks& c) {
     MainNode node;
     dv::World& w = node.world();
@@ -345,6 +367,33 @@ void the_palettes_tool_is_used_and_kept_once(Checks& c) {
         if (!DVT_EXPECT(c, drawn.size() == 1)) return;
         const dv::ink::Brush& brush = ipad->world().get<dv::ink::Stroke>(drawn.front())->brush;
         DVT_EXPECT(c, brush.size == red.size && brush.color.x == 1 && brush.color.w == 0.5f);
+        settle(c, node, *ipad);
+    }
+}
+
+void a_lasso_picked_again_looks_as_code_made_it(Checks& c) {
+    MainNode node;
+    Folder folder;
+    dv::input::Lasso look;
+    look.color = {1, 0.5f, 0, 1};
+    look.margin = 30;
+    for (int launch = 0; launch < 2; ++launch) {
+        auto ipad = open_ipad(folder, node.endpoint());
+        ipad->use_tool(dv::input::Lasso{});
+        if (!ready_board(c, node, *ipad)) return;
+        const auto lassos = children_with<dv::input::Lasso>(ipad->world(), ipad->view_entity());
+        if (!DVT_EXPECT(c, lassos.size() == 1)) return;
+        const auto looks_so = [&](dv::World& w) {
+            const dv::input::Lasso* lasso = w.alive(lassos.front()) ? w.get<dv::input::Lasso>(lassos.front()) : nullptr;
+            return lasso && lasso->color.y == look.color.y && lasso->margin == look.margin;
+        };
+        if (!launch) node.world().set(lassos.front(), look);
+        if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return looks_so(ipad->world()); }))) return;
+        ipad->use_tool(dv::ink_input::InkTool{});
+        run_for(&node, *ipad, 50ms);
+        ipad->use_tool(dv::input::Lasso{});
+        run_for(&node, *ipad, 100ms);
+        DVT_EXPECT(c, looks_so(ipad->world()) && looks_so(node.world()));
         settle(c, node, *ipad);
     }
 }
