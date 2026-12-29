@@ -137,6 +137,7 @@ struct SurfaceTextures::Impl {
     // What the GPU reads until it is done with the buffer.
     std::vector<Kept<CVMetalTextureRef>> reads;
     std::optional<Clock::time_point> video_came;
+    Clock::time_point last_video;
 
     std::mutex mutex;
     // The last is what the frame before showed, which the GPU may still be drawing.
@@ -286,10 +287,13 @@ bool SurfaceTextures::draw(const Surface& s, std::span<const Square> squares) {
 
 bool SurfaceTextures::draw(const Surface& s, const Video& video) {
     Impl& m = *impl_;
+    // One that builds on others lacks them once the decoder was closed, which is no failure.
+    if (video.after && !m.decoder.is_open()) return false;
     if (!m.video_came) m.video_came = Clock::now();
     @autoreleasepool {
         const Kept<CVPixelBufferRef> decoded = m.decoder.decode(video);
         const bool drawn = decoded && m.draw_video(s, video.squares, decoded.get());
+        m.last_video = Clock::now();
         const std::lock_guard lock(m.mutex);
         m.work.failed = !drawn;
         return drawn;
@@ -318,6 +322,10 @@ bool SurfaceTextures::show(const Head& head) {
         m.work.video_ms += std::chrono::duration<double, std::milli>(Clock::now() - *came).count();
     }
     return true;
+}
+
+void SurfaceTextures::close_decoder(Clock::duration idle) {
+    if (Clock::now() - impl_->last_video >= idle) impl_->decoder.close();
 }
 
 std::optional<SurfaceTextures::Shown> SurfaceTextures::take() {

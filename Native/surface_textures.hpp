@@ -1,4 +1,5 @@
 #pragma once
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <span>
@@ -23,6 +24,8 @@ public:
     bool draw(const dv::surface::Surface& s, std::span<const dv::surface::Square> squares) override;
     bool draw(const dv::surface::Surface& s, const dv::surface::Video& video) override;
     bool show(const dv::surface::Head& head) override;
+    // Closes the video's decoder if it decoded nothing for this long.
+    void close_decoder(std::chrono::steady_clock::duration idle = {});
 
     struct Shown {
         // An id<MTLTexture>, which stays until the next one is taken.
