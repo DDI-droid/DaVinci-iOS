@@ -9,6 +9,7 @@
 #include <mutex>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include "video_decoder.hpp"
 
@@ -150,7 +151,7 @@ void Surfaces::rest() {
     for (const auto& [id, shown] : shown_) shown.feed->watch(false);
 }
 
-// Written only when it differs, so a still picture sends nothing.
+// Written only when it differs, so a still picture sends nothing, and removed once this iPad draws the entity itself.
 void Surfaces::report() {
     const auto now = Clock::now();
     if (now - reported_ < kReportEvery) return;
@@ -171,6 +172,11 @@ void Surfaces::report() {
         const dv::PictureState* had = w_.get<dv::PictureState>(id);
         if (!had || std::memcmp(had, &state, sizeof(state)) != 0) w_.set(id, state);
     }
+    std::vector<dv::Id> stale;
+    w_.query<const dv::PictureState>().each([&](dv::Id id, const dv::PictureState&) {
+        if (!drawn_elsewhere(id)) stale.push_back(id);
+    });
+    for (dv::Id id : stale) w_.remove<dv::PictureState>(id);
 }
 
 } // namespace dvb
