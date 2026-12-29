@@ -16,6 +16,7 @@ enum BoardTool: Equatable {
     case pen(Pen)
     case entityEraser
     case strokeEraser(radius: Float)
+    case lasso
 
     /// A marker's ink lets what is under it show through, as PencilKit draws it.
     static let markerOpacity: Float = 0.5
@@ -42,6 +43,7 @@ enum BoardTool: Equatable {
         case .pen(let pen): board.usePen(pen.size, pen.thinning, pen.red, pen.green, pen.blue, pen.opacity)
         case .entityEraser: board.useEntityEraser()
         case .strokeEraser(let radius): board.useStrokeEraser(radius)
+        case .lasso: break
         }
     }
 }

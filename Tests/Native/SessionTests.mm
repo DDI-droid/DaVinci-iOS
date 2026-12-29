@@ -187,6 +187,10 @@
     [self runScenario:dvt::draws_a_line_of_one_finger_that_stays];
 }
 
+- (void)testDrawsTheLassosLoopAndTheFrameAroundWhatItPicks {
+    [self runScenario:dvt::draws_the_lassos_loop_and_the_frame_around_what_it_picks];
+}
+
 - (void)testDrawsVividColoursAsPicked {
     [self runScenario:dvt::draws_vivid_colours_as_picked];
 }

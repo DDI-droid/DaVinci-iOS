@@ -5,13 +5,14 @@ import XCTest
 
 @MainActor
 final class PaletteTests: XCTestCase {
-    func testThePaletteOffersThreeInksWithAChoiceOfColourAndTheEraser() throws {
+    func testThePaletteOffersThreeInksWithAChoiceOfColourTheEraserAndTheLasso() throws {
         let items = Palette(view: BoardView(frame: .zero)) { _ in }.picker.toolItems
         let inks = items.compactMap { $0 as? PKToolPickerInkingItem }
         XCTAssertEqual(inks.map { $0.inkingTool.inkType }, [.pen, .monoline, .marker])
         XCTAssertTrue(inks.allSatisfy { $0.allowsColorSelection })
-        XCTAssertEqual(items.count, 4)
-        XCTAssertEqual((items.last as? PKToolPickerEraserItem)?.eraserTool.eraserType, .vector)
+        XCTAssertEqual(items.count, 5)
+        XCTAssertEqual(items.compactMap { ($0 as? PKToolPickerEraserItem)?.eraserTool.eraserType }, [.vector])
+        XCTAssertTrue(items.last is PKToolPickerLassoItem)
     }
 
     func testEachToolReachesTheCoreAsItsBrush() throws {
@@ -69,10 +70,10 @@ final class PaletteTests: XCTestCase {
         XCTAssertEqual(pen.blue, -0.1501, accuracy: 0.001)
     }
 
-    func testTheObjectEraserErasesEntitiesAndThePixelEraserCutsStrokes() {
+    func testTheObjectEraserErasesEntitiesThePixelEraserCutsStrokesAndTheLassoCircles() {
         XCTAssertEqual(BoardTool(PKEraserTool(.vector)), .entityEraser)
         XCTAssertEqual(BoardTool(PKEraserTool(.bitmap, width: 20)), .strokeEraser(radius: 10))
-        XCTAssertNil(BoardTool(PKLassoTool()))
+        XCTAssertEqual(BoardTool(PKLassoTool()), .lasso)
     }
 
     func testThePaletteShowsWhenTheBoardOpensAndHidesWhenItIsTouched() throws {

@@ -9,6 +9,7 @@
 #include "davinci/lib/board.hpp"
 #include "davinci/lib/ink_interact.hpp"
 #include "davinci/lib/interact.hpp"
+#include "davinci/lib/lasso.hpp"
 #include "davinci/lib/machines.hpp"
 #include "davinci/lib/tree_sync.hpp"
 #include "davinci/lib/wires.hpp"
@@ -97,7 +98,7 @@ public:
     const dv::input::RouterSettings& input_settings() const { return settings_.input; }
     void set_input_settings(const dv::input::RouterSettings& s);
     // The Pencil's tool from now on: the ready-made tool entity of its kind, a child of this iPad's view, active on that view.
-    using Tool = std::variant<dv::ink_input::InkTool, dv::input::ObjectEraser, dv::ink_input::PartialEraser>;
+    using Tool = std::variant<dv::ink_input::InkTool, dv::input::ObjectEraser, dv::ink_input::PartialEraser, dv::input::Lasso>;
     void use_tool(const Tool& tool);
     const std::optional<Tool>& tool() const { return tool_; }
     // Nanoseconds since the session opened, from the platform's uptime clock in seconds (UIKit's event clock).

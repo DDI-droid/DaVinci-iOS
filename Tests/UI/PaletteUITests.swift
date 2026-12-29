@@ -87,6 +87,41 @@ final class PaletteUITests: XCTestCase {
         XCTAssertTrue(node.strokes.allSatisfy { isClose($0.map(\.doubleValue), to: [0.99, 0.19, 0.26]) }, "\(node.strokes)")
     }
 
+    /// The simulator has no Pencil, and iPadOS lets a finger draw there.
+    func testALineCircledWithTheLassoFollowsTheFingerAlsoOnTheMainNode() throws {
+        let node = LiveMainNode()
+        defer { node.stop() }
+        let app = try openPalette()
+        try pair(app, with: node)
+        let board = app.frame.size
+        let at = { (x: Double, y: Double) in app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        at(0.35, 0.3).press(forDuration: 0.05, thenDragTo: at(0.65, 0.3))
+        try wait("the line on the main node") { node.places.count == 1 }
+        let start = try XCTUnwrap(node.places.first).cgPointValue
+
+        try showPalette(app)
+        let lasso = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'lasso'")).firstMatch
+        try touch(lasso, "the lasso") { node.pen.isEmpty }
+        try keepPicture("palette-lasso")
+        let loop = (0...48).map { step in
+            let turn = 2 * Double.pi * Double(step) / 48
+            return NSValue(cgPoint: CGPoint(x: board.width * (0.5 + 0.3 * cos(turn)), y: board.height * (0.3 + 0.08 * sin(turn))))
+        }
+        XCTAssertTrue(drawWithOneFinger(loop))
+        try wait("what the loop goes around") { node.selected == 1 }
+
+        at(0.5, 0.3).press(forDuration: 0.05, thenDragTo: at(0.6, 0.5))
+        try wait("the line in its new place") {
+            guard let now = node.places.first?.cgPointValue else { return false }
+            return hypot(now.x - start.x - 0.1 * board.width, now.y - start.y - 0.2 * board.height) < 1
+        }
+        XCTAssertEqual(node.places.count, 1)
+
+        try showPalette(app)
+        try touch(app.buttons["Pen"].firstMatch, "the pen") { !node.pen.isEmpty }
+        try wait("the end of the selection") { node.selected == 0 }
+    }
+
     /// The board's background comes from the main node, so only the app's own drawing can bring it to the screen.
     func testTheAppDrawsTheBoardOnceItHasJoined() throws {
         let node = LiveMainNode()
@@ -128,6 +163,34 @@ final class PaletteUITests: XCTestCase {
         try wait(for: paste, "exists == true AND isEnabled == true", "the paste button")
         paste.tap()
         try wait(for: status("joined", in: app), "exists == true", "the main node's board")
+    }
+
+    private func showPalette(_ app: XCUIApplication) throws {
+        try touch(status("joined", in: app), "the status")
+        try touch(app.buttons["Pens and erasers"].firstMatch, "the menu's pens")
+        try wait(for: app.buttons["Object Eraser"].firstMatch, "exists == true", "the palette")
+    }
+
+    /// The first touch may choose nothing.
+    private func touch(_ tool: XCUIElement, _ name: String, until isChosen: @escaping () -> Bool) throws {
+        let deadline = Date().addingTimeInterval(30)
+        repeat {
+            try touch(tool, name)
+            if comes(isChosen, within: 5) { return }
+        } while Date() < deadline
+        try keepPicture("failed-\(type(of: self))")
+        XCTFail("\(name) was never chosen: \(XCUIApplication().debugDescription)")
+    }
+
+    private func wait(_ what: String, until isThere: @escaping () -> Bool) throws {
+        if comes(isThere, within: 30) { return }
+        try keepPicture("failed-\(type(of: self))")
+        XCTFail("never came: \(what)")
+    }
+
+    private func comes(_ isThere: @escaping () -> Bool, within seconds: TimeInterval) -> Bool {
+        let came = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in isThere() }, object: nil)
+        return XCTWaiter.wait(for: [came], timeout: seconds) == .completed
     }
 
     /// The first touch may choose nothing. The cell of a chosen colour is selected.
