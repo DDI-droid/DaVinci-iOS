@@ -149,8 +149,8 @@ void Surfaces::update(const ViewParams& view) {
         const dv::WorldPlacement* at = wired ? scene_.drawn_at(id) : nullptr;
         shown.feed->watch(at && in_view(view, *at, w_.has<dv::Bounds>(id)));
         if (wired) show_newest(id, shown);
-        // The picture goes with its wire, but one that this iPad draws itself again keeps it until the scene no longer needs it.
-        else if (drawn_elsewhere(id)) scene_.drop_picture(id);
+        // The picture goes with its wire, though not before the scene has the entity's own look.
+        else if (drawn_elsewhere(id)) scene_.let_picture_go(id);
         if (!wired && !scene_.picture(id)) shown.feed->end();
         if (!shown.feed->ended()) {
             ++it;
