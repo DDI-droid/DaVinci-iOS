@@ -229,7 +229,7 @@ void shows_no_board_until_its_main_node_is_there(Checks& c) {
     auto ipad = open_at_canvas_size(folder, endpoint);
     Canvas canvas(c, *ipad);
     if (!DVT_EXPECT(c, run_until(nullptr, *ipad, [&] { return !ipad->problem().empty(); }))) return;
-    DVT_EXPECT(c, ipad->problem().find("cannot reach the main node at " + address) != std::string::npos);
+    DVT_EXPECT(c, ipad->problem().starts_with("The cluster can't be reached from here."));
     DVT_EXPECT(c, !ipad->joined() && ipad->board_id() == 0);
     const PencilLine ignored{{kWidth / 2.0f - 200, kHeight / 2.0f}, {kWidth / 2.0f + 200, kHeight / 2.0f}};
     ignored.begin(*ipad);

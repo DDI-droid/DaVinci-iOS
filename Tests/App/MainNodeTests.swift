@@ -41,8 +41,10 @@ final class MainNodeTests: XCTestCase {
         let saved = SavedMainNode(service: "com.ddidroid.davinci.device.node-tests")
         defer { try? saved.keychain.removeAll() }
         XCTAssertNil(try saved.load())
-        let node = try XCTUnwrap(MainNode(address: "node.local:7700", key: key))
-        try saved.save(node)
-        XCTAssertEqual(try saved.load(), node)
+        for addresses in ["node.local:7700", "192.168.1.7:7700,[2001:db8::7]:7700,203.0.113.7:7702"] {
+            let node = try XCTUnwrap(MainNode(address: addresses, key: key))
+            try saved.save(node)
+            XCTAssertEqual(try saved.load(), node)
+        }
     }
 }

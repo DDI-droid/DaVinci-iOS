@@ -100,7 +100,7 @@ MainNode::MainNode(dv::pairing::Paired& paired) : key_(dvb::make_key()), paired_
 void MainNode::start(const std::string& listen, uint64_t board) {
     dvb::write_identity(key_, folder_.path + "/identity", identity_);
     if (!list_.read()) print("the main node cannot read its list of boards");
-    cluster_ = std::make_unique<dv::node_process::Cluster>(identity_, listen, paired_, [this](dv::net::LinkId from, const dv::net::Ask& ask) { answer(from, ask); });
+    cluster_ = std::make_unique<dv::node_process::Cluster>(identity_, std::vector{listen}, paired_, [this](dv::net::LinkId from, const dv::net::Ask& ask) { answer(from, ask); });
     if (!cluster_->stack().error().empty()) print("the main node: " + cluster_->stack().error());
     if (board) open(board);
 }
@@ -109,6 +109,7 @@ void MainNode::stop() {
     boards_.clear();
     cluster_.reset();
     waits_.reset();
+    named_.clear();
 }
 
 void MainNode::step() {
@@ -134,8 +135,23 @@ void MainNode::open(uint64_t id) {
     opened_ = id;
 }
 
+void MainNode::look_where() {
+    std::vector<std::string> now{address()};
+    now.insert(now.end(), also_at.begin(), also_at.end());
+    now.push_back(outside);
+    if (std::exchange(named_, now) != now) cluster_->tell(with_list({}));
+}
+
+dv::net::Answer MainNode::with_list(dv::net::Answer answer) const {
+    answer.cluster.assign(named_.begin(), named_.end() - 1);
+    answer.cluster_outside = outside;
+    for (const dv::node_process::Board& board : list_.boards()) answer.boards.push_back(board);
+    return answer;
+}
+
 // As node/node_process.cpp does.
 void MainNode::answer(dv::net::LinkId from, const dv::net::Ask& ask) {
+    look_where();
     dv::net::Answer answer{.number = ask.number, .board = ask.board};
     if (ask.kind == dv::net::Ask::Kind::Make) {
         dv::node_process::Board made;
@@ -145,15 +161,19 @@ void MainNode::answer(dv::net::LinkId from, const dv::net::Ask& ask) {
         list_.put(made);
     } else if (ask.kind == dv::net::Ask::Kind::Open) {
         // As in davinci-node, the board loads before it is known that it can't be opened.
+        answer.more = loads;
         if (loads) waits_.emplace(from, ask);
         else if (answer.why = cannot_open; answer.why.empty()) {
             open(ask.board);
             const std::string at = boards_.at(ask.board)->stack->local_addresses().front();
             answer.port = uint16_t(std::stoi(at.substr(at.rfind(':') + 1)));
+            // Its router gives the board a port a little later.
+            answer.more = !outside.empty();
+            if (answer.more) cluster_->answer(from, with_list(answer));
+            if (std::exchange(answer.more, false)) answer.outside = at;
         }
     }
-    for (const dv::node_process::Board& board : list_.boards()) answer.boards.push_back(board);
-    cluster_->answer(from, answer);
+    cluster_->answer(from, with_list(answer));
 }
 
 MainNode::Board::Board(MainNode& node, uint64_t id) {

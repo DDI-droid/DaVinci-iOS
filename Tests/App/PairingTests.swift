@@ -67,7 +67,7 @@ final class PairingTests: XCTestCase {
             let host = try XCTUnwrap(pairing.host), screen = BoardViewController(opened: .success(host)) { _ in }
             XCTAssertTrue(wait {
                 host.displayTick()
-                return host.problem.contains(node.address)
+                return !host.problem.isEmpty && host.address == node.address
             }, host.problem)
             XCTAssertFalse(screen.statusText.contains(code), screen.statusText)
             let saved = try XCTUnwrap(Keychain(service: rig.service).read(SavedMainNode.account))

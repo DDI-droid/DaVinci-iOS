@@ -60,21 +60,22 @@ final class BoardHostTests: XCTestCase {
         let saved = SavedMainNode(service: rig.service)
         try saved.save(node)
         let host = try rig.open(node).get()
-        XCTAssertTrue(tick(host) { host.isLookingForNode && host.problem.contains(node.address) }, host.problem)
+        XCTAssertTrue(tick(host) { host.isLookingForNode && !host.problem.isEmpty })
         let status = BoardViewController(opened: .success(host)) { _ in }.statusText
         XCTAssertTrue(status.hasPrefix("no board yet"), status)
+        XCTAssertTrue(status.contains("The cluster can't be reached from here."), status)
         XCTAssertTrue(status.contains("Settings › Privacy & Security › Local Network"), status)
 
         rig.browser.advertise(key: String(repeating: "ef", count: 32), at: "127.0.0.1:11")
-        XCTAssertTrue(host.problem.contains("\(node.address) "), host.problem)
+        XCTAssertEqual(host.address, node.address)
         rig.browser.advertise(key: node.key, at: "127.0.0.1:10")
-        XCTAssertTrue(tick(host) { host.problem.contains("127.0.0.1:10 ") }, host.problem)
+        XCTAssertTrue(tick(host) { host.address == "127.0.0.1:10" })
         XCTAssertEqual(host.node, node)
         XCTAssertEqual(try saved.load(), node)
 
         // The pairing link again: its address is dialed, though it is the one already kept.
         host.move(to: node.address)
-        XCTAssertTrue(tick(host) { host.problem.contains("\(node.address) ") }, host.problem)
+        XCTAssertEqual(host.address, node.address)
 
         host.enterBackground()
         XCTAssertFalse(host.isLookingForNode)

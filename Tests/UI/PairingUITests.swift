@@ -5,7 +5,9 @@ import XCTest
 final class PairingUITests: XCTestCase {
     func testTheLinkIsPastedWithOneButtonAndNoKeyboard() throws {
         continueAfterFailure = false
-        UIPasteboard.general.string = "davinci://join?address=127.0.0.1:10&key=\(String(repeating: "ab", count: 32))"
+        let node = LiveMainNode()
+        defer { node.stop() }
+        UIPasteboard.general.string = node.linkWithCode()
         let app = XCUIApplication()
         app.launch()
         let paste = try pasteButton(from: "no board yet", in: app)
@@ -13,7 +15,7 @@ final class PairingUITests: XCTestCase {
         XCTAssertEqual(app.textFields.count + app.textViews.count + app.keyboards.count, 0)
 
         paste.tap()
-        try wait(for: status("127.0.0.1:10 ", in: app), "exists == true", "the pasted address in the status")
+        try wait(for: status("joined", in: app), "exists == true", "the board of the pasted link")
         XCTAssertFalse(paste.exists)
         try keepPicture("pair-with-link-pasted")
     }
@@ -50,6 +52,27 @@ final class PairingUITests: XCTestCase {
         try keepPicture("paired-again")
     }
 
+    /// Paired at home and opened again outside, where another address leads to the cluster than the link's.
+    func testOpenedAgainElsewhereTheAppFindsTheClusterItWasPairedWith() throws {
+        continueAfterFailure = false
+        let node = LiveMainNode()
+        defer { node.stop() }
+        let app = XCUIApplication()
+        app.launch()
+        try paste(node.link, from: "no board yet", in: app)
+        try wait(for: status("joined", in: app), "exists == true", "the board at home")
+        app.terminate()
+        node.moveAway()
+        app.launch()
+        try wait(for: status("joined", in: app), "exists == true", "the board from elsewhere")
+
+        node.stop()
+        try wait(for: status(outOfReach, in: app), "exists == true", "that the cluster is out of reach")
+        XCTAssertFalse(status("Local Network", in: app).exists)
+        try keepPicture("out-of-reach")
+    }
+
+    private let outOfReach = "The cluster can't be reached from here."
     private let turnedAway = "not paired · run davinci-node pair on the main node, then scan its QR code"
 
     private func status(_ text: String, in app: XCUIApplication) -> XCUIElement {

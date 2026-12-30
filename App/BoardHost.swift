@@ -17,7 +17,7 @@ final class BoardHost {
     static let looksAfter: TimeInterval = 1
 
     let board: dvb.Board
-    /// The main node as it was paired; the board may have found it at another address.
+    /// The main node as it was paired, and then at the addresses it names; Bonjour may have found it at another one.
     private(set) var node: MainNode
     private(set) var foreground = true
     private let saved: SavedMainNode
@@ -50,6 +50,8 @@ final class BoardHost {
 
     /// The GPU the board draws with (an id<MTLDevice>), once drawing opened.
     var gpu: UnsafeMutableRawPointer? { board.gpu() }
+    /// Where the main node is dialed first.
+    var address: String { String(board.address()) }
     var problem: String { String(board.problem()) }
     var renderProblem: String { String(board.renderProblem()) }
     /// The pen in use as the core has it; none while an eraser is.
@@ -65,6 +67,10 @@ final class BoardHost {
     func move(to address: String) {
         guard let moved = MainNode(address: address, key: node.key) else { return }
         board.setAddress(address)
+        keep(moved)
+    }
+
+    private func keep(_ moved: MainNode) {
         guard moved != node else { return }
         node = moved
         do { try saved.save(moved) } catch { NSLog("the main node's new address was not saved: %@", "\(error)") }
@@ -81,6 +87,8 @@ final class BoardHost {
         }
         drawable?.present()
         if shown { board.frameShown() }
+        let named = String(board.cluster())
+        if !named.isEmpty, named != node.endpoint, let node = MainNode(named) { keep(node) }
         guard !board.reached() else {
             dialingSince = nil
             finder?.stop()

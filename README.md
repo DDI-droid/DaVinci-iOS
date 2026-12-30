@@ -51,9 +51,14 @@ git add Vendor/DaVinci
   a node with another key is refused. The code, good for one iPad, puts this one on the main node's list. The app never
   saves, shows or logs it, and forgets it once it is in. One pairing covers every board of that main node, the later ones
   too. When the app has not reached it after a second, it also looks for the key over Bonjour (`_davinci._udp`, TXT
-  `key`) and dials the address it finds, for as long as it runs; only a pairing link changes the address it keeps. A main
-  node advertises itself when it runs with `--all-interfaces`. The build setting `DAVINCI_NODE` (the link, or
-  `host:port#key`) names a main node for an iPad that is not paired yet.
+  `key`) and dials the address it finds, for as long as it runs. A main node advertises itself when it runs with
+  `--all-interfaces`. The build setting `DAVINCI_NODE` (the link, or `host:port#key`) names a main node for an iPad that is
+  not paired yet.
+- **From anywhere.** The main node tells the app every address it is reached at, the one that its router gives it outside
+  too, and the app keeps them with the pairing and dials them all. Away from home a board opens at its own port on that
+  router. An iPad that changes networks with the app open looks for its main node at all of them again and goes on. While
+  nothing answers, the status says "The cluster can't be reached from here."; it names the Local Network permission only
+  until this iPad has been there once.
 - **Turned away.** An iPad that is not on the main node's list, or was taken off it, says in the status to run
   `davinci-node pair` and scan its QR code, and goes on trying. Any new link of the open main node will do. The code is used
   up only if that main node had turned the iPad away.

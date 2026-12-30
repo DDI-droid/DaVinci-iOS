@@ -63,6 +63,8 @@ public:
     void step();
     // Puts the board on the list, and starts it unless it runs. What follows is about the board opened last.
     void open(uint64_t board);
+    // Tells the iPads that are here where the cluster is reached, if that has changed.
+    void look_where();
 
     dv::World& world() { return *boards_.at(opened_)->world; }
     // The top of the main node's own tree.
@@ -83,6 +85,9 @@ public:
     bool is_waited_for() const { return waits_.has_value(); }
     // Where a board listens that starts from now on.
     std::vector<std::string> board_listens{"127.0.0.1:0"};
+    // Where else the cluster says it is reached, and where from outside, as if a router had given it that.
+    std::vector<std::string> also_at;
+    std::string outside;
 
 private:
     struct Board {
@@ -97,6 +102,7 @@ private:
         std::unique_ptr<dv::streams::Streams> streams;
     };
     void answer(dv::net::LinkId from, const dv::net::Ask& ask);
+    dv::net::Answer with_list(dv::net::Answer answer) const;
 
     Folder folder_;
     std::string key_;
@@ -109,6 +115,7 @@ private:
     uint64_t opened_ = 0;
     int64_t times_opened_ = 0;
     std::optional<std::pair<dv::net::LinkId, dv::net::Ask>> waits_;
+    std::vector<std::string> named_;
 };
 
 // The key every iPad of the tests has, unless a test makes its own.

@@ -30,7 +30,7 @@ struct Launch {
     // This iPad's private key as PEM, and the folder the stack reads it from.
     std::string key;
     std::string identity_dir;
-    // The cluster's main node, as "host:port#key".
+    // The cluster as its pairing link or cluster() names it, "host:port,host:port#key".
     std::string main_node;
     // This launch's number, never reused on the iPad.
     uint32_t number = 0;
@@ -72,8 +72,10 @@ public:
     void set_address(const std::string& address);
     // Shows the main node the code of its new pairing link; an iPad it lets in without one doesn't use it up.
     void pair(const std::string& code);
-    // Where the main node is dialed.
+    // Where the main node is dialed first.
     const std::string& address() const { return address_; }
+    // The cluster as it named itself last, to keep with the pairing; empty until it has, and after a new address until it does again.
+    const std::string& cluster() const { return named_; }
     // Opens this board of the cluster's list. The one that is open goes, with what the main node doesn't have of it yet.
     void open_board(uint64_t board);
 
@@ -136,10 +138,9 @@ private:
     void reach_cluster(const std::string& code);
     void ask_cluster();
     void hear_cluster();
-    void dial_board(uint16_t port);
+    void dial_board(const std::string& at);
     void open_last(const std::vector<dv::net::BoardInfo>& boards);
     void follow_connection();
-    void know_hosts();
     void ask_again();
     void open();
     void close();
@@ -154,17 +155,20 @@ private:
     void write_screen();
     void write_tool();
     template <class T> void put(dv::Id entity, const T& value);
+    std::string unreached() const;
     void report_problem();
 
     static constexpr unsigned kContactBits = 32;
 
     Launch launch_;
-    std::string address_, main_key_;
+    std::string address_, main_key_, named_;
+    // This iPad has reached this cluster, now or before.
+    bool been_there_ = false;
     Settings settings_;
     std::string identity_error_;
     dv::net::QuicIdentity identity_;
     std::unique_ptr<dv::net::ClusterLink> cluster_;
-    // The board of the cluster's list that is open, 0 until one is chosen, and where it listens, "host:port#key".
+    // The board of the cluster's list that is open, 0 until one is chosen, and where it is reached, "host:port,host:port#key".
     uint64_t opens_ = 0;
     std::string board_at_;
     // The cluster's answer to the last thing asked has come; if it wasn't done, why, and when to ask again.
