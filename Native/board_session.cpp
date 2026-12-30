@@ -228,7 +228,7 @@ std::optional<dv::render::RenderResult> BoardSession::step(const NextFrame& next
 
 void BoardSession::show_board() {
     renderer_->show(*world_, library_->order(), [this] { render(); });
-    surfaces_ = std::make_unique<Surfaces>(*world_, *streams_, renderer_->device(), renderer_->scene());
+    surfaces_ = std::make_unique<Surfaces>(*world_, *streams_, renderer_->device(), renderer_->scene(), settings_.around_decoder);
 }
 
 // What dv.render runs: the frame is asked for as late as this, when the step has sent its changes.

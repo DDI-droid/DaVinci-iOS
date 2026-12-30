@@ -51,6 +51,7 @@ public:
         dv::ink_input::Settings ink;
         // Tests only: the app runs the stack on the core's own settings.
         std::function<void(dv::net::QuicConfig&)> tune;
+        Surfaces::Around around_decoder;
         std::function<void(const std::string&)> report = log_to_system;
     };
 

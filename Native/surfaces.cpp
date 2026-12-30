@@ -111,14 +111,18 @@ private:
     std::thread thread_;
 };
 
-Surfaces::Surfaces(dv::World& w, dv::streams::Streams& streams, MetalDevice& device, GpuScene& scene)
-    : w_(w), streams_(streams), device_(device), scene_(scene),
-      player_(w, device, scene, [this] { return gpu_ ? video_pictures(gpu_) : nullptr; }), hevc_(hardware_decodes_hevc(false)), hevc_alpha_(hardware_decodes_hevc(true)) {}
+Surfaces::Surfaces(dv::World& w, dv::streams::Streams& streams, MetalDevice& device, GpuScene& scene, Around around)
+    : w_(w), streams_(streams), device_(device), scene_(scene), around_(std::move(around)), player_(w, device, scene, [this] { return open_decoder(); }), hevc_(hardware_decodes_hevc(false)), hevc_alpha_(hardware_decodes_hevc(true)) {}
 
 Surfaces::~Surfaces() {
     for (const auto& [id, shown] : shown_)
         if (shown.feed) shown.feed->end();
     for (const auto& [id, shown] : shown_) device_.destroy(shown.texture);
+}
+
+std::unique_ptr<PictureDecoder> Surfaces::open_decoder() const {
+    std::unique_ptr<PictureDecoder> decoder = gpu_ ? video_pictures(gpu_) : nullptr;
+    return decoder && around_ ? around_(std::move(decoder)) : std::move(decoder);
 }
 
 // The node names the shader on this iPad's board entity, and nothing is taken before its code is here.

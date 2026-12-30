@@ -127,7 +127,7 @@ enum class Timers { Quick, Apps };
 // A launch of the app on this folder, each with the next launch number.
 std::unique_ptr<dvb::BoardSession> open_ipad(const Folder& folder, const std::string& endpoint, const std::string& key = ipad_key(),
                                              std::function<void(const std::string&)> report = {}, Timers timers = Timers::Quick,
-                                             const std::string& code = {});
+                                             const std::string& code = {}, dvb::Surfaces::Around around_decoder = {});
 
 template <class Done> bool run_until(MainNode* node, dvb::BoardSession& ipad, Done done, Clock::duration patience = kPatience) {
     for (auto deadline = Clock::now() + patience; Clock::now() < deadline; std::this_thread::sleep_for(kTick)) {

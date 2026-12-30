@@ -89,8 +89,8 @@ dv::Placement placed(double x, double y) {
     return p;
 }
 
-std::unique_ptr<dvb::BoardSession> open_at_canvas_size(const Folder& folder, const std::string& endpoint) {
-    auto ipad = open_ipad(folder, endpoint);
+std::unique_ptr<dvb::BoardSession> open_at_canvas_size(const Folder& folder, const std::string& endpoint, dvb::Surfaces::Around around_decoder) {
+    auto ipad = open_ipad(folder, endpoint, ipad_key(), {}, Timers::Quick, {}, std::move(around_decoder));
     ipad->set_screen({float(kWidth), float(kHeight)}, 1, kRefresh);
     return ipad;
 }
