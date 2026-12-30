@@ -36,11 +36,14 @@ final class Pairing {
             if let code = link.code { host.board.pair(code) }
         } else {
             do {
-                try saved.save(link.node)
+                let kept = try saved.load()
+                let known = kept?.key == link.node.key ? kept?.linked(at: link.node.address) : nil
+                let node = known ?? link.node
+                try saved.save(node)
+                present(open(PairingLink(node: node, code: link.code)))
             } catch {
-                return present(.failure(error))
+                present(.failure(error))
             }
-            present(open(link))
         }
     }
 

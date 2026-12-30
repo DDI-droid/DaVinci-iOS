@@ -42,6 +42,14 @@ struct MainNode: Equatable {
     }
 
     var endpoint: String { "\(address)#\(key)" }
+
+    /// The same main node once a link has named it at this address. Several addresses are what it has named itself, and stay
+    /// behind that one; a single one gives way.
+    func linked(at address: String) -> MainNode? {
+        let kept = self.address.split(separator: ",").map(String.init)
+        let named = kept.count > 1 ? kept.filter { $0 != address } : []
+        return MainNode(address: ([address] + named).joined(separator: ","), key: key)
+    }
 }
 
 /// What a pairing link holds: the main node, and the code that lets one iPad in. The code goes to that main node and is kept nowhere.

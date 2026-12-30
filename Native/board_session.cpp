@@ -76,6 +76,7 @@ void BoardSession::ask_cluster() {
 void BoardSession::hear_cluster() {
     while (const auto answer = cluster_->poll()) {
         named_ = cluster_->cluster();
+        address_ = first_address(named_);
         been_there_ = true;
         // One that nobody asked for says only where the cluster is reached now.
         if (!answer->number || (opens_ && answer->board != opens_)) continue;

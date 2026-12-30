@@ -65,7 +65,7 @@ final class BoardHost {
 
     /// A pairing link named the same main node, at this address: dialed now, and kept for the next launch.
     func move(to address: String) {
-        guard let moved = MainNode(address: address, key: node.key) else { return }
+        guard let moved = node.linked(at: address) else { return }
         board.setAddress(address)
         keep(moved)
     }
