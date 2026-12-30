@@ -128,7 +128,7 @@ template <class Shows> std::optional<Pixels> draw_until(Checks& c, MainNode* nod
 dv::Id line(dv::World& w, dv::Id parent, dv::Vec2 from, dv::Vec2 to, dv::Vec4 colour);
 dv::Placement placed(double x, double y);
 
-std::unique_ptr<dvb::BoardSession> open_at_canvas_size(const Folder& folder, const std::string& endpoint);
+std::unique_ptr<dvb::BoardSession> open_at_canvas_size(const Folder& folder, const std::string& endpoint, dvb::Surfaces::Around around_decoder = {});
 // The main node gives the open iPad the scene, its paper and a red line, and the iPad shows them.
 bool shows_a_board(Checks& c, MainNode& node, dvb::BoardSession& ipad, Canvas& canvas, const char* picture);
 bool shows_the_left_board(const Pixels& px);

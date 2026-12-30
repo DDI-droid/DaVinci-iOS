@@ -12,6 +12,7 @@
 #include "davinci/lib/routing.hpp"
 #include "davinci/lib/wires.hpp"
 #include "davinci/net/streams.hpp"
+#include "davinci/render/video_player.hpp"
 #include "drawing.hpp"
 #include "node_drawing.hpp"
 
@@ -90,7 +91,8 @@ auto shows_exactly(const Painting& p, dv::Vec2 corner = kCorner) {
 
 // An iPad with the main node's board open: its paper, and a red line from left to right through the middle.
 struct OpenBoard {
-    explicit OpenBoard(Checks& checks) : c(checks), ipad(open_at_canvas_size(folder, node.endpoint())), canvas(c, *ipad) {
+    explicit OpenBoard(Checks& checks, dvb::Surfaces::Around around_decoder = {})
+        : c(checks), ipad(open_at_canvas_size(folder, node.endpoint(), std::move(around_decoder))), canvas(c, *ipad) {
         if (!shows_a_board(c, node, *ipad, canvas, "node-picture-0-before")) return;
         display.emplace(c, *ipad);
         // The app draws from its first step on, so what the node sends for its pictures is here before any of them.
@@ -810,27 +812,96 @@ void a_step_does_not_wait_for_a_nodes_video(Checks& c) {
     DVT_EXPECT(c, playing.late < 4 * kFrame * 1000);
 }
 
+namespace {
+
+// The board's film, with a line of ink over it.
+dv::Id film_on(Checks& c, OpenBoard& b) {
+    dv::World& w = b.node.world();
+    const std::vector<char> file = read_file(c.resources + "/colours.mp4");
+    if (!DVT_EXPECT(c, !file.empty())) return {};
+    const dv::Id film = dv::video::create(w, file.data(), file.size(), placed(-480, -300), b.ipad->board());
+    line(w, b.ipad->board(), {-500, -200}, {0, -200}, kInkBlue);
+    return film;
+}
+
+auto film_shows(dv::Vec4 colour) {
+    return [colour](const Pixels& px) { return away(px, {-300, -250}, dv::render::working_colour(colour)) < kVideoError; };
+}
+
+// While the app is away iPadOS takes its decoders, and one that is asked then gives nothing until it is opened again.
+struct Decoders {
+    std::atomic<bool> away = false;
+    std::atomic<int> begun = 0, begun_away = 0;
+};
+
+class TakenDecoder final : public dv::render::PictureDecoder {
+public:
+    TakenDecoder(Decoders& all, std::unique_ptr<PictureDecoder> real) : all_(all), real_(std::move(real)) {}
+    Opened open(const dv::video::File& file, std::span<const std::byte> bytes) override {
+        taken_ = false;
+        return real_->open(file, bytes);
+    }
+    std::shared_ptr<const dv::render::DecodedPicture> decode(size_t picture, std::optional<uint32_t> halvings) override {
+        ++all_.begun;
+        all_.begun_away += all_.away;
+        std::this_thread::sleep_for(20ms);
+        taken_ = taken_ || all_.away;
+        return taken_ ? nullptr : real_->decode(picture, halvings);
+    }
+
+private:
+    Decoders& all_;
+    const std::unique_ptr<PictureDecoder> real_;
+    bool taken_ = false;
+};
+
+} // namespace
+
 // The main node only puts the file on the board; the iPad decodes it, beside a video that a node sends.
 void shows_a_video_of_the_board_and_tells_how_many_it_decodes(Checks& c) {
     OpenVideo v(c);
     if (!v.open) return;
     dv::World& w = v.b.node.world();
-    const std::vector<char> file = read_file(c.resources + "/colours.mp4");
-    if (!DVT_EXPECT(c, !file.empty())) return;
-    const dv::Id film = dv::video::create(w, file.data(), file.size(), placed(-480, -300), v.b.ipad->board());
-    line(w, v.b.ipad->board(), {-500, -200}, {0, -200}, kInkBlue);
-    const auto shows = [&](dv::Vec4 colour) {
-        return [colour](const Pixels& px) { return away(px, {-300, -250}, dv::render::working_colour(colour)) < kVideoError && px.is({-300, -200}, kInkBlue) && px.is({-490, -250}, kPaper); };
-    };
-    v.b.shows("board-video-1-red", shows({1, 0, 0, 1}));
+    const dv::Id film = film_on(c, v.b);
+    if (!film) return;
+    const auto beside_it = [](const Pixels& px) { return px.is({-300, -200}, kInkBlue) && px.is({-490, -250}, kPaper); };
+    v.b.shows("board-video-1-red", [&](const Pixels& px) { return film_shows({1, 0, 0, 1})(px) && beside_it(px); });
     dv::video::seek(w, film, 0.25);
-    v.b.shows("board-video-2-blue", shows({0, 0, 1, 1}));
+    v.b.shows("board-video-2-blue", [&](const Pixels& px) { return film_shows({0, 0, 1, 1})(px) && beside_it(px); });
     dv::video::loop(w, film, true);
     dv::video::play(w, film, true);
     DVT_EXPECT(c, v.b.until([&] {
         if (v.drawing->ready()) v.put(Goes::On);
         return told(v.b, *v.drawing)->videos == 2;
     }));
+}
+
+// A picture that fails twice is left out, so one that is asked for in the background could be missing for good.
+void a_video_of_the_board_decodes_nothing_in_the_background_and_goes_on_after_it(Checks& c) {
+    Decoders decoders;
+    OpenBoard b(c, [&](auto real) { return std::make_unique<TakenDecoder>(decoders, std::move(real)); });
+    if (!b.open) return;
+    const dv::Id film = film_on(c, b);
+    if (!film || !b.shows("board-video-away-0-red", film_shows({1, 0, 0, 1}))) return;
+    // The app is left while the way to a picture far from its key picture is under way.
+    const auto away_during = [&](double seek, auto&& leave) {
+        const int before = decoders.begun;
+        dv::video::seek(b.node.world(), film, seek);
+        if (!DVT_EXPECT(c, b.until([&] { return decoders.begun > before + 1; }))) return;
+        leave();
+        decoders.begun_away = 0;
+        decoders.away = true;
+        run_for(&b.node, *b.ipad, 500ms);
+        DVT_EXPECT(c, decoders.begun_away <= 1);
+        decoders.away = false;
+    };
+    // At first it still sends what was changed, in steps without a frame.
+    away_during(0.45, [&] { b.ipad->step(); });
+    b.shows("board-video-away-1-magenta", film_shows({1, 0, 1, 1}));
+    away_during(0.95, [&] { b.ipad->suspend(); });
+    b.ipad->resume();
+    b.shows("board-video-away-2-black", film_shows({0, 0, 0, 1}));
+    DVT_EXPECT(c, !b.ipad->world().has<dv::RenderFailure>(film));
 }
 
 } // namespace dvt

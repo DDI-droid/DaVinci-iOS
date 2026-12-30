@@ -1,6 +1,7 @@
 #pragma once
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <vector>
@@ -19,8 +20,11 @@ namespace dvb {
 // Every call is made on the thread that steps the board.
 class Surfaces {
 public:
+    // What a test puts around each decoder of the board's videos.
+    using Around = std::function<std::unique_ptr<dv::render::PictureDecoder>(std::unique_ptr<dv::render::PictureDecoder>)>;
+
     // Everything given outlives it.
-    Surfaces(dv::World& w, dv::streams::Streams& streams, dv::render::MetalDevice& device, dv::render::GpuScene& scene);
+    Surfaces(dv::World& w, dv::streams::Streams& streams, dv::render::MetalDevice& device, dv::render::GpuScene& scene, Around around = {});
     ~Surfaces();
     Surfaces(const Surfaces&) = delete;
     Surfaces& operator=(const Surfaces&) = delete;
@@ -41,6 +45,7 @@ private:
     };
 
     bool open_gpu();
+    std::unique_ptr<dv::render::PictureDecoder> open_decoder() const;
     // Whether RenderOn names a node, whether code has wired the entity to a stream that is there, and whether both hold, so what the node draws is shown.
     bool drawn_elsewhere(dv::Id id);
     bool wired(dv::Id id);
@@ -56,6 +61,7 @@ private:
     // The shader for video that the media threads draw with, and their GPU once it is here.
     dv::Hash128 video_;
     std::shared_ptr<dv::render::SurfaceGpu> gpu_;
+    const Around around_;
     dv::render::VideoPlayer player_;
     std::map<uint64_t, Shown> shown_;
     // The feeds of wires that are gone, until their threads have ended.
