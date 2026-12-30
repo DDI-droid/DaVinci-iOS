@@ -38,13 +38,14 @@ std::vector<char> read_file(const std::string& path) {
     return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
 }
 
-bool give_scene(Checks& c, MainNode& node) {
+bool give_scene(Checks& c, MainNode& node, dv::Hash128 own_video) {
     dv::World& w = node.world();
     const auto cull = import_shader(w, c.resources + "/scene_cull.shader");
     const auto draw = import_shader(w, c.resources + "/scene.shader");
     const auto video = import_shader(w, c.resources + "/video.shader");
-    if (!DVT_EXPECT(c, cull && draw && video)) return false;
-    return DVT_EXPECT(c, share_scene(w, *cull, *draw, *video).empty());
+    const auto model = import_shader(w, c.resources + "/model.shader");
+    if (!DVT_EXPECT(c, cull && draw && video && model)) return false;
+    return DVT_EXPECT(c, share_scene(w, *cull, *draw, own_video ? own_video : *video, *model).empty());
 }
 
 std::shared_ptr<dvb::SurfaceGpu> media_gpu(Checks& c, MainNode& node, MetalDevice& device) {

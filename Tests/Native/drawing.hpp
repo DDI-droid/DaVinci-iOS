@@ -24,8 +24,8 @@ constexpr dv::Vec4 kPaper{0.97f, 0.95f, 0.88f, 1}, kRed{0.85f, 0.1f, 0.1f, 1}, k
 constexpr dv::Vec4 kBlack{0, 0, 0, 1};
 
 std::vector<char> read_file(const std::string& path);
-// The main node shares the scene with every iPad, as davinci-node does when it starts.
-bool give_scene(Checks& c, MainNode& node);
+// The main node shares the scene with every iPad, as davinci-node does when it starts; its shader for video is the library's unless a test has its own.
+bool give_scene(Checks& c, MainNode& node, dv::Hash128 own_video = {});
 // What media threads draw with, from the main node's shader for video.
 std::shared_ptr<dvb::SurfaceGpu> media_gpu(Checks& c, MainNode& node, dv::render::MetalDevice& device);
 
