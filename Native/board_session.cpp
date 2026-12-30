@@ -22,6 +22,9 @@ constexpr const char* kLocalNetwork = "If it is running, allow DaVinci in Settin
 // The first board of a cluster, as Freeform names one that has no name yet.
 constexpr const char* kUnnamed = "Untitled";
 
+// How long after the main node said that it can't open the board the iPad asks again.
+constexpr uint64_t kAskAgainNs = 5'000'000'000;
+
 constexpr const char* kNotPaired = "not paired · run davinci-node pair on the main node, then scan its QR code";
 
 // The clock of UIKit's touch timestamps: time since boot, not counting sleep.
@@ -61,6 +64,7 @@ void BoardSession::reach_cluster(const std::string& code) {
 
 void BoardSession::ask_cluster() {
     answered_ = false;
+    refused_.clear();
     if (opens_) cluster_->open(opens_);
     else cluster_->list();
 }
@@ -68,8 +72,10 @@ void BoardSession::ask_cluster() {
 void BoardSession::hear_cluster() {
     while (const auto answer = cluster_->poll()) {
         if (opens_ && answer->board != opens_) continue;
-        refused_ = answer->why;
-        answered_ = answer->port || !refused_.empty();
+        answered_ = answer->port || !answer->why.empty();
+        // Asked again, the main node first answers that the board loads, and the last reason stays.
+        if (answered_) refused_ = answer->why;
+        ask_again_ns_ = uptime_ns() + kAskAgainNs;
         if (answer->port) dial_board(answer->port);
         else if (!opens_ && !answered_) open_last(answer->boards);
     }
@@ -101,11 +107,19 @@ void BoardSession::open_board(uint64_t board) {
     ask_cluster();
 }
 
-// Once a connection is lost the board may listen elsewhere, or not at all.
+// Once a connection is lost the board may listen elsewhere, or not at all, and the tree may name other hosts than when it joined.
 void BoardSession::follow_connection() {
     const bool was = std::exchange(was_joined_, joined());
-    if (was_joined_ && !was) know_hosts();
+    if (was != was_joined_) know_hosts();
     if (answered_ && !was_joined_ && (was || !cluster_->connected())) ask_cluster();
+}
+
+// What kept the board from opening may be gone; the reason stays on the screen until there is another answer.
+void BoardSession::ask_again() {
+    if (!answered_ || refused_.empty() || step_ns_ < ask_again_ns_) return;
+    const std::string why = refused_;
+    ask_cluster();
+    refused_ = why;
 }
 
 // The cluster answers at every host of the main node that this iPad's tree names, such as Tailscale's.
@@ -206,6 +220,7 @@ std::optional<dv::render::RenderResult> BoardSession::step(const NextFrame& next
         open();
     }
     follow_connection();
+    ask_again();
     report_problem();
     return std::exchange(drawn_, std::nullopt);
 }
@@ -235,9 +250,9 @@ std::string BoardSession::problem() const {
     if (joined()) return {};
     if (not_paired()) return kNotPaired;
     if (!cluster_->connected()) return cannot_reach(address_, cluster_->problem(), cluster_->heard());
+    if (!refused_.empty()) return refused_;
     // Until the main node has answered, the board loads.
     if (!answered_) return {};
-    if (!refused_.empty()) return refused_;
     const auto link = stack_->link_stats(network_->main_link());
     return link ? cannot_reach(board_at_.substr(0, board_at_.find('#')), link->last_failure, link->packets_received != 0) : std::string();
 }
