@@ -158,6 +158,9 @@ targets:
         optional: true
       - path: Vendor/DaVinci/assets/fonts/InterVariable.ttf
         buildPhase: resources
+      # A video of ten colours, a tenth of a second each.
+      - path: Vendor/DaVinci/tests/media/colours.mp4
+        buildPhase: resources
     dependencies:
       - target: DaVinciNative
       - sdk: Network.framework

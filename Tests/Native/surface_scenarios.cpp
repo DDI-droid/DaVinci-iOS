@@ -810,4 +810,27 @@ void a_step_does_not_wait_for_a_nodes_video(Checks& c) {
     DVT_EXPECT(c, playing.late < 4 * kFrame * 1000);
 }
 
+// The main node only puts the file on the board; the iPad decodes it, beside a video that a node sends.
+void shows_a_video_of_the_board_and_tells_how_many_it_decodes(Checks& c) {
+    OpenVideo v(c);
+    if (!v.open) return;
+    dv::World& w = v.b.node.world();
+    const std::vector<char> file = read_file(c.resources + "/colours.mp4");
+    if (!DVT_EXPECT(c, !file.empty())) return;
+    const dv::Id film = dv::video::create(w, file.data(), file.size(), placed(-480, -300), v.b.ipad->board());
+    line(w, v.b.ipad->board(), {-500, -200}, {0, -200}, kInkBlue);
+    const auto shows = [&](dv::Vec4 colour) {
+        return [colour](const Pixels& px) { return away(px, {-300, -250}, dv::render::working_colour(colour)) < kVideoError && px.is({-300, -200}, kInkBlue) && px.is({-490, -250}, kPaper); };
+    };
+    v.b.shows("board-video-1-red", shows({1, 0, 0, 1}));
+    dv::video::seek(w, film, 0.25);
+    v.b.shows("board-video-2-blue", shows({0, 0, 1, 1}));
+    dv::video::loop(w, film, true);
+    dv::video::play(w, film, true);
+    DVT_EXPECT(c, v.b.until([&] {
+        if (v.drawing->ready()) v.put(Goes::On);
+        return told(v.b, *v.drawing)->videos == 2;
+    }));
+}
+
 } // namespace dvt
