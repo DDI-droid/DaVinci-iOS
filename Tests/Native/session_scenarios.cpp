@@ -802,11 +802,29 @@ void the_cluster_is_found_at_an_address_that_it_names_while_joined(Checks& c) {
     }
 }
 
-// The iPad reaches the cluster at the address that this names as the one outside, where the board's own number may be another machine's.
+// Bonjour finds it at an address that it doesn't name itself, and there again once it has named its own.
+void a_main_node_is_found_again_where_it_was_found_before(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_ipad(folder, node.endpoint());
+    if (!settle(c, node, *ipad)) return;
+    const std::string home = node.address(), found = "[::1]" + home.substr(home.rfind(':'));
+    ipad->set_address(found);
+    DVT_EXPECT(c, ipad->address() == found);
+    node.also_at = {"127.0.0.1:9"};
+    node.look_where();
+    DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->address() == home; }));
+    node.also_at.clear();
+    ipad->set_address(found);
+    expect_found_away(c, node, *ipad);
+}
+
+// The iPad reaches the cluster at the address that this names as the one outside. There the board's own number is another machine's.
 void from_outside_a_board_is_dialed_only_where_the_router_has_it(Checks& c) {
     MainNode node;
     Folder folder;
     node.outside = node.address();
+    node.board_port_at_home = 9;
     auto ipad = open_ipad(folder, node.endpoint());
     if (settle(c, node, *ipad)) DVT_EXPECT(c, ipad->board_id() == kFirstBoard && ipad->problem().empty());
 }

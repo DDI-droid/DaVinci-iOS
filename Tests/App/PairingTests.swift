@@ -56,6 +56,37 @@ final class PairingTests: XCTestCase {
         XCTAssertEqual(shown.count, 2)
     }
 
+    /// As a person does who reads away from home that the cluster can't be reached.
+    func testALinkAtTheStartGoesInFrontOfTheAddressesTheSameMainNodeHasNamed() throws {
+        let rig = try HostedBoard("pairing-start-tests"), saved = SavedMainNode(service: rig.service)
+        defer { rig.remove() }
+        try saved.save(answering(at: 9, 11))
+        let pairing = makePairing(rig)
+        pairing.start(link: PairingLink(node: try answering(at: 10)), bundled: nil)
+        XCTAssertEqual(pairing.host?.node, try answering(at: 10, 9, 11))
+        XCTAssertEqual(try saved.load(), try answering(at: 10, 9, 11))
+    }
+
+    func testALinkWhileTheBoardIsOpenGoesInFrontOfTheAddressesTheSameMainNodeHasNamed() throws {
+        let rig = try HostedBoard("pairing-open-tests"), saved = SavedMainNode(service: rig.service)
+        defer { rig.remove() }
+        try saved.save(answering(at: 9, 11))
+        let pairing = makePairing(rig)
+        pairing.start(link: nil, bundled: nil)
+        // The second one names an address that it has already.
+        for (link, all) in [(try answering(at: 10), try answering(at: 10, 9, 11)), (try answering(at: 9), try answering(at: 9, 10, 11))] {
+            pairing.join(PairingLink(node: link))
+            XCTAssertEqual(pairing.host?.node, all)
+            XCTAssertEqual(pairing.host?.address, link.address)
+            XCTAssertEqual(try saved.load(), all)
+        }
+    }
+
+    private func answering(at ports: Int...) throws -> MainNode {
+        let addresses = ports.map { "127.0.0.1:\($0)" }.joined(separator: ",")
+        return try XCTUnwrap(MainNode(address: addresses, key: String(repeating: "ab", count: 32)))
+    }
+
     /// The board opens with the first link's code, and gets the second's while it is open.
     func testALinksCodeIsNeitherSavedNorShown() throws {
         let rig = try HostedBoard("pairing-code-tests"), code = String(repeating: "1f", count: 16)

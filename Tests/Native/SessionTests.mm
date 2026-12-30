@@ -99,6 +99,10 @@
     [self runScenario:dvt::the_cluster_is_found_at_an_address_that_it_names_while_joined];
 }
 
+- (void)testAMainNodeIsFoundAgainWhereItWasFoundBefore {
+    [self runScenario:dvt::a_main_node_is_found_again_where_it_was_found_before];
+}
+
 - (void)testFromOutsideABoardIsDialedOnlyWhereTheRouterHasIt {
     [self runScenario:dvt::from_outside_a_board_is_dialed_only_where_the_router_has_it];
 }
