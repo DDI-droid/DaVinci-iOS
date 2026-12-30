@@ -7,13 +7,13 @@
 #include <optional>
 #include <thread>
 
+#include "apple/surface_textures.hpp"
 #include "davinci/lib/media.hpp"
 #include "davinci/lib/routing.hpp"
 #include "davinci/lib/wires.hpp"
 #include "davinci/net/streams.hpp"
 #include "drawing.hpp"
 #include "node_drawing.hpp"
-#include "surface_textures.hpp"
 
 // What a node draws for the iPad, sent as its records over a stream and checked by the pixels of the iPad's frames.
 namespace dvt {
@@ -670,7 +670,7 @@ void a_picture_is_drawn_over_only_once_no_frame_can_show_it(Checks& c) {
     MainNode node;
     const auto gpu = media_gpu(c, node, *device);
     if (!gpu) return;
-    dvb::SurfaceTextures textures(gpu);
+    dv::render::SurfaceTextures textures(gpu);
     dv::surface::Follower follower(textures);
     dv::surface::Head head = beginning(dv::surface::kSquare, dv::surface::kSquare);
     // The node's next picture, and the texture of it that the iPad's next frame shows.
@@ -698,7 +698,7 @@ void a_frame_never_waits_for_the_picture_that_is_decoded(Checks& c) {
     MainNode node;
     const auto gpu = media_gpu(c, node, *device);
     if (!gpu) return;
-    dvb::SurfaceTextures textures(gpu);
+    dv::render::SurfaceTextures textures(gpu);
     const auto video = hd_video(c);
 
     struct Span {

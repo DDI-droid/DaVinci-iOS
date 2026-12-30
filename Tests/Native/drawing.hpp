@@ -5,12 +5,12 @@
 #include <string>
 #include <vector>
 
+#include "apple/surface_textures.hpp"
 #include "board_renderer.hpp"
 #include "davinci/lib/ink.hpp"
 #include "davinci/render/colour.hpp"
 #include "pictures.hpp"
 #include "rig.hpp"
-#include "surface_textures.hpp"
 
 // The iPad's tree drawn on the simulator's GPU, for tests that check its pixels.
 namespace dvt {
@@ -27,7 +27,7 @@ std::vector<char> read_file(const std::string& path);
 // The main node shares the scene with every iPad, as davinci-node does when it starts; its shader for video is the library's unless a test has its own.
 bool give_scene(Checks& c, MainNode& node, dv::Hash128 own_video = {});
 // What media threads draw with, from the main node's shader for video.
-std::shared_ptr<dvb::SurfaceGpu> media_gpu(Checks& c, MainNode& node, dv::render::MetalDevice& device);
+std::shared_ptr<dv::render::SurfaceGpu> media_gpu(Checks& c, MainNode& node, dv::render::MetalDevice& device);
 
 struct Pixels {
     std::vector<float> rgba;
