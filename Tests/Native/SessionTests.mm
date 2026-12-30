@@ -95,6 +95,10 @@
     [self runScenario:dvt::the_cluster_is_found_at_every_host_that_the_tree_names];
 }
 
+- (void)testTheClusterIsFoundAtAHostThatCameWhileJoined {
+    [self runScenario:dvt::the_cluster_is_found_at_a_host_that_came_while_joined];
+}
+
 - (void)testAStoppedMainNodeIsNoticedWithTheAppsOwnTimers {
     [self runScenario:dvt::a_stopped_main_node_is_noticed_with_the_apps_own_timers];
 }
@@ -185,6 +189,10 @@
 
 - (void)testABoardThatCannotOpenSaysWhyAndOpensWhenTheMainNodeStartsAgain {
     [self runScenario:dvt::a_board_that_cannot_open_says_why_and_opens_when_the_main_node_starts_again];
+}
+
+- (void)testABoardThatCannotOpenIsAskedForAgainUntilItOpens {
+    [self runScenario:dvt::a_board_that_cannot_open_is_asked_for_again_until_it_opens];
 }
 
 - (void)testDrawsWhicheverBoardTheMainNodeHasOpen {
