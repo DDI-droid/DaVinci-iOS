@@ -88,6 +88,8 @@ public:
     // Where else the cluster says it is reached, and where from outside, as if a router had given it that.
     std::vector<std::string> also_at;
     std::string outside;
+    // The number that a board is said to have at home where nothing of it answers from here; 0 for its real one.
+    uint16_t board_port_at_home = 0;
 
 private:
     struct Board {

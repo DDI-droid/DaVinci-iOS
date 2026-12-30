@@ -166,7 +166,7 @@ void MainNode::answer(dv::net::LinkId from, const dv::net::Ask& ask) {
         else if (answer.why = cannot_open; answer.why.empty()) {
             open(ask.board);
             const std::string at = boards_.at(ask.board)->stack->local_addresses().front();
-            answer.port = uint16_t(std::stoi(at.substr(at.rfind(':') + 1)));
+            answer.port = board_port_at_home ? board_port_at_home : uint16_t(std::stoi(at.substr(at.rfind(':') + 1)));
             // Its router gives the board a port a little later.
             answer.more = !outside.empty();
             if (answer.more) cluster_->answer(from, with_list(answer));

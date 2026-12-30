@@ -43,6 +43,7 @@ void a_main_node_found_at_a_new_address_is_the_same_board(Checks& c);
 void another_board_opens_at_the_address_in_use_when_the_known_one_is_dead(Checks& c);
 void the_next_launch_finds_the_cluster_at_every_address_it_named(Checks& c);
 void the_cluster_is_found_at_an_address_that_it_names_while_joined(Checks& c);
+void a_main_node_is_found_again_where_it_was_found_before(Checks& c);
 void from_outside_a_board_is_dialed_only_where_the_router_has_it(Checks& c);
 void a_stopped_main_node_is_noticed_with_the_apps_own_timers(Checks& c);
 void input_waits_for_the_view_and_carries_the_step_on_screen(Checks& c);
