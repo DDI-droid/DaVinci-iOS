@@ -116,7 +116,7 @@ void BoardSession::follow_connection() {
 
 // What kept the board from opening may be gone; the reason stays on the screen until there is another answer.
 void BoardSession::ask_again() {
-    if (!answered_ || refused_.empty() || step_ns_ < ask_again_ns_) return;
+    if (joined() || !answered_ || refused_.empty() || step_ns_ < ask_again_ns_) return;
     const std::string why = refused_;
     ask_cluster();
     refused_ = why;
