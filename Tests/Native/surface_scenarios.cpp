@@ -323,12 +323,11 @@ void draws_a_nodes_video_with_the_shader_that_the_node_sent(Checks& c) {
     OpenBoard b(c);
     if (!b.open) return;
     dv::World& w = b.node.world();
-    const SceneShaders scene = *w.get<SceneShaders>(b.ipad->board());
-    Shader all_green = *get_shader(w, scene.video);
+    Shader all_green = *get_shader(w, w.get<SceneShaders>(b.ipad->board())->video);
     const std::string code = "#include <metal_stdlib>\nusing namespace metal;\nfragment float4 video_fragment() { return float4(0, 1, 0, 1); }\n";
     for (EntryPoint& entry : all_green.entries)
         if (entry.stage == Stage::Fragment) entry.msl = w.payloads().put(code.data(), code.size(), w.step_number());
-    if (!DVT_EXPECT(c, share_scene(w, scene.cull, scene.draw, put(w, all_green)).empty())) return;
+    if (!give_scene(c, b.node, put(w, all_green))) return;
 
     NodeDrawing drawing(b.node, b.ipad->board(), kCorner, {kWide, kHigh});
     HevcMaker maker(kVideoWide, kVideoHigh, false);
