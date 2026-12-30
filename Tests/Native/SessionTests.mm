@@ -275,6 +275,10 @@
     [self runScenario:dvt::shows_a_nodes_video];
 }
 
+- (void)testShowsAVideoOfTheBoardAndTellsHowManyItDecodes {
+    [self runScenario:dvt::shows_a_video_of_the_board_and_tells_how_many_it_decodes];
+}
+
 - (void)testShowsANodesVideoThatIsSeeThrough {
     [self runScenario:dvt::shows_a_nodes_video_that_is_see_through];
 }

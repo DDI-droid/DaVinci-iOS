@@ -104,5 +104,6 @@ void a_touch_on_a_nodes_picture_says_the_step_it_showed(Checks& c);
 void a_picture_is_drawn_over_only_once_no_frame_can_show_it(Checks& c);
 void a_frame_never_waits_for_the_picture_that_is_decoded(Checks& c);
 void a_step_does_not_wait_for_a_nodes_video(Checks& c);
+void shows_a_video_of_the_board_and_tells_how_many_it_decodes(Checks& c);
 
 } // namespace dvt
