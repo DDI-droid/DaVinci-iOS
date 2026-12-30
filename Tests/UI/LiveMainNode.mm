@@ -26,7 +26,7 @@ static void makeGreen(dv::World &world) {
 @implementation LiveMainNode {
     std::unique_ptr<dv::pairing::Paired> _list;
     std::thread _thread;
-    std::atomic<bool> _stopping, _green, _loads;
+    std::atomic<bool> _stopping, _green, _loads, _leaves;
     std::mutex _mutex;
     NSArray<NSNumber *> *_pen;
     NSArray<NSArray<NSNumber *> *> *_strokes;
@@ -49,9 +49,17 @@ static void makeGreen(dv::World &world) {
     __unsafe_unretained LiveMainNode *unretained = self;
     _thread = std::thread([unretained, endpoint = std::move(endpoint)]() mutable {
         dvt::MainNode node(*unretained->_list);
+        const std::string away = "[::1]" + node.address().substr(node.address().rfind(':'));
+        node.also_at = {away};
         endpoint.set_value(node.endpoint());
         for (; !unretained->_stopping; std::this_thread::sleep_for(dvt::kTick)) {
             @autoreleasepool {
+                if (unretained->_leaves.exchange(false)) {
+                    node.stop();
+                    node.also_at.clear();
+                    node.board_listens = {"[::1]:0"};
+                    node.start(away);
+                }
                 node.loads = unretained->_loads;
                 node.step();
                 [unretained takeInkOf:node.world()];
@@ -124,6 +132,10 @@ static void makeGreen(dv::World &world) {
 
 - (void)makeBoardsGreen {
     _green = true;
+}
+
+- (void)moveAway {
+    _leaves = true;
 }
 
 - (void)stop {

@@ -1,6 +1,7 @@
 import Foundation
 
-/// The main node this iPad joins: where it answers, as "host:port", and the hash of the key it must prove.
+/// The main node this iPad joins: where it answers, as "host:port" or several with commas between them, and the hash of the
+/// key it must prove.
 struct MainNode: Equatable {
     static let scheme = "davinci"
     static let keyLength = 64
@@ -68,7 +69,7 @@ private extension String {
     func isHex(digits: Int) -> Bool { count == digits && allSatisfy { $0.isASCII && $0.isHexDigit } }
 }
 
-/// The main node this iPad is paired with, kept beside its key: a reinstall keeps both.
+/// The main node this iPad is paired with, at every address it has named, kept beside its key: a reinstall keeps both.
 struct SavedMainNode {
     static let account = "main-node"
 

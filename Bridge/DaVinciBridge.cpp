@@ -98,6 +98,8 @@ std::string Board::address() const { return session_->address(); }
 
 void Board::setAddress(const char* address) { session_->set_address(address); }
 
+std::string Board::cluster() const { return session_->cluster(); }
+
 void Board::pair(const char* code) { session_->pair(code); }
 
 uint16_t Board::device() const { return session_->world().device(); }

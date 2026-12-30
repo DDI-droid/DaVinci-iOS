@@ -26,6 +26,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property(readonly) NSUInteger selected;
 /// Gives each iPad's board a green background.
 - (void)makeBoardsGreen;
+/// Starts again where only the other address that it has named leads to it, as for an iPad that has left the house.
+- (void)moveAway;
 - (void)stop;
 @end
 

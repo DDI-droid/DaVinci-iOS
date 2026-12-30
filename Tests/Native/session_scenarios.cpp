@@ -687,17 +687,23 @@ void a_main_node_that_answers_nothing_is_reported_once_and_joined_when_it_comes(
         if (m.starts_with("network:")) reports.push_back(m);
     });
     DVT_EXPECT(c, run_until(nullptr, *ipad, [&] { return !ipad->problem().empty(); }));
-    for (const std::string& part : {address, std::string("UDP"), std::string("Settings › Privacy & Security › Local Network")})
-        if (ipad->problem().find(part) == std::string::npos) c.failures.push_back("the problem does not name " + part + ": " + ipad->problem());
+    const std::string out_of_reach = "The cluster can't be reached from here.";
+    if (ipad->problem() != out_of_reach + "\nIf it is running, allow DaVinci in Settings › Privacy & Security › Local Network.")
+        c.failures.push_back("it says something else: " + ipad->problem());
     // Later attempts fail without another word.
     run_for(nullptr, *ipad, 4s);
-    DVT_EXPECT(c, reports.size() == 1);
+    if (DVT_EXPECT(c, reports.size() == 1)) DVT_EXPECT(c, reports.front().find(address + " over UDP: ") != std::string::npos);
     DVT_EXPECT(c, !ipad->joined());
 
     silent.reset();
     MainNode node(key, address);
     if (!settle(c, node, *ipad)) return;
     DVT_EXPECT(c, ipad->problem().empty());
+
+    // It has been there, so the local network isn't what keeps it away.
+    node.stop();
+    DVT_EXPECT(c, run_until(nullptr, *ipad, [&] { return !ipad->problem().empty(); }));
+    if (ipad->problem() != out_of_reach) c.failures.push_back("away again it says something else: " + ipad->problem());
 }
 
 void a_main_node_with_another_key_is_refused(Checks& c) {
@@ -754,39 +760,55 @@ void another_board_opens_at_the_address_in_use_when_the_known_one_is_dead(Checks
     DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->joined() && ipad->board_id() == kSecondBoard && ipad->board(); }, 5s));
 }
 
-void the_cluster_is_found_at_every_host_that_the_tree_names(Checks& c) {
-    MainNode node({}, "127.0.0.1:0", 0);
+// The app keeps what the cluster names, and the next launch starts away from home with nothing else.
+void the_next_launch_finds_the_cluster_at_every_address_it_named(Checks& c) {
+    MainNode node;
     Folder folder;
-    node.board_listens = {"127.0.0.1:0", "[::1]:0"};
-    node.open(kFirstBoard);
-    auto ipad = open_ipad(folder, node.endpoint());
-    if (settle(c, node, *ipad)) expect_found_away(c, node, *ipad);
+    const std::string home = node.address(), away = "[::1]" + home.substr(home.rfind(':')), endpoint = node.endpoint();
+    node.also_at = {away};
+    node.outside = "[::1]:9";
+    std::string kept;
+    {
+        auto ipad = open_ipad(folder, endpoint);
+        DVT_EXPECT(c, ipad->cluster().empty());
+        if (!settle(c, node, *ipad)) return;
+        kept = ipad->cluster();
+    }
+    if (kept != home + "," + away + ",[::1]:9" + endpoint.substr(endpoint.find('#'))) c.failures.push_back("it keeps " + kept);
+    node.stop();
+    node.also_at.clear();
+    node.outside.clear();
+    node.board_listens = {"[::1]:0"};
+    node.start(away);
+    auto ipad = open_ipad(folder, kept);
+    DVT_EXPECT(c, ipad->address() == home);
+    if (settle(c, node, *ipad)) DVT_EXPECT(c, ipad->board_id() == kFirstBoard);
 }
 
-// The main node gets its second address once the iPad has joined, as when Tailscale is switched on; or the iPad is paired again, which begins its connection to the cluster anew.
-void the_cluster_is_found_at_a_host_that_came_while_joined(Checks& c) {
+// As when Tailscale is switched on; or the iPad is paired again, which begins its connection to the cluster anew.
+void the_cluster_is_found_at_an_address_that_it_names_while_joined(Checks& c) {
     for (const bool paired_again : {false, true}) {
-        MainNode node({}, "127.0.0.1:0", 0);
+        MainNode node;
         Folder folder;
-        node.board_listens = {"127.0.0.1:0", "[::1]:0"};
-        node.open(kFirstBoard);
-        uint8_t has = paired_again ? 2 : 1;
-        node.world().system_after("dv.network", "test.addresses", [&has](dv::World& w) {
-            const dv::Addresses* all = w.get<dv::Addresses>(dv::kMainMachine);
-            if (!all || all->count <= has) return;
-            dv::Addresses some = *all;
-            some.count = has;
-            w.set(dv::kMainMachine, some);
-        });
         auto ipad = open_ipad(folder, node.endpoint());
         if (!settle(c, node, *ipad)) return;
-        has = 2;
+        const std::string away = "[::1]" + node.address().substr(node.address().rfind(':'));
+        node.also_at = {away};
+        node.look_where();
+        DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->cluster().find(away) != std::string::npos; }));
+        node.also_at.clear();
         if (paired_again) ipad->pair(kCode);
-        const auto named = [&] { return ipad->world().get<dv::Connection>(dv::machines::end_to(ipad->world(), ipad->machine(), dv::kMainMachine))->address_count; };
-        DVT_EXPECT(c, named() == (paired_again ? 2 : 1) && run_until(&node, *ipad, [&] { return named() == 2; }));
-        run_for(&node, *ipad, 200ms);
         expect_found_away(c, node, *ipad);
     }
+}
+
+// The iPad reaches the cluster at the address that this names as the one outside, where the board's own number may be another machine's.
+void from_outside_a_board_is_dialed_only_where_the_router_has_it(Checks& c) {
+    MainNode node;
+    Folder folder;
+    node.outside = node.address();
+    auto ipad = open_ipad(folder, node.endpoint());
+    if (settle(c, node, *ipad)) DVT_EXPECT(c, ipad->board_id() == kFirstBoard && ipad->problem().empty());
 }
 
 void a_stopped_main_node_is_noticed_with_the_apps_own_timers(Checks& c) {

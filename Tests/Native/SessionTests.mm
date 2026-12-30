@@ -91,12 +91,16 @@
     [self runScenario:dvt::another_board_opens_at_the_address_in_use_when_the_known_one_is_dead];
 }
 
-- (void)testTheClusterIsFoundAtEveryHostThatTheTreeNames {
-    [self runScenario:dvt::the_cluster_is_found_at_every_host_that_the_tree_names];
+- (void)testTheNextLaunchFindsTheClusterAtEveryAddressItNamed {
+    [self runScenario:dvt::the_next_launch_finds_the_cluster_at_every_address_it_named];
 }
 
-- (void)testTheClusterIsFoundAtAHostThatCameWhileJoined {
-    [self runScenario:dvt::the_cluster_is_found_at_a_host_that_came_while_joined];
+- (void)testTheClusterIsFoundAtAnAddressThatItNamesWhileJoined {
+    [self runScenario:dvt::the_cluster_is_found_at_an_address_that_it_names_while_joined];
+}
+
+- (void)testFromOutsideABoardIsDialedOnlyWhereTheRouterHasIt {
+    [self runScenario:dvt::from_outside_a_board_is_dialed_only_where_the_router_has_it];
 }
 
 - (void)testAStoppedMainNodeIsNoticedWithTheAppsOwnTimers {

@@ -60,8 +60,8 @@ struct Frame {
 class Board {
 public:
     // The board of this main node that was opened last, or a new one if it has none. key is this iPad's private key and launch
-    // this launch's number; the stack reads the key from identityDir; mainNode is the main node as "host:port#key", and code
-    // that of its pairing link, empty without one.
+    // this launch's number; the stack reads the key from identityDir; mainNode is the main node as "host:port#key" or as
+    // cluster() gave it, and code that of its pairing link, empty without one.
     static Board* open(const char* key, uint32_t launch, const char* identityDir, const char* mainNode, const char* code) SWIFT_RETURNS_RETAINED;
 
     // One step, drawing nothing.
@@ -86,9 +86,11 @@ public:
     std::string problem() const;
     // The main node turned this iPad away: it isn't paired, or no longer is.
     bool notPaired() const;
-    // Where the main node is dialed, "host:port", and a new place to find the same main node.
+    // Where the main node is dialed first, "host:port", and a new place to find the same main node.
     std::string address() const;
     void setAddress(const char* address);
+    // The cluster as it named itself last, "host:port,host:port#key", for the next launch to open; empty until it has.
+    std::string cluster() const;
     // Shows the main node the code of its new pairing link; an iPad it lets in without one doesn't use it up.
     void pair(const char* code);
     uint16_t device() const;

@@ -16,6 +16,9 @@ namespace dvb {
 
 namespace {
 
+// A main node that is off, a network that blocks UDP and a home without a way in look the same from here.
+constexpr const char* kOutOfReach = "The cluster can't be reached from here.";
+
 // iPadOS tells an app nothing when its person refused it the local network: the main node just never answers.
 constexpr const char* kLocalNetwork = "If it is running, allow DaVinci in Settings › Privacy & Security › Local Network.";
 
@@ -36,20 +39,21 @@ bool has_position(const dv::input::Input& in) {
     return !pencil_gesture || (in.flags & dv::input::kPositioned);
 }
 
-std::string cannot_reach(const std::string& address, const std::string& why, bool heard) {
-    if (why.empty()) return {};
-    const std::string said = "cannot reach the main node at " + address + " over UDP: " + why + "; still trying";
-    return heard ? said : said + "\n" + kLocalNetwork;
+std::string cannot_reach(const std::string& address, const std::string& why) {
+    return why.empty() ? std::string() : "cannot reach the main node at " + address + " over UDP: " + why + "; still trying";
 }
+
+std::string first_address(const std::string& endpoint) { return endpoint.substr(0, endpoint.find_first_of(",#")); }
 
 } // namespace
 
 void log_to_system(const std::string& message) { os_log_error(OS_LOG_DEFAULT, "DaVinci: %{public}s", message.c_str()); }
 
 BoardSession::BoardSession(Launch launch, Settings settings) : launch_(std::move(launch)), settings_(std::move(settings)), opened_ns_(uptime_ns()) {
-    const size_t hash = launch_.main_node.find('#');
-    address_ = launch_.main_node.substr(0, hash);
-    if (hash != std::string::npos) main_key_ = launch_.main_node.substr(hash + 1);
+    address_ = first_address(launch_.main_node);
+    main_key_ = launch_.main_node.substr(launch_.main_node.find('#') + 1);
+    // A pairing link names one address, the cluster itself all it has.
+    been_there_ = dv::net::addresses_in(launch_.main_node).size() > 1;
     if (!write_identity(launch_.key, launch_.identity_dir, identity_)) identity_error_ = "this iPad's key cannot be written to " + launch_.identity_dir;
     reach_cluster(launch_.code);
     open();
@@ -58,7 +62,7 @@ BoardSession::BoardSession(Launch launch, Settings settings) : launch_(std::move
 BoardSession::~BoardSession() { close(); }
 
 void BoardSession::reach_cluster(const std::string& code) {
-    cluster_ = std::make_unique<dv::net::ClusterLink>(identity_, dv::MachineKind::IPad, address_ + "#" + main_key_, code);
+    cluster_ = std::make_unique<dv::net::ClusterLink>(identity_, dv::MachineKind::IPad, cluster_ ? cluster_->cluster() : launch_.main_node, code);
     ask_cluster();
 }
 
@@ -71,18 +75,22 @@ void BoardSession::ask_cluster() {
 
 void BoardSession::hear_cluster() {
     while (const auto answer = cluster_->poll()) {
-        if (opens_ && answer->board != opens_) continue;
-        answered_ = answer->port || !answer->why.empty();
+        named_ = cluster_->cluster();
+        been_there_ = true;
+        // One that nobody asked for says only where the cluster is reached now.
+        if (!answer->number || (opens_ && answer->board != opens_)) continue;
+        const std::string at = answer->port ? cluster_->board_endpoint(*answer) : std::string();
+        answered_ = !at.empty() || !answer->why.empty();
         // Asked again, the main node first answers that the board loads, and the last reason stays.
         if (answered_) refused_ = answer->why;
         ask_again_ns_ = uptime_ns() + kAskAgainNs;
-        if (answer->port) dial_board(answer->port);
+        if (!at.empty()) dial_board(at);
         else if (!opens_ && !answered_) open_last(answer->boards);
     }
 }
 
-void BoardSession::dial_board(uint16_t port) {
-    board_at_ = cluster_->board_endpoint(port);
+void BoardSession::dial_board(const std::string& at) {
+    board_at_ = at;
     network_->open_board_at(board_at_);
     if (!network_->not_paired()) return;
     // Let in again, it dials now rather than after the wait that follows a refusal.
@@ -107,10 +115,9 @@ void BoardSession::open_board(uint64_t board) {
     ask_cluster();
 }
 
-// Once a connection is lost the board may listen elsewhere, or not at all, and the tree may name other hosts than when it joined.
+// Once a connection is lost the board may listen elsewhere, or not at all.
 void BoardSession::follow_connection() {
     const bool was = std::exchange(was_joined_, joined());
-    if (was != was_joined_) know_hosts();
     if (answered_ && !was_joined_ && (was || !cluster_->connected())) ask_cluster();
 }
 
@@ -120,14 +127,6 @@ void BoardSession::ask_again() {
     const std::string why = refused_;
     ask_cluster();
     refused_ = why;
-}
-
-// The cluster answers at every host of the main node that this iPad's tree names, such as Tailscale's.
-void BoardSession::know_hosts() {
-    const dv::Id end = dv::machines::end_to(*world_, machine(), dv::kMainMachine);
-    if (!end) return;
-    const std::string port = address_.substr(address_.rfind(':'));
-    for (const std::string& at : dv::machines::endpoints(*world_->get<dv::Connection>(end))) cluster_->set_address(at.substr(0, at.rfind(':')) + port);
 }
 
 // Until the main node gives this iPad its machine entity, its world is device kLocalDevice and makes nothing.
@@ -200,6 +199,7 @@ void BoardSession::resume() {
 void BoardSession::set_address(const std::string& address) {
     if (address == address_) return;
     address_ = address;
+    named_.clear();
     cluster_->set_address(address);
 }
 
@@ -249,21 +249,29 @@ std::string BoardSession::problem() const {
     if (!network_->error().empty()) return network_->error();
     if (joined()) return {};
     if (not_paired()) return kNotPaired;
-    if (!cluster_->connected()) return cannot_reach(address_, cluster_->problem(), cluster_->heard());
+    if (!cluster_->connected()) return unreached();
     if (!refused_.empty()) return refused_;
     // Until the main node has answered, the board loads.
     if (!answered_) return {};
     const auto link = stack_->link_stats(network_->main_link());
-    return link ? cannot_reach(board_at_.substr(0, board_at_.find('#')), link->last_failure, link->packets_received != 0) : std::string();
+    return link ? cannot_reach(first_address(board_at_), link->last_failure) : std::string();
 }
 
-// Said once until the iPad joins again, however often the stack retries.
+// What answers but doesn't let the iPad in is named; while nothing answers it can't tell why.
+std::string BoardSession::unreached() const {
+    const std::string why = cluster_->problem();
+    if (why.empty() || cluster_->heard()) return cannot_reach(address_, why);
+    return been_there_ ? kOutOfReach : std::string(kOutOfReach) + "\n" + kLocalNetwork;
+}
+
+// Said once until the iPad joins again, however often the stack retries, and in the network's own words if it has any.
 void BoardSession::report_problem() {
     if (joined()) problem_reported_ = false;
     if (problem_reported_) return;
-    const std::string why = problem();
-    if (why.empty()) return;
-    settings_.report("network: " + why);
+    const std::string said = problem();
+    if (said.empty()) return;
+    const std::string why = cannot_reach(address_, cluster_->problem());
+    settings_.report("network: " + (why.empty() ? said : why));
     problem_reported_ = true;
 }
 
