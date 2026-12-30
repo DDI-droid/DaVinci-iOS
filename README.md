@@ -60,7 +60,8 @@ git add Vendor/DaVinci
 - **Which board.** The app keeps one connection to the main node, asks it for its boards and opens one; the main node says
   on which port that board listens, and starts it first if it has to. Until there is a screen with the boards, the app
   opens the one that was opened last, and makes one if there is none (`BoardSession::open_last`, the one place that a screen
-  replaces). After a lost connection and after the background it asks again, as the board may listen elsewhere by then.
+  replaces). After a lost connection and after the background it asks again, as the board may listen elsewhere by then,
+  and every 5 seconds while the main node says that it can't open the board.
 - **Its tree.** The iPad holds its own machine entity's tree and no other entity. It makes its touch, Pencil, screen and
   view entities once; the main node makes its board entity, names the scene's shaders on it, and draws there what agent
   code asks for.

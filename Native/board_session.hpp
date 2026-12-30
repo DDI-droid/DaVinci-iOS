@@ -140,6 +140,7 @@ private:
     void open_last(const std::vector<dv::net::BoardInfo>& boards);
     void follow_connection();
     void know_hosts();
+    void ask_again();
     void open();
     void close();
     void open_link();
@@ -166,9 +167,10 @@ private:
     // The board of the cluster's list that is open, 0 until one is chosen, and where it listens, "host:port#key".
     uint64_t opens_ = 0;
     std::string board_at_;
-    // The cluster's answer to the last thing asked has come, and why it wasn't done, if it wasn't.
+    // The cluster's answer to the last thing asked has come; if it wasn't done, why, and when to ask again.
     bool answered_ = false;
     std::string refused_;
+    uint64_t ask_again_ns_ = 0;
     bool was_joined_ = false;
     std::unique_ptr<dv::World> world_;
     std::unique_ptr<dv::net::QuicStack> stack_;
