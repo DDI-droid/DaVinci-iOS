@@ -144,9 +144,9 @@ void MainNode::answer(dv::net::LinkId from, const dv::net::Ask& ask) {
         made.folder = list_.folder_for(ask.board);
         list_.put(made);
     } else if (ask.kind == dv::net::Ask::Kind::Open) {
-        answer.why = cannot_open;
+        // As in davinci-node, the board loads before it is known that it can't be opened.
         if (loads) waits_.emplace(from, ask);
-        else if (answer.why.empty()) {
+        else if (answer.why = cannot_open; answer.why.empty()) {
             open(ask.board);
             const std::string at = boards_.at(ask.board)->stack->local_addresses().front();
             answer.port = uint16_t(std::stoi(at.substr(at.rfind(':') + 1)));

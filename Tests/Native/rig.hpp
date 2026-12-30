@@ -79,6 +79,8 @@ public:
     // A board that an iPad opens goes on loading while this is set, and can't be opened while this says why.
     bool loads = false;
     std::string cannot_open;
+    // An iPad waits for a board that loads.
+    bool is_waited_for() const { return waits_.has_value(); }
     // Where a board listens that starts from now on.
     std::vector<std::string> board_listens{"127.0.0.1:0"};
 
