@@ -6,15 +6,16 @@
 #include <vector>
 
 #include "apple/metal_device.hpp"
+#include "apple/surface_textures.hpp"
 #include "davinci/net/streams.hpp"
 #include "davinci/render/gpu_scene.hpp"
+#include "davinci/render/video_player.hpp"
 #include "davinci/render/world_data.hpp"
-#include "surface_textures.hpp"
 
 namespace dvb {
 
-// What nodes draw for this iPad: the entities that show a stream and are drawn on another machine.
-// While one is in view a thread of its own makes its records into a texture, and the scene draws that texture as the entity.
+// The moving pictures on this iPad: what nodes draw for it, which are the entities that show a stream and are drawn on another machine, and the board's videos.
+// While one is in view a thread of its own makes it into textures, and the scene draws the newest as the entity.
 // Every call is made on the thread that steps the board.
 class Surfaces {
 public:
@@ -54,7 +55,8 @@ private:
     dv::render::GpuScene& scene_;
     // The shader for video that the media threads draw with, and their GPU once it is here.
     dv::Hash128 video_;
-    std::shared_ptr<SurfaceGpu> gpu_;
+    std::shared_ptr<dv::render::SurfaceGpu> gpu_;
+    dv::render::VideoPlayer player_;
     std::map<uint64_t, Shown> shown_;
     // The feeds of wires that are gone, until their threads have ended.
     std::vector<std::unique_ptr<Feed>> ending_;

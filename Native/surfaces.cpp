@@ -11,8 +11,9 @@
 #include <utility>
 #include <vector>
 
+#include "apple/video_decoder.hpp"
+#include "apple/video_pictures.hpp"
 #include "davinci/lib/machines.hpp"
-#include "video_decoder.hpp"
 
 namespace dvb {
 
@@ -111,7 +112,8 @@ private:
 };
 
 Surfaces::Surfaces(dv::World& w, dv::streams::Streams& streams, MetalDevice& device, GpuScene& scene)
-    : w_(w), streams_(streams), device_(device), scene_(scene), hevc_(hardware_decodes_hevc(false)), hevc_alpha_(hardware_decodes_hevc(true)) {}
+    : w_(w), streams_(streams), device_(device), scene_(scene),
+      player_(w, device, scene, [this] { return gpu_ ? video_pictures(gpu_) : nullptr; }), hevc_(hardware_decodes_hevc(false)), hevc_alpha_(hardware_decodes_hevc(true)) {}
 
 Surfaces::~Surfaces() {
     for (const auto& [id, shown] : shown_)
@@ -158,10 +160,13 @@ void Surfaces::update(const ViewParams& view) {
         const dv::Id id(v);
         if (!shows_stream(id)) let_go(id, shown);
         else if (shown.feed) show_newest(id, shown, view);
-        if (!scene_.picture(id)) device_.destroy(std::exchange(shown.texture, kNoHandle));
+        // The player's picture of a video may have taken its place.
+        const NodePicture* picture = scene_.picture(id);
+        if (!picture || picture->texture != shown.texture) device_.destroy(std::exchange(shown.texture, kNoHandle));
     }
     std::erase_if(shown_, [](const auto& shown) { return !shown.second.feed && shown.second.texture == kNoHandle; });
     std::erase_if(ending_, [](const auto& feed) { return feed->ended(); });
+    player_.update(view);
     report();
 }
 
@@ -189,6 +194,7 @@ void Surfaces::show_newest(dv::Id id, Shown& shown, const ViewParams& view) {
 void Surfaces::rest() {
     for (const auto& [id, shown] : shown_)
         if (shown.feed) shown.feed->watch(false);
+    player_.rest();
 }
 
 // Written only when it differs, so a still picture sends nothing, and removed once this iPad shows none.
@@ -206,7 +212,7 @@ void Surfaces::report() {
         dv::PictureState state;
         state.video_ms = work.videos ? float(work.video_ms / work.videos) : 0;
         state.pictures_per_second = float(work.pictures) / seconds;
-        state.videos = uint32_t(videos);
+        state.videos = uint32_t(videos) + player_.decoding();
         state.hevc = hevc_;
         state.hevc_alpha = hevc_alpha_;
         state.failed = work.failed;

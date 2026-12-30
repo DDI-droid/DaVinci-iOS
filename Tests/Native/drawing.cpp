@@ -48,9 +48,9 @@ bool give_scene(Checks& c, MainNode& node, dv::Hash128 own_video) {
     return DVT_EXPECT(c, share_scene(w, *cull, *draw, own_video ? own_video : *video, *model).empty());
 }
 
-std::shared_ptr<dvb::SurfaceGpu> media_gpu(Checks& c, MainNode& node, MetalDevice& device) {
+std::shared_ptr<SurfaceGpu> media_gpu(Checks& c, MainNode& node, MetalDevice& device) {
     const auto video = import_shader(node.world(), c.resources + "/video.shader");
-    auto gpu = video ? dvb::open_surface_gpu(device.native_device(), node.world(), *video) : nullptr;
+    auto gpu = video ? open_surface_gpu(device.native_device(), node.world(), *video) : nullptr;
     DVT_EXPECT(c, gpu != nullptr);
     return gpu;
 }
