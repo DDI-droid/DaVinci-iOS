@@ -77,6 +77,7 @@ public:
     const std::vector<dv::node_process::Board>& boards() const { return list_.boards(); }
     // Where the board opened last listens.
     std::vector<std::string> board_addresses() const { return boards_.at(opened_)->stack->local_addresses(); }
+    uint64_t board_packets_received() const { return boards_.at(opened_)->stack->totals().datagrams_received; }
 
     // A board that an iPad opens goes on loading while this is set, and can't be opened while this says why.
     bool loads = false;

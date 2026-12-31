@@ -571,7 +571,7 @@ void two_boards_of_one_main_node_stay_apart(Checks& c) {
         DVT_EXPECT(c, count_at(*w, kSaved) == 1 && count_at(*w, kUnsent) == 1 && count_at(*w, kSecond) == 0);
 }
 
-// The main node is back with another board at this one's old port, which the iPad meets before the cluster has answered: with where its own listens, or that it can't be opened.
+// Another board at the old port refuses the connection before the cluster says where this one is, or that it cannot open.
 void what_was_drawn_meanwhile_outlives_another_board_at_the_old_port(Checks& c) {
     constexpr double kUnsent = 102;
     for (const std::string why : {"", "the main node cannot open this board; its log says why"}) {
@@ -587,7 +587,10 @@ void what_was_drawn_meanwhile_outlives_another_board_at_the_old_port(Checks& c) 
         node.loads = true;
         node.start(address, kSecondBoard);
         node.board_listens = any_port;
-        if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->sync()->other_board() == kSecondBoard; }))) return;
+        if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return node.board_packets_received() > 0; }))) return;
+        run_for(&node, *ipad, 200ms);
+        DVT_EXPECT(c, !ipad->joined() && ipad->sync()->other_board() == 0 && ipad->board_id() == kFirstBoard);
+        DVT_EXPECT(c, !ipad->drained() && count_at(ipad->world(), kUnsent) == 1 && count_at(node.world(), kUnsent) == 0);
         node.cannot_open = why;
         node.loads = false;
         if (!why.empty()) {
