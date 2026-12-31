@@ -227,7 +227,7 @@ std::optional<dv::render::RenderResult> BoardSession::step(const NextFrame& next
 }
 
 void BoardSession::show_board() {
-    renderer_->show(*world_, library_->order(), [this] { render(); });
+    renderer_->show(*world_, library_->order(), library_->picking(), [this] { render(); });
     surfaces_ = std::make_unique<Surfaces>(*world_, *streams_, renderer_->device(), renderer_->scene(), settings_.around_decoder);
 }
 
