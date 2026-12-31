@@ -109,11 +109,7 @@ struct OpenBoard {
     // Steps both until a frame of the iPad shows it, and keeps that frame as a picture.
     template <class Shows> bool shows(const std::string& picture, Shows what) {
         std::optional<Pixels> frame;
-        bool shown = false;
-        for (const auto end = Clock::now() + kPatience; Clock::now() < end; std::this_thread::sleep_for(kTick)) {
-            node.step();
-            if ((frame = display->step()) && what(*frame)) { shown = true; break; }
-        }
+        const bool shown = run_until(&node, *ipad, [&] { return (frame = display->step()) && what(*frame); });
         if (frame) keep_picture(picture, frame->rgba, kWidth, kHeight);
         if (!shown) c.failures.push_back("never drew " + picture);
         return shown;
@@ -148,12 +144,31 @@ struct OpenBoard {
     }
     // Steps and draws until something is so.
     template <class Done> bool until(Done done) {
+        return run_until(&node, *ipad, [&] {
+            display->step();
+            return done();
+        });
+    }
+
+    // Steps with a frame callback only, as in the foreground app.
+    template <class Done> bool until_video(Done done) {
         for (const auto end = Clock::now() + kPatience; Clock::now() < end; std::this_thread::sleep_for(kTick)) {
             node.step();
             display->step();
             if (done()) return true;
         }
         return false;
+    }
+    template <class Shows> bool shows_video(const std::string& picture, Shows what) {
+        std::optional<Pixels> frame;
+        bool shown = false;
+        for (const auto end = Clock::now() + kPatience; Clock::now() < end; std::this_thread::sleep_for(kTick)) {
+            node.step();
+            if ((frame = display->step()) && what(*frame)) { shown = true; break; }
+        }
+        if (frame) keep_picture(picture, frame->rgba, kWidth, kHeight);
+        if (!shown) c.failures.push_back("never drew " + picture);
+        return shown;
     }
 
     Checks& c;
@@ -872,12 +887,12 @@ void shows_a_video_of_the_board_and_tells_how_many_it_decodes(Checks& c) {
     const dv::Id film = film_on(c, v.b);
     if (!film) return;
     const auto beside_it = [](const Pixels& px) { return px.is({-300, -200}, kInkBlue) && px.is({-490, -250}, kPaper); };
-    v.b.shows("board-video-1-red", [&](const Pixels& px) { return film_shows({1, 0, 0, 1})(px) && beside_it(px); });
+    v.b.shows_video("board-video-1-red", [&](const Pixels& px) { return film_shows({1, 0, 0, 1})(px) && beside_it(px); });
     dv::video::seek(w, film, 0.25);
-    v.b.shows("board-video-2-blue", [&](const Pixels& px) { return film_shows({0, 0, 1, 1})(px) && beside_it(px); });
+    v.b.shows_video("board-video-2-blue", [&](const Pixels& px) { return film_shows({0, 0, 1, 1})(px) && beside_it(px); });
     dv::video::loop(w, film, true);
     dv::video::play(w, film, true);
-    DVT_EXPECT(c, v.b.until([&] {
+    DVT_EXPECT(c, v.b.until_video([&] {
         if (v.drawing->ready()) v.put(Goes::On);
         return told(v.b, *v.drawing)->videos == 2;
     }));
@@ -889,7 +904,7 @@ void a_video_of_the_board_decodes_nothing_in_the_background_and_goes_on_after_it
     OpenBoard b(c, [&](auto real) { return std::make_unique<TakenDecoder>(decoders, std::move(real)); });
     if (!b.open) return;
     const dv::Id film = film_on(c, b);
-    if (!film || !b.shows("board-video-away-0-red", film_shows({1, 0, 0, 1}))) return;
+    if (!film || !b.shows_video("board-video-away-0-red", film_shows({1, 0, 0, 1}))) return;
     const int opened = decoders.opened;
     bool asked = false;
     for (const auto end = Clock::now() + kPatience; !asked && Clock::now() < end; std::this_thread::sleep_for(kTick)) {
@@ -898,13 +913,13 @@ void a_video_of_the_board_decodes_nothing_in_the_background_and_goes_on_after_it
     }
     if (!DVT_EXPECT(c, asked)) return;
     dv::video::seek(b.node.world(), film, 0.25);
-    if (!b.shows("board-video-missed-blue", film_shows({0, 0, 1, 1}))) return;
+    if (!b.shows_video("board-video-missed-blue", film_shows({0, 0, 1, 1}))) return;
     DVT_EXPECT(c, decoders.opened == opened);
     // The app is left while the way to a picture far from its key picture is under way.
     const auto away_during = [&](double seek, auto&& leave) {
         const int before = decoders.begun;
         dv::video::seek(b.node.world(), film, seek);
-        if (!DVT_EXPECT(c, b.until([&] { return decoders.begun > before + 1; }))) return;
+        if (!DVT_EXPECT(c, b.until_video([&] { return decoders.begun > before + 1; }))) return;
         leave();
         decoders.begun_away = 0;
         decoders.away = true;
@@ -914,10 +929,10 @@ void a_video_of_the_board_decodes_nothing_in_the_background_and_goes_on_after_it
     };
     // At first it still sends what was changed, in steps without a frame.
     away_during(0.45, [&] { b.ipad->step(); });
-    b.shows("board-video-away-1-magenta", film_shows({1, 0, 1, 1}));
+    b.shows_video("board-video-away-1-magenta", film_shows({1, 0, 1, 1}));
     away_during(0.95, [&] { b.ipad->suspend(); });
     b.ipad->resume();
-    b.shows("board-video-away-2-black", film_shows({0, 0, 0, 1}));
+    b.shows_video("board-video-away-2-black", film_shows({0, 0, 0, 1}));
     DVT_EXPECT(c, !b.ipad->world().has<dv::RenderFailure>(film));
 }
 
