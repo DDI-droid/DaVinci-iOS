@@ -158,6 +158,65 @@ void draws_through_a_drop(Checks& c, Away away, const std::string& name) {
 
 } // namespace
 
+void near_view_follows_the_session_board(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_at_canvas_size(folder, node.endpoint());
+    const dv::Id board = ready_board(c, node, *ipad);
+    if (!board || !give_scene(c, node)) return;
+    Canvas canvas(c, *ipad);
+    if (!ipad->renderer()) return;
+    auto& scene = ipad->renderer()->scene();
+    scene.atlas().at_most(6 << 20);
+    dv::World& w = node.world();
+    w.set(board, dv::board::Background{kPaper});
+    const auto stroke = [&](int n) {
+        std::vector<dv::ink::Sample> points;
+        for (int i = 0; i <= 40; ++i)
+            points.push_back({float(i - 20), 20 * std::sin(float(i * (std::abs(n) % 7 + 3)) / 10) + float(n) / 100, 0.5f, float(i) * 8});
+        dv::ink::Brush brush;
+        brush.color = kRed;
+        brush.size = kStrokeSize;
+        return dv::ink::create(w, points, brush, {}, placed(n * 100, 0), board);
+    };
+    std::vector<dv::Id> row;
+    for (int n = -30; n <= 30; ++n) row.push_back(stroke(n));
+    const auto drawn = [&](dv::Id id) {
+        for (const uint32_t item : scene.order()) {
+            const auto& e = scene.elements()[scene.items()[item].element];
+            if ((uint64_t(e.id[0]) | uint64_t(e.id[1]) << 32) == id.v) return true;
+        }
+        return false;
+    };
+    const auto frame_until = [&](auto done) {
+        return run_until(&node, *ipad, [&] { canvas.draw(); return done(); });
+    };
+    if (!DVT_EXPECT(c, frame_until([&] { return drawn(row.front()) && drawn(row.back()); }))) return;
+    for (int n = -400; n < -30; ++n) stroke(n);
+    dv::Id far;
+    for (int n = 31; n <= 400; ++n) {
+        const dv::Id id = stroke(n);
+        if (n == 400) far = id;
+    }
+    dv::ViewState view;
+    view.zoom = 0.01f;
+    ipad->world().set(ipad->view_entity(), view);
+    if (!DVT_EXPECT(c, frame_until([&] { return scene.atlas().half_full(); }))) return;
+    view.zoom = 1;
+    ipad->world().set(ipad->view_entity(), view);
+    if (!DVT_EXPECT(c, frame_until([&] { return drawn(row[30]) && !drawn(far); }))) return;
+    view.camera.x = 40000;
+    ipad->world().set(ipad->view_entity(), view);
+    if (!DVT_EXPECT(c, frame_until([&] { return drawn(far); }))) return;
+    draw_until(c, &node, *ipad, canvas, "near-view-far", [](const Pixels& px) { return px.is({0, 4}, kRed); });
+    switch_board(node, *ipad, kSecondBoard);
+    const dv::Id next = ready_board(c, node, *ipad);
+    if (!next || !give_scene(c, node)) return;
+    DVT_EXPECT(c, ipad->renderer()->scene().size() == 0);
+    const dv::Id fresh = line(node.world(), next, {-100, 0}, {100, 0}, kRed);
+    DVT_EXPECT(c, frame_until([&] { return ipad->world().alive(fresh) && ipad->renderer()->scene().size() == 1; }));
+}
+
 void draws_what_the_main_node_makes_with_its_scene_over_the_boards_background(Checks& c) {
     MainNode node;
     Folder folder;

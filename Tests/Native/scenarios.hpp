@@ -16,6 +16,7 @@ struct Checks {
 
 using Scenario = void (*)(Checks&);
 
+void near_view_follows_the_session_board(Checks& c);
 void joins_as_an_ipad_with_its_commit(Checks& c);
 void a_relaunch_with_the_same_key_is_the_same_machine(Checks& c);
 void a_relaunch_starts_with_nothing_selected(Checks& c);
