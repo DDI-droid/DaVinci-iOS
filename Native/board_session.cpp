@@ -233,8 +233,9 @@ void BoardSession::show_board() {
 
 // What dv.render runs: the frame is asked for as late as this, when the step has sent its changes.
 void BoardSession::render() {
-    const BoardRenderer::Frame frame = next_frame_ ? next_frame_() : BoardRenderer::Frame{};
-    if (!frame.texture) return surfaces_->rest();
+    if (!next_frame_) return surfaces_->rest();
+    const BoardRenderer::Frame frame = next_frame_();
+    if (!frame.texture) return;
     surfaces_->update(view());
     drawn_ = renderer_->draw(view(), frame, double(step_ns_) * 1e-9);
 }
