@@ -191,7 +191,7 @@ void near_view_follows_the_session_board(Checks& c) {
     const auto frame_until = [&](auto done) {
         return run_until(&node, *ipad, [&] { canvas.draw(); return done(); });
     };
-    if (!DVT_EXPECT(c, frame_until([&] { return drawn(row.front()) && drawn(row.back()); }))) return;
+    if (!DVT_EXPECT(c, frame_until([&] { return std::all_of(row.begin(), row.end(), drawn); }))) return;
     for (int n = -400; n < -30; ++n) stroke(n);
     dv::Id far;
     for (int n = 31; n <= 400; ++n) {
