@@ -28,7 +28,7 @@ public:
 
     // Draws this world until it leaves it: the world has the system dv.render, last in each step, which runs `render`
     // unless the GPU is far from done with the last frame.
-    void show(dv::World& w, const dv::order::Index& order, std::function<void()> render);
+    void show(dv::World& w, const dv::order::Index& order, const dv::input::Picking& picking, std::function<void()> render);
     // Before the world it draws goes.
     void leave();
 

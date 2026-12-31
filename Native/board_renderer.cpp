@@ -24,10 +24,10 @@ std::unique_ptr<BoardRenderer> BoardRenderer::open(std::string* error) {
 }
 
 // The renderer's scene adds dv.scene, which takes in what the step changed.
-void BoardRenderer::show(dv::World& w, const dv::order::Index& order, std::function<void()> render) {
+void BoardRenderer::show(dv::World& w, const dv::order::Index& order, const dv::input::Picking& picking, std::function<void()> render) {
     leave();
     world_ = &w;
-    renderer_.emplace(w, *device_, order);
+    renderer_.emplace(w, *device_, order, &picking);
     w.system_after("dv.scene", kSystem, [this, render = std::move(render)](dv::World&) {
         if (!device_->busy(kPatience)) render();
     });

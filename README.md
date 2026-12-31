@@ -94,7 +94,8 @@ git add Vendor/DaVinci
 - **Drawing.** The system `dv.render`, the last of each step, draws the board, so what a step changes is in the frame it
   draws, and a stroke shows in the frame its touch arrived in. Like any system it can be switched off by name, and the board
   goes on. The core's renderer draws into a Metal layer in its working space (16-bit float, linear Display P3), one frame per
-  display update, at the display's full rate. It uses iPadOS's low-latency mode while the Pencil is down.
+  display update, at the display's full rate. On very large boards, heavy drawing data stays near the view; smaller boards stay loaded whole.
+  It uses iPadOS's low-latency mode while the Pencil is down.
 - **Background.** The app keeps stepping the board, under a background task, until the main node has saved what was changed
   before the app was left, then closes the connection and its sockets, which iPadOS may take from a suspended app. The board
   stays in memory and stands still, agents' systems too. In the foreground the app connects again, sends what changed since,
