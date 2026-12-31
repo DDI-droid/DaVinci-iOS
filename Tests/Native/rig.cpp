@@ -188,6 +188,7 @@ MainNode::Board::Board(MainNode& node, uint64_t id) {
     dv::net::QuicConfig quic;
     quic.limits = dv::net::default_limits();
     quic.identity = node.identity_;
+    quic.board = id;
     quic.accept_peer = dv::net::Network::peer_hook(node.paired_);
     quic.listen = node.board_listens;
     stack = std::make_unique<dv::net::QuicStack>(std::move(quic));

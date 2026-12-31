@@ -15,6 +15,10 @@
     for (const std::string& failure : checks.failures) XCTFail(@"%s", failure.c_str());
 }
 
+- (void)testNearViewFollowsTheSessionBoard {
+    [self runScenario:dvt::near_view_follows_the_session_board];
+}
+
 - (void)testJoinsAsAnIPadWithItsCommit {
     [self runScenario:dvt::joins_as_an_ipad_with_its_commit];
 }
