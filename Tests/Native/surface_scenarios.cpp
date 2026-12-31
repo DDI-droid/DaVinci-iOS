@@ -109,7 +109,11 @@ struct OpenBoard {
     // Steps both until a frame of the iPad shows it, and keeps that frame as a picture.
     template <class Shows> bool shows(const std::string& picture, Shows what) {
         std::optional<Pixels> frame;
-        const bool shown = run_until(&node, *ipad, [&] { return (frame = display->step()) && what(*frame); });
+        bool shown = false;
+        for (const auto end = Clock::now() + kPatience; Clock::now() < end; std::this_thread::sleep_for(kTick)) {
+            node.step();
+            if ((frame = display->step()) && what(*frame)) { shown = true; break; }
+        }
         if (frame) keep_picture(picture, frame->rgba, kWidth, kHeight);
         if (!shown) c.failures.push_back("never drew " + picture);
         return shown;
@@ -144,10 +148,12 @@ struct OpenBoard {
     }
     // Steps and draws until something is so.
     template <class Done> bool until(Done done) {
-        return run_until(&node, *ipad, [&] {
+        for (const auto end = Clock::now() + kPatience; Clock::now() < end; std::this_thread::sleep_for(kTick)) {
+            node.step();
             display->step();
-            return done();
-        });
+            if (done()) return true;
+        }
+        return false;
     }
 
     Checks& c;
@@ -831,13 +837,14 @@ auto film_shows(dv::Vec4 colour) {
 // While the app is away iPadOS takes its decoders, and one that is asked then gives nothing until it is opened again.
 struct Decoders {
     std::atomic<bool> away = false;
-    std::atomic<int> begun = 0, begun_away = 0;
+    std::atomic<int> begun = 0, begun_away = 0, opened = 0;
 };
 
 class TakenDecoder final : public dv::render::PictureDecoder {
 public:
     TakenDecoder(Decoders& all, std::unique_ptr<PictureDecoder> real) : all_(all), real_(std::move(real)) {}
     Opened open(const dv::video::File& file, std::span<const std::byte> bytes) override {
+        ++all_.opened;
         taken_ = false;
         return real_->open(file, bytes);
     }
@@ -883,6 +890,16 @@ void a_video_of_the_board_decodes_nothing_in_the_background_and_goes_on_after_it
     if (!b.open) return;
     const dv::Id film = film_on(c, b);
     if (!film || !b.shows("board-video-away-0-red", film_shows({1, 0, 0, 1}))) return;
+    const int opened = decoders.opened;
+    bool asked = false;
+    for (const auto end = Clock::now() + kPatience; !asked && Clock::now() < end; std::this_thread::sleep_for(kTick)) {
+        b.node.step();
+        b.ipad->step([&] { asked = true; return dvb::BoardRenderer::Frame{}; });
+    }
+    if (!DVT_EXPECT(c, asked)) return;
+    dv::video::seek(b.node.world(), film, 0.25);
+    if (!b.shows("board-video-missed-blue", film_shows({0, 0, 1, 1}))) return;
+    DVT_EXPECT(c, decoders.opened == opened);
     // The app is left while the way to a picture far from its key picture is under way.
     const auto away_during = [&](double seek, auto&& leave) {
         const int before = decoders.begun;
