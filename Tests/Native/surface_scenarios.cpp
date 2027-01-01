@@ -893,7 +893,7 @@ void shows_a_video_of_the_board_and_tells_how_many_it_decodes(Checks& c) {
     dv::video::loop(w, film, true);
     dv::video::play(w, film, true);
     DVT_EXPECT(c, v.b.until_video([&] {
-        if (v.drawing->ready()) v.put(Goes::On);
+        if (v.drawing->ready()) v.put(v.drawing->beginning_wanted() ? Goes::Anew : Goes::On);
         return told(v.b, *v.drawing)->videos == 2;
     }));
 }
