@@ -191,6 +191,10 @@
     [self runScenario:dvt::what_was_drawn_meanwhile_outlives_another_board_at_the_old_port];
 }
 
+- (void)testChoosingAnotherBoardKeepsTheOldOneWhileItLoads {
+    [self runScenario:dvt::choosing_another_board_keeps_the_old_one_while_it_loads];
+}
+
 - (void)testOpensTheBoardOpenedLastAndMakesTheFirstOne {
     [self runScenario:dvt::opens_the_board_opened_last_and_makes_the_first_one];
 }

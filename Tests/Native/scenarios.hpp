@@ -34,6 +34,7 @@ void suspends_once_the_main_node_has_saved_everything_and_resumes(Checks& c);
 void a_stroke_that_ends_while_suspended_lets_the_next_one_draw(Checks& c);
 void two_boards_of_one_main_node_stay_apart(Checks& c);
 void what_was_drawn_meanwhile_outlives_another_board_at_the_old_port(Checks& c);
+void choosing_another_board_keeps_the_old_one_while_it_loads(Checks& c);
 void opens_the_board_opened_last_and_makes_the_first_one(Checks& c);
 void suspends_while_a_board_loads_and_opens_it_when_it_is_back(Checks& c);
 void a_board_that_cannot_open_says_why_and_opens_when_the_main_node_starts_again(Checks& c);

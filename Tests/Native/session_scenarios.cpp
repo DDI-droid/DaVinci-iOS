@@ -606,6 +606,21 @@ void what_was_drawn_meanwhile_outlives_another_board_at_the_old_port(Checks& c) 
     }
 }
 
+void choosing_another_board_keeps_the_old_one_while_it_loads(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_ipad(folder, node.endpoint());
+    ipad->open_board(kFirstBoard);
+    if (!settle(c, node, *ipad)) return;
+    const auto old = ipad->board_id();
+    const auto machine = ipad->machine();
+    node.loads = true;
+    ipad->open_board(kSecondBoard);
+    DVT_EXPECT(c, ipad->board_id() == old && ipad->machine() == machine);
+    run_for(&node, *ipad, 200ms);
+    DVT_EXPECT(c, ipad->board_id() == old && ipad->machine() == machine);
+}
+
 void opens_the_board_opened_last_and_makes_the_first_one(Checks& c) {
     MainNode node({}, "127.0.0.1:0", 0);
     Folder folder;
