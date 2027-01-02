@@ -1,4 +1,5 @@
 #pragma once
+#include <deque>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -103,6 +104,11 @@ public:
     // One input record with its screen point, made by this iPad's touch or Pencil; dropped until its parts are here, and
     // while suspended unless it ends a touch.
     void feed(dv::input::Input in, dv::input::Source category);
+    struct VoiceSentence { uint64_t number = 0; std::string text; };
+    void voice_words(const std::string& text, bool final, bool talking);
+    void voice_spoken(uint64_t number, const std::string& text);
+    VoiceSentence voice_speak();
+    bool voice_hush();
     // A frame went to the screen: records fed from now on carry the board step it showed.
     void frame_shown();
     // The view's size in points, its pixels per point and its refresh rate, kept on this iPad's screen part.
@@ -158,6 +164,8 @@ private:
     template <class T> void put(dv::Id entity, const T& value);
     std::string unreached() const;
     void report_problem();
+    dv::Id voice_agent();
+    void open_voice();
 
     static constexpr unsigned kContactBits = 32;
 
@@ -177,6 +185,8 @@ private:
     std::string refused_;
     uint64_t ask_again_ns_ = 0;
     bool was_joined_ = false;
+    struct VoiceOutput { bool hush = false; VoiceSentence sentence; };
+    std::deque<VoiceOutput> voice_output_;
     std::unique_ptr<dv::World> world_;
     std::unique_ptr<dv::net::QuicStack> stack_;
     std::unique_ptr<dv::net::Network> network_;

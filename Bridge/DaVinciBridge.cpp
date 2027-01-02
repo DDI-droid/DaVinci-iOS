@@ -126,6 +126,17 @@ void Board::feed(const InputSample& sample) {
     session_->feed(in, source_of(sample.source));
 }
 
+void Board::voiceWords(const char* text, bool final, bool talking) { session_->voice_words(text ? text : "", final, talking); }
+
+void Board::voiceSpoken(uint64_t number, const char* text) { session_->voice_spoken(number, text ? text : ""); }
+
+VoiceSentence Board::voiceSpeak() {
+    const auto sentence = session_->voice_speak();
+    return {sentence.number, sentence.text};
+}
+
+bool Board::voiceHush() { return session_->voice_hush(); }
+
 void Board::frameShown() { session_->frame_shown(); }
 
 void Board::setScreen(float width, float height, float scale, float refresh) { session_->set_screen({width, height}, scale, refresh); }

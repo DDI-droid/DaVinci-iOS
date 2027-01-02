@@ -50,6 +50,11 @@ struct Pen {
     float red = 0, green = 0, blue = 0, opacity = 0;
 };
 
+struct VoiceSentence {
+    uint64_t number = 0;
+    std::string text;
+};
+
 // A display texture (an id<MTLTexture>) in the working format and its size in pixels; none when the display has none to give.
 struct Frame {
     void* texture = nullptr;
@@ -100,6 +105,10 @@ public:
     float stepsPerSecond() const;
 
     void feed(const InputSample& sample);
+    void voiceWords(const char* text, bool final, bool talking);
+    void voiceSpoken(uint64_t number, const char* text);
+    VoiceSentence voiceSpeak();
+    bool voiceHush();
     // After a frame is presented: input from now on carries the board step it showed.
     void frameShown();
     // The view's size in points, its pixels per point and the display's frames per second.

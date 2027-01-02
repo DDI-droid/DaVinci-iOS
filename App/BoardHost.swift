@@ -25,12 +25,21 @@ final class BoardHost {
     private var dialingSince: TimeInterval?
     private var drainTimer: Timer?
     private var backgroundTask = UIBackgroundTaskIdentifier.invalid
+    private var voice: Voice?
+    private var voiceConnected = false
 
     private init(board: dvb.Board, node: MainNode, saved: SavedMainNode, browser: NodeBrowser) {
         self.board = board
         self.node = node
         self.saved = saved
         finder = NodeFinder(key: node.key, browser: browser) { [weak self] address in self?.board.setAddress(address) }
+        voice = Voice(words: { [weak self] text, final, talking in
+            self?.board.voiceWords(text, final, talking)
+        }, spoken: { [weak self] number, text in
+            self?.board.voiceSpoken(number, text)
+        }, problem: { message in
+            if !message.isEmpty { NSLog("Voice: %@", message) }
+        })
     }
 
     /// The board of the main node this link names, or why it cannot open. Without a GPU it still runs, and `renderProblem` says so.
@@ -87,6 +96,7 @@ final class BoardHost {
         }
         drawable?.present()
         if shown { board.frameShown() }
+        stepVoice()
         let named = String(board.cluster())
         if !named.isEmpty, named != node.endpoint, let node = MainNode(named) { keep(node) }
         guard !board.reached() else {
@@ -101,6 +111,22 @@ final class BoardHost {
         return shown
     }
 
+    private func stepVoice() {
+        let joined = board.joined()
+        if joined != voiceConnected {
+            voiceConnected = joined
+            if joined { Task { [weak voice] in await voice?.start() } }
+            else { voice?.stop() }
+        }
+        guard joined else { return }
+        while true {
+            if board.voiceHush() { voice?.hush(); continue }
+            let sentence = board.voiceSpeak()
+            guard sentence.number != 0 else { break }
+            voice?.speak(number: sentence.number, text: String(sentence.text))
+        }
+    }
+
     private static func frame(of drawable: CAMetalDrawable?) -> dvb.Frame {
         var frame = dvb.Frame()
         guard let texture = drawable?.texture else { return frame }
@@ -113,6 +139,8 @@ final class BoardHost {
     func enterBackground() {
         guard foreground else { return }
         foreground = false
+        voiceConnected = false
+        voice?.stop()
         board.leave()
         dialingSince = nil
         finder?.stop()
@@ -137,6 +165,8 @@ final class BoardHost {
     /// For good: another main node's board takes this one's place. Changes not sent yet go with it.
     func close() {
         foreground = false
+        voiceConnected = false
+        voice?.stop()
         finder?.stop()
         closeForSuspension()
     }

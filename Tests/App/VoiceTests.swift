@@ -12,6 +12,21 @@ final class VoiceTests: XCTestCase {
         return buffer
     }
 
+    func testRecognitionPartialsCutOnceAndFinalEndsTurn() {
+        var events: [(String, Bool, Bool)] = []
+        var cuts = 0
+        let input = VoiceInput(words: { events.append(($0, $1, $2)) }, cut: { cuts += 1 })
+        input.recognized("a", final: false)
+        input.recognized("a", final: false)
+        input.recognized("a sun", final: false)
+        input.recognized("a sun", final: true)
+        input.recognized("next", final: false)
+        XCTAssertEqual(cuts, 2)
+        XCTAssertEqual(events.map { $0.0 }, ["a", "a sun", "a sun", "next"])
+        XCTAssertEqual(events.map { $0.1 }, [false, false, true, false])
+        XCTAssertEqual(events.map { $0.2 }, [true, true, false, true])
+    }
+
     func testDuckRestoreAndCutOffAtPlayedWord() throws {
         let engine = AVAudioEngine()
         let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!

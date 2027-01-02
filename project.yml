@@ -81,6 +81,8 @@ targets:
         UIStatusBarHidden: true
         DaVinciNode: $(DAVINCI_NODE)
         NSLocalNetworkUsageDescription: DaVinci connects to your main node to keep your boards in step, and finds it again when its address changes.
+        NSMicrophoneUsageDescription: DaVinci listens while you talk to the assistant.
+        NSSpeechRecognitionUsageDescription: DaVinci turns your speech into words for the assistant.
         NSBonjourServices: [_davinci._udp]
         CFBundleURLTypes:
           - CFBundleURLName: com.ddidroid.davinci.pairing

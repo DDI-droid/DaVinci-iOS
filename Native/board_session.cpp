@@ -9,6 +9,8 @@
 #include <utility>
 
 #include "davinci/ipad_code/ipad_code.hpp"
+#include "davinci/lib/voice.hpp"
+#include "davinci/payloads.hpp"
 #include "davinci/net/limits.hpp"
 #include "network_setup.hpp"
 
@@ -138,10 +140,12 @@ void BoardSession::open() {
     open_link();
     library_ = std::make_unique<dv::board::Library>(*world_);
     library_->open();
+    open_voice();
     if (renderer_) show_board();
 }
 
 void BoardSession::close() {
+    voice_output_.clear();
     surfaces_.reset();
     streams_.reset();
     wires_.reset();
@@ -155,6 +159,60 @@ void BoardSession::close() {
     world_.reset();
     parts_ = {};
     parts_made_ = false;
+}
+
+dv::Id BoardSession::voice_agent() {
+    if (!joined()) return {};
+    const dv::Id own = machine();
+    if (!own) return {};
+    dv::Id agent;
+    world_->query<const dv::SendTo<dv::voice::Speak>>().each([&](dv::Id id, const auto& wire) {
+        if (wire.machine == own && world_->has<dv::SendTo<dv::voice::Words>>(id)) agent = id;
+    });
+    return agent;
+}
+
+void BoardSession::open_voice() {
+    world_->on<dv::voice::Speak>("app.voice.speak", [this](dv::World& world, dv::Id id, const dv::voice::Speak& speak) {
+        const auto* wire = world.get<dv::SendTo<dv::voice::Speak>>(id);
+        if (!joined() || !wire || wire->machine != machine()) return;
+        const auto* bytes = world.payloads().get(speak.text);
+        if (!bytes) return;
+        voice_output_.push_back({false, {speak.number, std::string(reinterpret_cast<const char*>(bytes->data()), bytes->size())}});
+    });
+    world_->on<dv::voice::Hush>("app.voice.hush", [this](dv::World& world, dv::Id id, const dv::voice::Hush&) {
+        const auto* wire = world.get<dv::SendTo<dv::voice::Hush>>(id);
+        if (joined() && wire && wire->machine == machine()) voice_output_.push_back({true, {}});
+    });
+}
+
+void BoardSession::voice_words(const std::string& text, bool final, bool talking) {
+    const dv::Id agent = voice_agent();
+    if (!agent) return;
+    const auto hash = world_->payloads().put(text.data(), text.size(), world_->step_number());
+    world_->emit(agent, dv::voice::Words{hash, uint8_t(final), uint8_t(talking)});
+}
+
+void BoardSession::voice_spoken(uint64_t number, const std::string& text) {
+    const dv::Id agent = voice_agent();
+    if (!agent) return;
+    const auto hash = world_->payloads().put(text.data(), text.size(), world_->step_number());
+    world_->emit(agent, dv::voice::Spoken{number, hash});
+}
+
+BoardSession::VoiceSentence BoardSession::voice_speak() {
+    if (!joined()) { voice_output_.clear(); return {}; }
+    if (voice_output_.empty() || voice_output_.front().hush) return {};
+    auto sentence = std::move(voice_output_.front().sentence);
+    voice_output_.pop_front();
+    return sentence;
+}
+
+bool BoardSession::voice_hush() {
+    if (!joined()) { voice_output_.clear(); return false; }
+    if (voice_output_.empty() || !voice_output_.front().hush) return false;
+    voice_output_.pop_front();
+    return true;
 }
 
 // The stack only dials out; sync must exist before the library opens, so the library leaves the board's entities to the main node.

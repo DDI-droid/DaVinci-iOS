@@ -2,6 +2,36 @@ import AVFoundation
 import Foundation
 import Speech
 
+final class VoiceInput {
+    private let words: (String, Bool, Bool) -> Void
+    private let cut: () -> Void
+    private var latest = ""
+    private var talking = false
+
+    init(words: @escaping (String, Bool, Bool) -> Void, cut: @escaping () -> Void) {
+        self.words = words
+        self.cut = cut
+    }
+
+    func recognized(_ text: String, final: Bool) {
+        if !text.isEmpty && !talking {
+            talking = true
+            cut()
+        }
+        if final || text != latest {
+            words(text, final, !final && talking)
+            latest = text
+        }
+        if final { latest = ""; talking = false }
+    }
+
+    func reset() {
+        if talking { words(latest, true, false) }
+        latest = ""
+        talking = false
+    }
+}
+
 final class VoiceSynthesis {
     enum Failure: Error { case noAudio, conversion }
 
@@ -127,6 +157,11 @@ final class VoicePlayback {
 
     func recognizedWord() { hush() }
 
+    func close() {
+        hush()
+        engine.detach(player)
+    }
+
     func hush() {
         pending.removeAll()
         guard let sentence = current else { return }
@@ -157,10 +192,220 @@ final class VoicePlayback {
             DispatchQueue.main.async {
                 guard let self, self.generation == turn, self.current != nil else { return }
                 self.current = nil
+                self.player.stop()
                 self.report(sentence.number, sentence.text)
                 self.startNext()
             }
         }
         player.play()
+    }
+}
+
+private final class VoiceFeed {
+    private let lock = NSLock()
+    private var request: SFSpeechAudioBufferRecognitionRequest?
+
+    func set(_ request: SFSpeechAudioBufferRecognitionRequest?) {
+        lock.lock()
+        self.request = request
+        lock.unlock()
+    }
+
+    func append(_ buffer: AVAudioPCMBuffer) {
+        lock.lock()
+        request?.append(buffer)
+        lock.unlock()
+    }
+}
+
+@MainActor
+final class Voice {
+    private let words: (String, Bool, Bool) -> Void
+    private let spoken: (UInt64, String) -> Void
+    private let problem: (String) -> Void
+    private let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+    private let feeder = VoiceFeed()
+    private let recognizer = SFSpeechRecognizer()
+    private var engine: AVAudioEngine?
+    private var playback: VoicePlayback?
+    private var recognition: SFSpeechRecognitionTask?
+    private var recognitionID: UInt64 = 0
+    private var epoch: UInt64 = 0
+    private var sentences: [(UInt64, String)] = []
+    private var rendering = false
+    private var enabled = false
+    private var lifetime: UInt64 = 0
+    private var timer: Timer?
+    private var notifications: [NSObjectProtocol] = []
+    private lazy var input = VoiceInput(words: { [weak self] text, final, talking in
+        self?.words(text, final, talking)
+    }, cut: { [weak self] in
+        self?.hush()
+    })
+
+    init(words: @escaping (String, Bool, Bool) -> Void, spoken: @escaping (UInt64, String) -> Void,
+         problem: @escaping (String) -> Void) {
+        self.words = words
+        self.spoken = spoken
+        self.problem = problem
+    }
+
+    func start() async {
+        guard !enabled else { return }
+        lifetime &+= 1
+        let version = lifetime
+        let speech = await withCheckedContinuation { continuation in
+            SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
+        }
+        let microphone = await withCheckedContinuation { continuation in
+            AVAudioApplication.requestRecordPermission { continuation.resume(returning: $0) }
+        }
+        guard lifetime == version else { return }
+        guard speech == .authorized && microphone else {
+            problem("Allow microphone and speech recognition in Settings to use voice.")
+            return
+        }
+        enabled = true
+        let center = NotificationCenter.default
+        notifications.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let kind = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? NSNumber)?.uintValue
+            Task { @MainActor in
+                guard let self else { return }
+                if kind == AVAudioSession.InterruptionType.began.rawValue { self.pauseAudio() }
+                else if kind == AVAudioSession.InterruptionType.ended.rawValue { self.openAudio() }
+            }
+        })
+        notifications.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? NSNumber)?.uintValue
+            Task { @MainActor in
+                guard let self, reason == AVAudioSession.RouteChangeReason.newDeviceAvailable.rawValue ||
+                        reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return }
+                self.pauseAudio()
+                self.openAudio()
+            }
+        })
+        openAudio()
+    }
+
+    func stop() {
+        lifetime &+= 1
+        enabled = false
+        pauseAudio()
+        for notification in notifications { NotificationCenter.default.removeObserver(notification) }
+        notifications.removeAll()
+    }
+
+    func speak(number: UInt64, text: String) {
+        guard sentences.count < 100 else { return }
+        sentences.append((number, text))
+        renderNext()
+    }
+
+    func hush() {
+        epoch &+= 1
+        sentences.removeAll()
+        rendering = false
+        playback?.hush()
+    }
+
+    private func renderNext() {
+        guard enabled, playback != nil, !rendering, !sentences.isEmpty else { return }
+        let sentence = sentences.removeFirst()
+        let version = epoch
+        rendering = true
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let buffer = try await VoiceSynthesis().render(sentence.1, format: self.format)
+                guard self.epoch == version, self.enabled else { return }
+                self.playback?.enqueue(number: sentence.0, text: sentence.1, buffer: buffer, marks: [])
+            } catch {
+                if self.epoch == version { self.problem("Apple voice could not render this sentence.") }
+            }
+            guard self.epoch == version else { return }
+            self.rendering = false
+            self.renderNext()
+        }
+    }
+
+    private func openAudio() {
+        guard enabled, engine == nil else { return }
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth])
+            try session.setActive(true)
+            let engine = AVAudioEngine()
+            let inputNode = engine.inputNode
+            try inputNode.setVoiceProcessingEnabled(true)
+            let playback = VoicePlayback(engine: engine, format: format) { [weak self] number, text in
+                self?.spoken(number, text)
+            }
+            let feeder = feeder
+            inputNode.installTap(onBus: 0, bufferSize: 1024, format: inputNode.outputFormat(forBus: 0)) { [weak self] buffer, _ in
+                feeder.append(buffer)
+                guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
+                var power: Float = 0
+                for i in 0..<Int(buffer.frameLength) { power += samples[i] * samples[i] }
+                guard sqrt(power / Float(buffer.frameLength)) > 0.012 else { return }
+                let now = ProcessInfo.processInfo.systemUptime
+                Task { @MainActor in self?.playback?.sound(at: now) }
+            }
+            self.engine = engine
+            self.playback = playback
+            startRecognition()
+            try engine.start()
+            renderNext()
+            timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.playback?.advance(to: ProcessInfo.processInfo.systemUptime) }
+            }
+            problem("")
+        } catch {
+            pauseAudio()
+            problem("Voice audio could not start: \(error.localizedDescription)")
+        }
+    }
+
+    private func startRecognition() {
+        guard enabled, engine != nil, let recognizer, recognizer.isAvailable else { return }
+        recognitionID &+= 1
+        let id = recognitionID
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = true
+        if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
+        feeder.set(request)
+        recognition = recognizer.recognitionTask(with: request) { [weak self] result, error in
+            let transcript = result?.bestTranscription.formattedString
+            let final = result?.isFinal ?? false
+            let failed = error != nil
+            Task { @MainActor in
+                guard let self, self.recognitionID == id, self.enabled else { return }
+                if let transcript { self.input.recognized(transcript, final: final) }
+                if final || failed {
+                    if failed { self.input.reset() }
+                    self.feeder.set(nil)
+                    self.recognitionID &+= 1
+                    try? await Task.sleep(for: .milliseconds(300))
+                    if self.enabled && self.engine != nil { self.startRecognition() }
+                }
+            }
+        }
+    }
+
+    private func pauseAudio() {
+        recognitionID &+= 1
+        feeder.set(nil)
+        recognition?.cancel()
+        recognition = nil
+        input.reset()
+        hush()
+        timer?.invalidate()
+        timer = nil
+        if let engine {
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+            playback?.close()
+        }
+        playback = nil
+        engine = nil
     }
 }
