@@ -43,52 +43,18 @@ final class VoiceSynthesis {
     private let synthesizer = AVSpeechSynthesizer()
 
     func render(_ text: String, format: AVAudioFormat) async throws -> Rendered {
-        // Some Apple voices provide no timing markers, so word-sized audio pieces give conservative played boundaries.
-        let source = text as NSString
-        var ends: [Int] = []
-        text.enumerateSubstrings(in: text.startIndex..<text.endIndex, options: [.byWords, .substringNotRequired]) { _, range, _, _ in
-            ends.append(NSRange(range, in: text).upperBound)
-        }
-        if ends.isEmpty { ends = [source.length] }
-        else { ends[ends.count - 1] = source.length }
-        var start = 0
-        var chunks: [AVAudioPCMBuffer] = []
-        var marks: [VoicePlayback.Mark] = []
-        var frames: Int64 = 0
-        for end in ends where end > start {
-            try Task.checkCancellation()
-            let part = source.substring(with: NSRange(location: start, length: end - start))
-            let chunk = try await renderPiece(part, format: format)
-            chunks.append(chunk)
-            frames += Int64(chunk.frameLength)
-            marks.append(.init(frame: frames, end: end))
-            start = end
-        }
-        guard frames > 0, frames <= Int64(AVAudioFrameCount.max),
-              let result = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)) else { throw Failure.noAudio }
-        result.frameLength = AVAudioFrameCount(frames)
-        let target = UnsafeMutableAudioBufferListPointer(result.mutableAudioBufferList)
-        let bytesPerFrame = Int(format.streamDescription.pointee.mBytesPerFrame)
-        var offset = 0
-        for chunk in chunks {
-            let source = UnsafeMutableAudioBufferListPointer(chunk.mutableAudioBufferList)
-            for index in 0..<source.count {
-                if let from = source[index].mData, let to = target[index].mData {
-                    memcpy(to.advanced(by: offset * bytesPerFrame), from, Int(source[index].mDataByteSize))
-                }
-            }
-            offset += Int(chunk.frameLength)
-        }
-        return Rendered(buffer: result, marks: marks)
+        try Task.checkCancellation()
+        return Rendered(buffer: try await renderSentence(text, format: format), marks: [])
     }
 
-    private func renderPiece(_ text: String, format: AVAudioFormat) async throws -> AVAudioPCMBuffer {
+    private func renderSentence(_ text: String, format: AVAudioFormat) async throws -> AVAudioPCMBuffer {
         try await withCheckedThrowingContinuation { continuation in
             let utterance = AVSpeechUtterance(string: text)
             let lock = NSLock()
             var chunks: [AVAudioPCMBuffer] = []
             var completed = false
-            DispatchQueue.global().asyncAfter(deadline: .now() + 15) {
+            let timeout = max(15, min(180, Double(text.count) * 0.2 + 10))
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
                 lock.lock()
                 defer { lock.unlock() }
                 guard !completed else { return }
