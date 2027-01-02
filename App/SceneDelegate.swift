@@ -10,6 +10,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         self.window = window
         pairing.start(link: SceneDelegate.link(in: connectionOptions.urlContexts))
         window.makeKeyAndVisible()
+        if !UserDefaults.standard.bool(forKey: "openingSeen") {
+            let opening = OpeningViewController { UserDefaults.standard.set(true, forKey: "openingSeen") }
+            window.rootViewController?.present(opening, animated: false)
+        }
     }
 
     /// The main node's pairing link, from the camera, AirDrop or a tap.
