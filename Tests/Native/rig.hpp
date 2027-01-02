@@ -82,6 +82,7 @@ public:
     // A board that an iPad opens goes on loading while this is set, and can't be opened while this says why.
     bool loads = false;
     std::string cannot_open;
+    unsigned list_requests = 0, make_requests = 0, open_requests = 0;
     // An iPad waits for a board that loads.
     bool is_waited_for() const { return waits_.has_value(); }
     // Where a board listens that starts from now on.

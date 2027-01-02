@@ -606,6 +606,36 @@ void what_was_drawn_meanwhile_outlives_another_board_at_the_old_port(Checks& c) 
     }
 }
 
+void launch_lists_boards_without_opening_or_making_one(Checks& c) {
+    for (const uint64_t initial : {uint64_t{0}, kFirstBoard}) {
+        MainNode node({}, "127.0.0.1:0", initial);
+        Folder folder;
+        auto ipad = open_ipad(folder, node.endpoint());
+        if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return node.list_requests > 0; }))) return;
+        run_for(&node, *ipad, 2s);
+        DVT_EXPECT(c, node.make_requests == 0 && node.open_requests == 0);
+        DVT_EXPECT(c, node.boards().size() == (initial ? 1u : 0u));
+        DVT_EXPECT(c, !ipad->board_id());
+    }
+}
+
+void a_refused_board_can_be_selected_again_without_losing_the_old_one(Checks& c) {
+    MainNode node;
+    Folder folder;
+    auto ipad = open_ipad(folder, node.endpoint());
+    ipad->open_board(kFirstBoard);
+    if (!settle(c, node, *ipad)) return;
+    const auto machine = ipad->machine();
+    const auto mark = make_at(ipad->world(), machine, 701);
+    node.cannot_open = "the main node cannot open this board";
+    ipad->open_board(kSecondBoard);
+    if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->problem() == node.cannot_open; }))) return;
+    DVT_EXPECT(c, ipad->board_id() == kFirstBoard && ipad->world().alive(mark));
+    node.cannot_open.clear();
+    ipad->open_board(kSecondBoard);
+    DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->joined() && ipad->board_id() == kSecondBoard; }));
+}
+
 void choosing_another_board_keeps_the_old_one_while_it_loads(Checks& c) {
     MainNode node;
     Folder folder;

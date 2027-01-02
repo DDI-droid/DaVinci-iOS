@@ -153,13 +153,16 @@ dv::net::Answer MainNode::with_list(dv::net::Answer answer) const {
 void MainNode::answer(dv::net::LinkId from, const dv::net::Ask& ask) {
     look_where();
     dv::net::Answer answer{.number = ask.number, .board = ask.board};
+    if (ask.kind == dv::net::Ask::Kind::List) ++list_requests;
     if (ask.kind == dv::net::Ask::Kind::Make) {
+        ++make_requests;
         dv::node_process::Board made;
         made.id = ask.board;
         made.name = ask.name;
         made.folder = list_.folder_for(ask.board);
         list_.put(made);
     } else if (ask.kind == dv::net::Ask::Kind::Open) {
+        ++open_requests;
         // As in davinci-node, the board loads before it is known that it can't be opened.
         answer.more = loads;
         if (loads) waits_.emplace(from, ask);

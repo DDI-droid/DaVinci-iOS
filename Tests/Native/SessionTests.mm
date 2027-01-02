@@ -191,6 +191,14 @@
     [self runScenario:dvt::what_was_drawn_meanwhile_outlives_another_board_at_the_old_port];
 }
 
+- (void)testLaunchListsBoardsWithoutOpeningOrMakingOne {
+    [self runScenario:dvt::launch_lists_boards_without_opening_or_making_one];
+}
+
+- (void)testARefusedBoardCanBeSelectedAgainWithoutLosingTheOldOne {
+    [self runScenario:dvt::a_refused_board_can_be_selected_again_without_losing_the_old_one];
+}
+
 - (void)testChoosingAnotherBoardKeepsTheOldOneWhileItLoads {
     [self runScenario:dvt::choosing_another_board_keeps_the_old_one_while_it_loads];
 }
