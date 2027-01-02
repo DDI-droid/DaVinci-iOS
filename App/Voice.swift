@@ -221,9 +221,24 @@ final class VoicePlayback {
         generation &+= 1
         current = nil
         player.stop()
-        let end = sentence.marks.filter { $0.frame <= played }.map(\.end).max() ?? 0
-        let text = sentence.text as NSString
-        report(sentence.number, text.substring(to: min(max(end, 0), text.length)))
+        report(sentence.number, Self.playedText(sentence.text, played: played,
+                                                total: Int64(sentence.buffer.frameLength), marks: sentence.marks))
+    }
+
+    static func playedText(_ text: String, played: Int64, total: Int64, marks: [Mark]) -> String {
+        let source = text as NSString
+        guard total > 0, played > 0 else { return "" }
+        if played >= total { return text }
+        if !marks.isEmpty {
+            let end = marks.filter { $0.frame <= played }.map(\.end).max() ?? 0
+            return source.substring(to: min(max(end, 0), source.length))
+        }
+        var ends: [Int] = []
+        text.enumerateSubstrings(in: text.startIndex..<text.endIndex, options: [.byWords, .substringNotRequired]) { _, range, _, _ in
+            ends.append(NSRange(range, in: text).upperBound)
+        }
+        let count = min(ends.count, Int(Double(played) / Double(total) * Double(ends.count)))
+        return count > 0 ? source.substring(to: ends[count - 1]) : ""
     }
 
     private func playedFrames() -> Int64 {

@@ -23,6 +23,16 @@ final class VoiceTests: XCTestCase {
         XCTAssertEqual(level.value, 0)
     }
 
+    func testCutoffUsesMarksOrProportionalWholeWords() {
+        let text = "Two blue boxes, one above the other."
+        XCTAssertEqual(VoicePlayback.playedText(text, played: 300, total: 900, marks: []), "Two blue")
+        XCTAssertEqual(VoicePlayback.playedText(text, played: 450, total: 900, marks: []), "Two blue boxes")
+        XCTAssertEqual(VoicePlayback.playedText(text, played: 890, total: 900, marks: []), "Two blue boxes, one above the")
+        XCTAssertEqual(VoicePlayback.playedText(text, played: 900, total: 900, marks: []), text)
+        let marks: [VoicePlayback.Mark] = [.init(frame: 200, end: 3), .init(frame: 600, end: 8)]
+        XCTAssertEqual(VoicePlayback.playedText(text, played: 450, total: 900, marks: marks), "Two")
+    }
+
     func testRecognitionPartialsCutOnceAndFinalEndsTurn() {
         var events: [(String, Bool, Bool)] = []
         var cuts = 0
