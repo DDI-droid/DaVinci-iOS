@@ -299,16 +299,12 @@ final class Voice {
     private let feeder = VoiceFeed()
     private let recognizer = SFSpeechRecognizer()
     private var engine: AVAudioEngine?
-    private var playback: VoicePlayback?
+    private var playback: StreamPlayback?
     private var recognition: SFSpeechRecognitionTask?
     private var analyzerTask: Task<Void, Never>?
     private var stopAnalyzer: (() -> Void)?
     private var recognitionUnavailable = false
     private var recognitionID: UInt64 = 0
-    private var epoch: UInt64 = 0
-    private var sentences: [(UInt64, String)] = []
-    private var rendering = false
-    private var renderTask: Task<Void, Never>?
     private var warmTask: Task<Void, Never>?
     private var enabled = false
     private var lifetime: UInt64 = 0
@@ -373,40 +369,10 @@ final class Voice {
     }
 
     func speak(number: UInt64, text: String) {
-        guard sentences.count < 100 else { return }
-        sentences.append((number, text))
-        renderNext()
+        playback?.speak(number: number, text: text)
     }
 
-    func hush() {
-        epoch &+= 1
-        sentences.removeAll()
-        renderTask?.cancel()
-        renderTask = nil
-        rendering = false
-        playback?.hush()
-    }
-
-    private func renderNext() {
-        guard enabled, playback != nil, !rendering, !sentences.isEmpty else { return }
-        let sentence = sentences.removeFirst()
-        let version = epoch
-        rendering = true
-        renderTask = Task { [weak self] in
-            guard let self else { return }
-            do {
-                let audio = try await VoiceSynthesis().render(sentence.1, format: self.format)
-                guard self.epoch == version, self.enabled else { return }
-                self.playback?.enqueue(number: sentence.0, text: sentence.1, buffer: audio.buffer, marks: audio.marks)
-            } catch {
-                if self.epoch == version { self.problem("Apple voice could not render this sentence.") }
-            }
-            guard self.epoch == version else { return }
-            self.renderTask = nil
-            self.rendering = false
-            self.renderNext()
-        }
-    }
+    func hush() { playback?.hush() }
 
     private func openAudio() {
         guard enabled, engine == nil else { return }
@@ -418,9 +384,11 @@ final class Voice {
             let inputNode = engine.inputNode
             try inputNode.setVoiceProcessingEnabled(true)
             inputNode.isVoiceProcessingInputMuted = muted
-            let playback = VoicePlayback(engine: engine, format: format) { [weak self] number, text in
+            let playback = StreamPlayback(engine: engine, format: format, report: { [weak self] number, text in
                 self?.spoken(number, text)
-            }
+            }, problem: { [weak self] in
+                self?.problem("Apple voice could not render this sentence.")
+            })
             let feeder = feeder
             let meter = meter
             inputNode.installTap(onBus: 0, bufferSize: 1024, format: inputNode.outputFormat(forBus: 0)) { buffer, _ in
@@ -447,7 +415,6 @@ final class Voice {
             try engine.start()
             let format = format
             warmTask = Task { _ = try? await VoiceSynthesis().render("a", format: format) }
-            renderNext()
             timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
                 Task { @MainActor in
                     guard let self else { return }
