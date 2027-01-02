@@ -1,0 +1,67 @@
+import AVFoundation
+import XCTest
+
+@testable import DaVinci
+
+@MainActor
+final class VoiceTests: XCTestCase {
+    private func buffer(_ format: AVAudioFormat, frames: AVAudioFrameCount) -> AVAudioPCMBuffer {
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
+        buffer.frameLength = frames
+        for index in 0..<Int(frames) { buffer.floatChannelData![0][index] = 0.5 }
+        return buffer
+    }
+
+    func testDuckRestoreAndCutOffAtPlayedWord() throws {
+        let engine = AVAudioEngine()
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+        var heard: [(UInt64, String)] = []
+        let voice = VoicePlayback(engine: engine, format: format) { heard.append(($0, $1)) }
+        try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 512)
+        try engine.start()
+        defer { engine.stop() }
+        voice.enqueue(number: 1, text: "one two", buffer: buffer(format, frames: 48_000),
+                      marks: [.init(frame: 512, end: 3), .init(frame: 24_000, end: 7)])
+        let output = buffer(format, frames: 512)
+        func render() throws -> Float {
+            XCTAssertEqual(try engine.renderOffline(512, to: output), .success)
+            return output.floatChannelData![0][511]
+        }
+        _ = try render()
+        let loud = try render()
+        voice.sound(at: 1)
+        _ = try render()
+        XCTAssertLessThan(try render(), loud * 0.4)
+        voice.advance(to: 1.59)
+        XCTAssertLessThan(try render(), loud * 0.4)
+        voice.advance(to: 1.6)
+        _ = try render()
+        XCTAssertGreaterThan(try render(), loud * 0.8)
+        voice.recognizedWord()
+        XCTAssertEqual(try render(), 0, accuracy: 0.001)
+        XCTAssertEqual(heard.count, 1)
+        XCTAssertEqual(heard.first?.0, 1)
+        XCTAssertEqual(heard.first?.1, "one")
+        voice.hush()
+        XCTAssertEqual(heard.count, 1)
+    }
+
+    func testHushDoesNotReportQueuedSentencesAsHeard() throws {
+        let engine = AVAudioEngine()
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+        var heard: [(UInt64, String)] = []
+        let voice = VoicePlayback(engine: engine, format: format) { heard.append(($0, $1)) }
+        try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 512)
+        try engine.start()
+        defer { engine.stop() }
+        let audio = buffer(format, frames: 48_000)
+        voice.enqueue(number: 1, text: "first", buffer: audio, marks: [])
+        voice.enqueue(number: 2, text: "second", buffer: audio, marks: [])
+        let output = buffer(format, frames: 512)
+        XCTAssertEqual(try engine.renderOffline(512, to: output), .success)
+        voice.hush()
+        XCTAssertEqual(heard.count, 1)
+        XCTAssertEqual(heard.first?.0, 1)
+        XCTAssertEqual(heard.first?.1, "")
+    }
+}
