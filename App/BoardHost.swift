@@ -71,6 +71,11 @@ final class BoardHost {
     }
     var isSuspended: Bool { board.suspended() }
     var isLookingForNode: Bool { finder?.looking ?? false }
+    var muted: Bool {
+        get { voice?.muted ?? false }
+        set { voice?.muted = newValue }
+    }
+    var level: Float { voice?.level ?? 0 }
 
     /// A pairing link named the same main node, at this address: dialed now, and kept for the next launch.
     func move(to address: String) {

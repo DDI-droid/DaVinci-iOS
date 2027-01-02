@@ -12,6 +12,17 @@ final class VoiceTests: XCTestCase {
         return buffer
     }
 
+    func testLevelCombinesAndClampsBothAudioDirections() {
+        let level = VoiceLevel()
+        level.set(0.4, input: true)
+        level.set(0.7, input: false)
+        XCTAssertEqual(level.value, 0.7)
+        level.set(2, input: true)
+        XCTAssertEqual(level.value, 1)
+        level.clear()
+        XCTAssertEqual(level.value, 0)
+    }
+
     func testRecognitionPartialsCutOnceAndFinalEndsTurn() {
         var events: [(String, Bool, Bool)] = []
         var cuts = 0

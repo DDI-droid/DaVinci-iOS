@@ -253,9 +253,41 @@ final class VoicePlayback {
     }
 }
 
+final class VoiceLevel {
+    private let lock = NSLock()
+    private var input: Float = 0
+    private var output: Float = 0
+
+    func set(_ value: Float, input isInput: Bool) {
+        lock.lock()
+        if isInput { input = min(1, max(0, value)) } else { output = min(1, max(0, value)) }
+        lock.unlock()
+    }
+
+    var value: Float {
+        lock.lock()
+        defer { lock.unlock() }
+        return max(input, output)
+    }
+
+    func clear() {
+        lock.lock()
+        input = 0
+        output = 0
+        lock.unlock()
+    }
+}
+
 private final class VoiceFeed {
     private let lock = NSLock()
     private var request: SFSpeechAudioBufferRecognitionRequest?
+    private var consumer: ((AVAudioPCMBuffer) -> Void)?
+
+    func setConsumer(_ consumer: ((AVAudioPCMBuffer) -> Void)?) {
+        lock.lock()
+        self.consumer = consumer
+        lock.unlock()
+    }
 
     func set(_ request: SFSpeechAudioBufferRecognitionRequest?) {
         lock.lock()
@@ -266,12 +298,19 @@ private final class VoiceFeed {
     func append(_ buffer: AVAudioPCMBuffer) {
         lock.lock()
         request?.append(buffer)
+        consumer?(buffer)
         lock.unlock()
     }
 }
 
 @MainActor
 final class Voice {
+    var muted = false {
+        didSet { engine?.inputNode.isVoiceProcessingInputMuted = muted }
+    }
+    var level: Float { meter.value }
+
+    private let meter = VoiceLevel()
     private let words: (String, Bool, Bool) -> Void
     private let spoken: (UInt64, String) -> Void
     private let problem: (String) -> Void
@@ -281,11 +320,15 @@ final class Voice {
     private var engine: AVAudioEngine?
     private var playback: VoicePlayback?
     private var recognition: SFSpeechRecognitionTask?
+    private var analyzerTask: Task<Void, Never>?
+    private var stopAnalyzer: (() -> Void)?
+    private var recognitionUnavailable = false
     private var recognitionID: UInt64 = 0
     private var epoch: UInt64 = 0
     private var sentences: [(UInt64, String)] = []
     private var rendering = false
     private var renderTask: Task<Void, Never>?
+    private var warmTask: Task<Void, Never>?
     private var enabled = false
     private var lifetime: UInt64 = 0
     private var timer: Timer?
@@ -393,32 +436,44 @@ final class Voice {
             let engine = AVAudioEngine()
             let inputNode = engine.inputNode
             try inputNode.setVoiceProcessingEnabled(true)
+            inputNode.isVoiceProcessingInputMuted = muted
             let playback = VoicePlayback(engine: engine, format: format) { [weak self] number, text in
                 self?.spoken(number, text)
             }
             let feeder = feeder
-            inputNode.installTap(onBus: 0, bufferSize: 1024, format: inputNode.outputFormat(forBus: 0)) { [weak self] buffer, _ in
+            let meter = meter
+            inputNode.installTap(onBus: 0, bufferSize: 1024, format: inputNode.outputFormat(forBus: 0)) { buffer, _ in
+                if let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 {
+                    var power: Float = 0
+                    for i in 0..<Int(buffer.frameLength) { power += samples[i] * samples[i] }
+                    let rms = sqrt(power / Float(buffer.frameLength))
+                    meter.set(rms * 4, input: true)
+                    if rms > 0.012 { playback.sound(at: ProcessInfo.processInfo.systemUptime) }
+                }
                 feeder.append(buffer)
+            }
+            let mixer = engine.mainMixerNode
+            mixer.installTap(onBus: 0, bufferSize: 1024, format: mixer.outputFormat(forBus: 0)) { buffer, _ in
                 guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
                 var power: Float = 0
                 for i in 0..<Int(buffer.frameLength) { power += samples[i] * samples[i] }
-                guard sqrt(power / Float(buffer.frameLength)) > 0.012 else { return }
-                let now = ProcessInfo.processInfo.systemUptime
-                Task { @MainActor in self?.playback?.sound(at: now) }
+                meter.set(sqrt(power / Float(buffer.frameLength)) * 4, input: false)
             }
             self.engine = engine
             self.playback = playback
+            problem("")
             startRecognition()
             try engine.start()
+            let format = format
+            warmTask = Task { _ = try? await VoiceSynthesis().render("a", format: format) }
             renderNext()
             timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
                 Task { @MainActor in
                     guard let self else { return }
                     self.playback?.advance(to: ProcessInfo.processInfo.systemUptime)
-                    if self.recognition == nil { self.startRecognition() }
+                    if self.recognition == nil && self.analyzerTask == nil { self.startRecognition() }
                 }
             }
-            problem("")
         } catch {
             pauseAudio()
             problem("Voice audio could not start: \(error.localizedDescription)")
@@ -429,12 +484,27 @@ final class Voice {
     }
 
     private func startRecognition() {
-        guard enabled, engine != nil, recognition == nil, let recognizer, recognizer.isAvailable else { return }
+        guard enabled, engine != nil, recognition == nil, analyzerTask == nil else { return }
+        if #available(iOS 26.0, *) {
+            recognitionID &+= 1
+            let id = recognitionID
+            analyzerTask = Task { [weak self] in await self?.runAnalyzer(id: id) }
+            return
+        }
+        guard let recognizer, recognizer.isAvailable else { return }
+        guard recognizer.supportsOnDeviceRecognition else {
+            if !recognitionUnavailable {
+                recognitionUnavailable = true
+                problem("On-device speech recognition is unavailable for this language.")
+            }
+            return
+        }
+        if recognitionUnavailable { recognitionUnavailable = false; problem("") }
         recognitionID &+= 1
         let id = recognitionID
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
-        if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
+        request.requiresOnDeviceRecognition = true
         feeder.set(request)
         recognition = recognizer.recognitionTask(with: request) { [weak self] result, error in
             let transcript = result?.bestTranscription.formattedString
@@ -455,21 +525,90 @@ final class Voice {
         }
     }
 
+    @available(iOS 26.0, *)
+    private func runAnalyzer(id: UInt64) async {
+        enum Failure: Error { case unavailable, format }
+        do {
+            guard SpeechTranscriber.isAvailable,
+                  let locale = await SpeechTranscriber.supportedLocale(equivalentTo: .current) else { throw Failure.unavailable }
+            let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [],
+                                               reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
+            if let install = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+                try await install.downloadAndInstall()
+            }
+            try Task.checkCancellation()
+            let analyzer = SpeechAnalyzer(modules: [transcriber])
+            guard let target = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]),
+                  let engine, let converter = AVAudioConverter(from: engine.inputNode.outputFormat(forBus: 0), to: target) else {
+                throw Failure.format
+            }
+            try await analyzer.prepareToAnalyze(in: target)
+            let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
+            let stop: () -> Void = {
+                continuation.finish()
+                Task { await analyzer.cancelAndFinishNow() }
+            }
+            stopAnalyzer = stop
+            defer {
+                stop()
+                if recognitionID == id { stopAnalyzer = nil }
+            }
+            try await analyzer.start(inputSequence: stream)
+            try Task.checkCancellation()
+            guard recognitionID == id else { return }
+            feeder.setConsumer { buffer in
+                let capacity = AVAudioFrameCount(ceil(Double(buffer.frameLength) * target.sampleRate / buffer.format.sampleRate)) + 128
+                guard let output = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else { return }
+                var supplied = false
+                var error: NSError?
+                converter.convert(to: output, error: &error) { _, status in
+                    if supplied { status.pointee = .noDataNow; return nil }
+                    supplied = true
+                    status.pointee = .haveData
+                    return buffer
+                }
+                if error == nil && output.frameLength > 0 { continuation.yield(AnalyzerInput(buffer: output)) }
+            }
+            problem("")
+            for try await result in transcriber.results {
+                guard recognitionID == id, enabled else { return }
+                input.recognized(String(result.text.characters), final: result.isFinal)
+            }
+        } catch {
+            if recognitionID == id && !Task.isCancelled { problem("On-device speech recognition could not start.") }
+        }
+        guard recognitionID == id else { return }
+        feeder.setConsumer(nil)
+        input.reset()
+        try? await Task.sleep(for: .seconds(2))
+        if recognitionID == id { analyzerTask = nil }
+    }
+
     private func pauseAudio() {
         recognitionID &+= 1
         feeder.set(nil)
+        feeder.setConsumer(nil)
+        analyzerTask?.cancel()
+        analyzerTask = nil
+        stopAnalyzer?()
+        stopAnalyzer = nil
         recognition?.cancel()
         recognition = nil
+        recognitionUnavailable = false
         input.reset()
         hush()
+        warmTask?.cancel()
+        warmTask = nil
         timer?.invalidate()
         timer = nil
         if let engine {
             engine.inputNode.removeTap(onBus: 0)
+            engine.mainMixerNode.removeTap(onBus: 0)
             engine.stop()
             playback?.close()
         }
         playback = nil
         engine = nil
+        meter.clear()
     }
 }
