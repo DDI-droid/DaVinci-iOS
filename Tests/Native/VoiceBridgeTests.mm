@@ -19,6 +19,11 @@
     if (!board) return;
     auto& world = node.world();
     const dv::Id agent = world.create(board);
+    const auto unwired = world.payloads().put("not wired", 9, world.step_number());
+    world.emit(agent, dv::voice::Speak{99, unwired});
+    dvt::run_for(&node, *ipad, std::chrono::milliseconds(200));
+    XCTAssertEqual(ipad->voice_speak().number, 0u);
+    XCTAssertFalse(ipad->voice_hush());
     world.set(agent, dv::SendTo<dv::voice::Words>{dv::kMainMachine});
     world.set(agent, dv::SendTo<dv::voice::Spoken>{dv::kMainMachine});
     world.set(agent, dv::SendTo<dv::voice::Speak>{ipad->machine()});
@@ -58,6 +63,9 @@
     ipad->suspend();
     ipad->resume();
     XCTAssertTrue(dvt::settle(checks, node, *ipad));
+    XCTAssertEqual(ipad->voice_speak().number, 0u);
+    XCTAssertFalse(ipad->voice_hush());
+    XCTAssertEqual(spoken.size(), 1u);
     ipad->voice_words("again", true, false);
     XCTAssertTrue(dvt::run_until(&node, *ipad, [&] { return words.size() == 2; }));
     XCTAssertTrue(words.size() == 2 && words[1] == "again");

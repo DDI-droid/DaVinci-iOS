@@ -1,4 +1,4 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import Foundation
 import Speech
 
@@ -431,7 +431,7 @@ final class Voice {
         guard enabled, engine == nil else { return }
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth])
+            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
             try session.setActive(true)
             let engine = AVAudioEngine()
             let inputNode = engine.inputNode
@@ -561,6 +561,7 @@ final class Voice {
                 guard let output = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else { return }
                 var supplied = false
                 var error: NSError?
+                // The converter invokes this input block synchronously before the tap buffer is released.
                 converter.convert(to: output, error: &error) { _, status in
                     if supplied { status.pointee = .noDataNow; return nil }
                     supplied = true
