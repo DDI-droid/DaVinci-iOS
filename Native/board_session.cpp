@@ -213,6 +213,7 @@ std::optional<dv::render::RenderResult> BoardSession::step(const NextFrame& next
     hear_cluster();
     if (!pending_at_.empty() && (!board_id() || board_id() == opens_ || drained())) {
         if (board_id() && board_id() != opens_) {
+            board_at_.clear();
             close();
             open();
             was_joined_ = false;

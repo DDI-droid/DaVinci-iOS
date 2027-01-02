@@ -9,7 +9,7 @@ final class HubViewController: UIViewController {
     private let footer = UIButton(type: .system)
     private let back = UIButton(type: .system)
     private let message = UILabel()
-    private var displayLink: CADisplayLink?
+    private var displayLink: FrameLink?
     private var inCluster = false
     private var names: [String] = []
     private var ids: [UInt64] = []
@@ -86,18 +86,16 @@ final class HubViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         guard displayLink == nil else { return }
-        let link = CADisplayLink(target: self, selector: #selector(tick))
-        link.add(to: .main, forMode: .common)
-        displayLink = link
+        displayLink = FrameLink(view: view, screen: view.window?.windowScene?.screen ?? .main) { [weak self] in self?.tick() }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        displayLink?.invalidate()
+        displayLink?.stop()
         displayLink = nil
     }
 
-    @objc private func tick() {
+    private func tick() {
         guard let host else { return }
         host.displayTick()
         let count = host.board.boardCount()
@@ -122,6 +120,11 @@ final class HubViewController: UIViewController {
         footer.setTitle(inCluster ? "+  New board" : "Pair a cluster", for: .normal)
         message.text = lastProblem
         if inCluster {
+            let devices = UIButton(type: .system)
+            devices.setTitle("View cluster devices", for: .normal)
+            devices.contentHorizontalAlignment = .leading
+            devices.addTarget(self, action: #selector(showDevices), for: .touchUpInside)
+            content.addArrangedSubview(devices)
             if ids.isEmpty {
                 let label = UILabel()
                 label.text = host?.board.reached() == true ? "No boards yet" : "Connecting to the cluster…"
@@ -173,6 +176,17 @@ final class HubViewController: UIViewController {
         button.layer.shadowOffset = CGSize(width: 0, height: 3)
         button.addTarget(self, action: action, for: .touchUpInside)
         return button
+    }
+
+    @objc private func showDevices() {
+        let devices = ClusterView(devices: [])
+        devices.translatesAutoresizingMaskIntoConstraints = false
+        devices.close = { [weak devices] in devices?.removeFromSuperview() }
+        view.addSubview(devices)
+        NSLayoutConstraint.activate([
+            devices.leadingAnchor.constraint(equalTo: view.leadingAnchor), devices.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            devices.topAnchor.constraint(equalTo: view.topAnchor), devices.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
     }
 
     @objc private func showHub() { inCluster = false; refresh() }
