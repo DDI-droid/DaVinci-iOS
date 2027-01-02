@@ -1,0 +1,12 @@
+name: voice-markers
+on: [push]
+jobs:
+  voice:
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Observe Apple marker and audio callback ordering
+        run: |
+          swiftc -parse-as-library marker-probe.swift -o "$RUNNER_TEMP/marker-probe"
+          "$RUNNER_TEMP/marker-probe"
