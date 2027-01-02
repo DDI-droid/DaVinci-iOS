@@ -1,0 +1,22 @@
+name: voice
+on: [push]
+jobs:
+  voice:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/project
+        with:
+          sdk: iphonesimulator
+      - name: Choose an iPad
+        id: sim
+        run: |
+          udid=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(max((r,x["udid"]) for r,ds in d.items() if "iOS" in r for x in ds if x["name"].startswith("iPad"))[1])')
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+      - name: Voice tests
+        run: |
+          set -o pipefail
+          xcodebuild test -project DaVinci.xcodeproj -scheme DaVinci -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 120 -only-testing:DaVinciTests/VoiceTests -only-testing:DaVinciNativeTests/VoiceBridgeTests 2>&1 | tee voice.log | grep -E 'error:|Test Case|TEST (SUCCEEDED|FAILED)'
