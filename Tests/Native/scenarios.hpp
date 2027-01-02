@@ -37,7 +37,7 @@ void what_was_drawn_meanwhile_outlives_another_board_at_the_old_port(Checks& c);
 void launch_lists_boards_without_opening_or_making_one(Checks& c);
 void a_refused_board_can_be_selected_again_without_losing_the_old_one(Checks& c);
 void choosing_another_board_keeps_the_old_one_while_it_loads(Checks& c);
-void opens_the_board_opened_last_and_makes_the_first_one(Checks& c);
+void makes_a_board_only_when_asked(Checks& c);
 void suspends_while_a_board_loads_and_opens_it_when_it_is_back(Checks& c);
 void a_board_that_cannot_open_says_why_and_opens_when_the_main_node_starts_again(Checks& c);
 void a_board_that_cannot_open_is_asked_for_again_until_it_opens(Checks& c);

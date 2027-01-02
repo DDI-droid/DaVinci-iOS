@@ -59,9 +59,7 @@ struct Frame {
 // The board the app shows; Swift holds it by reference count. Every call is made on the thread that steps it.
 class Board {
 public:
-    // The board of this main node that was opened last, or a new one if it has none. key is this iPad's private key and launch
-    // this launch's number; the stack reads the key from identityDir; mainNode is the main node as "host:port#key" or as
-    // cluster() gave it, and code that of its pairing link, empty without one.
+    // Starts at the cluster's list; no board is opened until one is selected.
     static Board* open(const char* key, uint32_t launch, const char* identityDir, const char* mainNode, const char* code) SWIFT_RETURNS_RETAINED;
 
     // One step, drawing nothing.
@@ -82,6 +80,12 @@ public:
     bool reached() const;
     // This iPad has got the board; it keeps it when the link drops.
     bool hasBoard() const;
+    void listBoards();
+    void makeBoard();
+    void openBoard(uint64_t id);
+    uint64_t boardCount() const;
+    uint64_t boardId(uint64_t index) const;
+    std::string boardName(uint64_t index) const;
     // Why the main node is not reached or can't open the board; empty while joined or before the first attempt ends.
     std::string problem() const;
     // The main node turned this iPad away: it isn't paired, or no longer is.

@@ -77,8 +77,11 @@ public:
     const std::string& address() const { return address_; }
     // The cluster as it named itself last, to keep with the pairing; empty until it has, and after a new address until it does again.
     const std::string& cluster() const { return named_; }
-    // Opens this board of the cluster's list. The one that is open goes, with what the main node doesn't have of it yet.
+    // Opens a board once its port is known and the current board has drained.
     void open_board(uint64_t board);
+    void list_boards();
+    void make_board();
+    const std::vector<dv::net::BoardInfo>& boards() const { return boards_; }
 
     // The link is up, and this iPad's tree holds the main node's copy and is live.
     bool joined() const { return !suspended_ && connected() && sync_->joined(); }
@@ -140,7 +143,6 @@ private:
     void ask_cluster();
     void hear_cluster();
     void dial_board(const std::string& at);
-    void open_last(const std::vector<dv::net::BoardInfo>& boards);
     void follow_connection();
     void ask_again();
     void open();
@@ -171,7 +173,9 @@ private:
     std::unique_ptr<dv::net::ClusterLink> cluster_;
     // The board of the cluster's list that is open, 0 until one is chosen, and where it is reached, "host:port,host:port#key".
     uint64_t opens_ = 0;
-    std::string board_at_;
+    uint32_t list_number_ = 0, make_number_ = 0, open_number_ = 0;
+    std::vector<dv::net::BoardInfo> boards_;
+    std::string board_at_, pending_at_;
     // The cluster's answer to the last thing asked has come; if it wasn't done, why, and when to ask again.
     bool answered_ = false;
     std::string refused_;

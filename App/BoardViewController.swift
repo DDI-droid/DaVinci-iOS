@@ -63,9 +63,21 @@ final class BoardViewController: UIViewController {
         status.showsMenuAsPrimaryAction = true
         status.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(status)
+        let back = UIButton(type: .system)
+        back.setImage(UIImage(systemName: "chevron.left"), for: .normal)
+        back.backgroundColor = .systemBackground
+        back.layer.cornerRadius = 22
+        back.accessibilityLabel = "Back to boards"
+        back.addTarget(self, action: #selector(backToBoards), for: .touchUpInside)
+        back.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(back)
         let safe = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
-            status.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 8),
+            back.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 8),
+            back.topAnchor.constraint(equalTo: safe.topAnchor, constant: 8),
+            back.widthAnchor.constraint(equalToConstant: 44),
+            back.heightAnchor.constraint(equalToConstant: 44),
+            status.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 8),
             status.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -8),
             status.topAnchor.constraint(equalTo: safe.topAnchor, constant: 8),
         ])
@@ -113,6 +125,8 @@ final class BoardViewController: UIViewController {
             return [link, host.problem, host.renderProblem].filter { !$0.isEmpty }.joined(separator: "\n")
         }
     }
+
+    @objc private func backToBoards() { dismiss(animated: true) }
 
     private func say(_ text: String) {
         if status.configuration?.title != text { status.configuration?.title = text }

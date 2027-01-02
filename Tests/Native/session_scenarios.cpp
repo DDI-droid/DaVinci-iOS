@@ -610,7 +610,7 @@ void launch_lists_boards_without_opening_or_making_one(Checks& c) {
     for (const uint64_t initial : {uint64_t{0}, kFirstBoard}) {
         MainNode node({}, "127.0.0.1:0", initial);
         Folder folder;
-        auto ipad = open_ipad(folder, node.endpoint());
+        auto ipad = open_ipad(folder, node.endpoint(), ipad_key(), {}, Timers::Quick, {}, {}, false);
         if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return node.list_requests > 0; }))) return;
         run_for(&node, *ipad, 2s);
         DVT_EXPECT(c, node.make_requests == 0 && node.open_requests == 0);
@@ -651,22 +651,15 @@ void choosing_another_board_keeps_the_old_one_while_it_loads(Checks& c) {
     DVT_EXPECT(c, ipad->board_id() == old && ipad->machine() == machine);
 }
 
-void opens_the_board_opened_last_and_makes_the_first_one(Checks& c) {
+void makes_a_board_only_when_asked(Checks& c) {
     MainNode node({}, "127.0.0.1:0", 0);
     Folder folder;
+    auto ipad = open_ipad(folder, node.endpoint(), ipad_key(), {}, Timers::Quick, {}, {}, false);
+    if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return node.list_requests > 0; }))) return;
     DVT_EXPECT(c, node.boards().empty());
-    {
-        auto ipad = open_ipad(folder, node.endpoint());
-        if (!settle(c, node, *ipad)) return;
-        DVT_EXPECT(c, node.boards().size() == 1 && node.boards().front().name == "Untitled" && node.boards().front().id == ipad->board_id());
-    }
-    for (const uint64_t board : {kFirstBoard, kSecondBoard}) {
-        node.open(kFirstBoard);
-        node.open(board);
-        auto ipad = open_ipad(folder, node.endpoint());
-        if (!settle(c, node, *ipad)) return;
-        DVT_EXPECT(c, ipad->board_id() == board && node.boards().size() == 3 - (board == kFirstBoard ? 1 : 0));
-    }
+    ipad->make_board();
+    if (!settle(c, node, *ipad)) return;
+    DVT_EXPECT(c, node.boards().size() == 1 && node.boards().front().id == ipad->board_id());
 }
 
 // The app is left while the main node loads the board, which listens by the time the app is back.

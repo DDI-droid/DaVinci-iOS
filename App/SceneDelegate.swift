@@ -32,7 +32,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func show(_ opened: Pairing.Opened?) {
-        window?.rootViewController = BoardViewController(opened: opened) { [weak self] link in self?.join(link) }
+        window?.rootViewController = HubViewController(opened: opened) { [weak self] link in self?.join(link) }
     }
 
     private static func link(in contexts: Set<UIOpenURLContext>) -> PairingLink? {

@@ -203,8 +203,8 @@
     [self runScenario:dvt::choosing_another_board_keeps_the_old_one_while_it_loads];
 }
 
-- (void)testOpensTheBoardOpenedLastAndMakesTheFirstOne {
-    [self runScenario:dvt::opens_the_board_opened_last_and_makes_the_first_one];
+- (void)testMakesABoardOnlyWhenAsked {
+    [self runScenario:dvt::makes_a_board_only_when_asked];
 }
 
 - (void)testSuspendsWhileABoardLoadsAndOpensItWhenItIsBack {

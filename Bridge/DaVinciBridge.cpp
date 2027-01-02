@@ -90,6 +90,18 @@ bool Board::reached() const { return session_->reached(); }
 
 bool Board::hasBoard() const { return session_->board_id() != 0; }
 
+void Board::listBoards() { session_->list_boards(); }
+
+void Board::makeBoard() { session_->make_board(); }
+
+void Board::openBoard(uint64_t id) { session_->open_board(id); }
+
+uint64_t Board::boardCount() const { return session_->boards().size(); }
+
+uint64_t Board::boardId(uint64_t index) const { return index < session_->boards().size() ? session_->boards()[index].id : 0; }
+
+std::string Board::boardName(uint64_t index) const { return index < session_->boards().size() ? session_->boards()[index].name : std::string(); }
+
 std::string Board::problem() const { return session_->problem(); }
 
 bool Board::notPaired() const { return session_->not_paired(); }

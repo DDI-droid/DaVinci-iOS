@@ -23,10 +23,10 @@ final class SceneDelegateTests: XCTestCase {
         }
         XCTAssertTrue(wait { first == nil }, "a screen with nothing over it stayed")
 
-        weak var unpaired: BoardViewController?
+        weak var unpaired: HubViewController?
         weak var asking: UIViewController?
         autoreleasepool {
-            unpaired = window.rootViewController as? BoardViewController
+            unpaired = window.rootViewController as? HubViewController
             unpaired?.askForLink()
             asking = unpaired?.presentedViewController
         }
@@ -36,7 +36,7 @@ final class SceneDelegateTests: XCTestCase {
         XCTAssertTrue(wait { delegate.pairing.host != nil })
         XCTAssertTrue(wait { unpaired == nil }, "the old screen stayed; the paste button stayed: \(asking != nil)")
         XCTAssertTrue(wait { asking == nil })
-        XCTAssertNotNil(window.rootViewController as? BoardViewController)
+        XCTAssertNotNil(window.rootViewController as? HubViewController)
         XCTAssertNil(window.rootViewController?.presentedViewController)
     }
 
@@ -49,7 +49,7 @@ final class SceneDelegateTests: XCTestCase {
         delegate.window = window
         delegate.pairing = Pairing(saved: SavedMainNode(service: rig.service), open: rig.open, show: { [unowned delegate] in delegate.show($0) })
         delegate.pairing.start(link: PairingLink(node: try HostedBoard.unanswered()), bundled: nil)
-        let screen = try XCTUnwrap(window.rootViewController as? BoardViewController)
+        let screen = try XCTUnwrap(window.rootViewController as? HubViewController)
         screen.askForLink()
         XCTAssertTrue(wait { screen.presentedViewController?.viewIfLoaded?.window != nil && screen.presentedViewController?.isBeingPresented == false })
 

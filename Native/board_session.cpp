@@ -22,9 +22,6 @@ constexpr const char* kOutOfReach = "The cluster can't be reached from here.";
 // iPadOS tells an app nothing when its person refused it the local network: the main node just never answers.
 constexpr const char* kLocalNetwork = "If it is running, allow DaVinci in Settings › Privacy & Security › Local Network.";
 
-// The first board of a cluster, as Freeform names one that has no name yet.
-constexpr const char* kUnnamed = "Untitled";
-
 // How long after the main node said that it can't open the board the iPad asks again.
 constexpr uint64_t kAskAgainNs = 5'000'000'000;
 
@@ -69,8 +66,8 @@ void BoardSession::reach_cluster(const std::string& code) {
 void BoardSession::ask_cluster() {
     answered_ = false;
     refused_.clear();
-    if (opens_) cluster_->open(opens_);
-    else cluster_->list();
+    if (opens_) open_number_ = cluster_->open(opens_);
+    else list_boards();
 }
 
 void BoardSession::hear_cluster() {
@@ -78,15 +75,26 @@ void BoardSession::hear_cluster() {
         named_ = cluster_->cluster();
         address_ = first_address(named_);
         been_there_ = true;
-        // One that nobody asked for says only where the cluster is reached now.
-        if (!answer->number || (opens_ && answer->board != opens_)) continue;
+        if (answer->number == list_number_ && answer->number) {
+            boards_ = answer->boards;
+            continue;
+        }
+        if (answer->number == make_number_ && answer->number) {
+            make_number_ = 0;
+            if (answer->why.empty() && answer->board) {
+                list_boards();
+                open_board(answer->board);
+            } else {
+                refused_ = answer->why;
+            }
+            continue;
+        }
+        if (!answer->number || answer->number != open_number_ || answer->board != opens_) continue;
         const std::string at = answer->port ? cluster_->board_endpoint(*answer) : std::string();
         answered_ = !at.empty() || !answer->why.empty();
-        // Asked again, the main node first answers that the board loads, and the last reason stays.
         if (answered_) refused_ = answer->why;
         ask_again_ns_ = uptime_ns() + kAskAgainNs;
-        if (!at.empty()) dial_board(at);
-        else if (!opens_ && !answered_) open_last(answer->boards);
+        if (!at.empty()) pending_at_ = at;
     }
 }
 
@@ -99,19 +107,13 @@ void BoardSession::dial_board(const std::string& at) {
     stack_->unpause();
 }
 
-// Until a screen shows the cluster's boards and calls open_board: the one opened last, or a new one if there is none.
-void BoardSession::open_last(const std::vector<dv::net::BoardInfo>& boards) {
-    const auto last = std::max_element(boards.begin(), boards.end(), [](const auto& a, const auto& b) { return a.opened_ms < b.opened_ms; });
-    if (last == boards.end()) cluster_->make(kUnnamed);
-    else open_board(last->id);
-}
+void BoardSession::list_boards() { list_number_ = cluster_->list(); }
+
+void BoardSession::make_board() { make_number_ = cluster_->make("Untitled"); }
 
 void BoardSession::open_board(uint64_t board) {
-    if (opens_ && opens_ != board) {
-        board_at_.clear();
-        close();
-        open();
-    }
+    if (!board) return;
+    pending_at_.clear();
     opens_ = board;
     ask_cluster();
 }
@@ -119,12 +121,12 @@ void BoardSession::open_board(uint64_t board) {
 // Once a connection is lost the board may listen elsewhere, or not at all.
 void BoardSession::follow_connection() {
     const bool was = std::exchange(was_joined_, joined());
-    if (answered_ && !was_joined_ && (was || !cluster_->connected())) ask_cluster();
+    if (opens_ && board_id() == opens_ && answered_ && !was_joined_ && (was || !cluster_->connected())) ask_cluster();
 }
 
 // What kept the board from opening may be gone; the reason stays on the screen until there is another answer.
 void BoardSession::ask_again() {
-    if (joined() || !answered_ || refused_.empty() || step_ns_ < ask_again_ns_) return;
+    if ((joined() && board_id() == opens_) || !answered_ || refused_.empty() || step_ns_ < ask_again_ns_) return;
     const std::string why = refused_;
     ask_cluster();
     refused_ = why;
@@ -209,6 +211,14 @@ void BoardSession::pair(const std::string& code) { reach_cluster(code); }
 std::optional<dv::render::RenderResult> BoardSession::step(const NextFrame& next_frame) {
     if (suspended_) return {};
     hear_cluster();
+    if (!pending_at_.empty() && (!board_id() || board_id() == opens_ || drained())) {
+        if (board_id() && board_id() != opens_) {
+            close();
+            open();
+            was_joined_ = false;
+        }
+        dial_board(std::exchange(pending_at_, std::string()));
+    }
     tend_parts();
     step_ns_ = uptime_ns();
     if (router_) router_->tick(step_ns_ - opened_ns_);
@@ -249,6 +259,7 @@ std::string BoardSession::problem() const {
     if (suspended_) return {};
     if (!identity_error_.empty()) return identity_error_;
     if (!network_->error().empty()) return network_->error();
+    if (!refused_.empty() && board_id() != opens_) return refused_;
     if (joined()) return {};
     if (not_paired()) return kNotPaired;
     if (!cluster_->connected()) return unreached();

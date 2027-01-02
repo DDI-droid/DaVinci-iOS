@@ -217,13 +217,15 @@ const std::string& ipad_key() {
 }
 
 std::unique_ptr<dvb::BoardSession> open_ipad(const Folder& folder, const std::string& endpoint, const std::string& key,
-                                             std::function<void(const std::string&)> report, Timers timers, const std::string& code, dvb::Surfaces::Around around_decoder) {
+                                             std::function<void(const std::string&)> report, Timers timers, const std::string& code, dvb::Surfaces::Around around_decoder, bool select_board) {
     static std::atomic<uint32_t> launches{0};
     dvb::BoardSession::Settings settings;
     if (timers == Timers::Quick) settings.tune = retry_quickly;
     settings.around_decoder = std::move(around_decoder);
     settings.report = report ? std::move(report) : print;
-    return std::make_unique<dvb::BoardSession>(dvb::Launch{key, folder.path + "/identity", endpoint, ++launches, code}, settings);
+    auto ipad = std::make_unique<dvb::BoardSession>(dvb::Launch{key, folder.path + "/identity", endpoint, ++launches, code}, settings);
+    if (select_board) ipad->open_board(kFirstBoard);
+    return ipad;
 }
 
 void run_for(MainNode* node, dvb::BoardSession& ipad, Clock::duration span) {
