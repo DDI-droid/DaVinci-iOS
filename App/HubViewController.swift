@@ -203,6 +203,7 @@ final class HubViewController: UIViewController {
                     let title = cluster.name.isEmpty ? (clusters.count == 1 ? "Cluster" : "Cluster \(index + 1)") : cluster.name
                     let button = tile(title: title, subtitle: status, pile: cluster.boardNames,
                                       dots: active ? devices.map(\.reachable) : [], action: #selector(chooseCluster(_:)))
+                    button.accessibilityLabel = (button.accessibilityLabel ?? title) + ", Cluster"
                     button.tag = index
                     row.addArrangedSubview(button)
                 }

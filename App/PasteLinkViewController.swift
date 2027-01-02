@@ -29,7 +29,7 @@ final class PasteLinkViewController: UIViewController {
         title.font = .preferredFont(forTextStyle: .headline)
         title.textAlignment = .center
         let how = UILabel()
-        how.text = "On the main node, run davinci-node pair. Scan its QR code with the iPad Camera, or copy its link and paste it here."
+        how.text = "On the main node, run davinci-node pair. Scan its QR code, or copy its link and paste it here."
         how.font = .preferredFont(forTextStyle: .subheadline)
         how.textColor = .secondaryLabel
         how.textAlignment = .center
@@ -37,8 +37,11 @@ final class PasteLinkViewController: UIViewController {
         let paste = UIPasteControl(configuration: UIPasteControl.Configuration())
         paste.target = self
         paste.accessibilityIdentifier = PasteLinkViewController.button
+        let scan = UIButton(type: .system)
+        scan.setTitle("Scan QR code", for: .normal)
+        scan.addTarget(self, action: #selector(scanCode), for: .touchUpInside)
 
-        let stack = UIStackView(arrangedSubviews: [title, how, paste])
+        let stack = UIStackView(arrangedSubviews: [title, how, scan, paste])
         stack.axis = .vertical
         stack.spacing = 8
         stack.setCustomSpacing(PasteLinkViewController.margin, after: how)
@@ -54,6 +57,18 @@ final class PasteLinkViewController: UIViewController {
         let inside = stack.systemLayoutSizeFitting(CGSize(width: PasteLinkViewController.width - 2 * margin, height: 0),
                                                    withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
         preferredContentSize = CGSize(width: PasteLinkViewController.width, height: inside.height + 2 * margin)
+    }
+
+    @objc private func scanCode() {
+        guard let reason = Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") as? String, !reason.isEmpty else {
+            let alert = UIAlertController(title: "Camera unavailable", message: "Use the paste button, or scan the code with the iPad Camera.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            present(alert, animated: true)
+            return
+        }
+        let scanner = PairingScannerViewController(found: pasted)
+        scanner.modalPresentationStyle = .fullScreen
+        present(scanner, animated: true)
     }
 
     override func paste(itemProviders: [NSItemProvider]) {
