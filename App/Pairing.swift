@@ -5,6 +5,7 @@ import Foundation
 @MainActor
 final class Pairing {
     typealias Opened = Result<BoardHost, Error>
+    enum JoinResult { case joined, unsent, failed(Error) }
 
     private(set) var host: BoardHost?
     private let saved: SavedMainNode
@@ -23,7 +24,10 @@ final class Pairing {
 
     /// At launch: the link that started the app, or the main node it was paired with, or the one its build names.
     func start(link: PairingLink?, bundled: MainNode? = SavedMainNode.fromBundle()) {
-        if let link { join(link); return }
+        if let link {
+            if case .failed(let error) = join(link) { present(.failure(error)) }
+            return
+        }
         do {
             guard let node = try saved.load() ?? bundled else { return show(nil) }
             present(open(PairingLink(node: node)))
@@ -33,11 +37,11 @@ final class Pairing {
     }
 
     @discardableResult
-    func join(_ link: PairingLink) -> Bool {
+    func join(_ link: PairingLink) -> JoinResult {
         if let host, host.node.key != link.node.key {
             host.board.leave()
             host.displayTick()
-            guard host.board.readyToSwitchCluster() else { return false }
+            guard host.board.readyToSwitchCluster() else { return .unsent }
         }
         if let host, host.node.key == link.node.key {
             host.move(to: link.node.address)
@@ -47,13 +51,14 @@ final class Pairing {
                 let kept = try saved.load()
                 let known = kept?.key == link.node.key ? kept?.linked(at: link.node.address) : nil
                 let node = known ?? link.node
-                try saved.save(node)
-                present(open(PairingLink(node: node, code: link.code)))
+                let opened = try open(PairingLink(node: node, code: link.code)).get()
+                do { try saved.save(node) } catch { opened.close(); throw error }
+                present(.success(opened))
             } catch {
-                present(.failure(error))
+                return .failed(error)
             }
         }
-        return true
+        return .joined
     }
 
     private func present(_ opened: Opened) {

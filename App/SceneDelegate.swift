@@ -39,8 +39,17 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     private func tryJoin(_ link: PairingLink) {
-        guard !pairing.join(link) else { return }
-        let alert = UIAlertController(title: "Changes are still sending", message: "Keep this board open until its changes reach the main node, then try again.", preferredStyle: .alert)
+        let title: String, message: String
+        switch pairing.join(link) {
+        case .joined: return
+        case .unsent:
+            title = "Changes are still sending"
+            message = "Keep this board open until its changes reach the main node, then try again."
+        case .failed(let error):
+            title = "Could not open cluster"
+            message = error.localizedDescription
+        }
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Keep board", style: .cancel) { [weak self] _ in self?.enterClusterOnShow = false })
         alert.addAction(UIAlertAction(title: "Retry", style: .default) { [weak self] _ in self?.tryJoin(link) })
         var presenter = window?.rootViewController

@@ -56,6 +56,23 @@ final class PairingTests: XCTestCase {
         XCTAssertEqual(shown.count, 2)
     }
 
+    func testOpeningAnotherClusterCanFailWithoutClosingTheCurrentOne() throws {
+        let rig = try HostedBoard("pairing-open-failure-tests")
+        defer { rig.remove() }
+        let first = try HostedBoard.unanswered(), other = try HostedBoard.unanswered(key: "cd")
+        let pairing = Pairing(saved: SavedMainNode(service: rig.service), open: { link in
+            if link.node.key == other.key { return .failure(NSError(domain: "test", code: 1)) }
+            return rig.open(link)
+        }, show: { [unowned self] in self.shown.append($0) })
+        pairing.start(link: PairingLink(node: first), bundled: nil)
+        let original = try XCTUnwrap(pairing.host)
+        guard case .failed = pairing.join(PairingLink(node: other)) else { return XCTFail("expected opening to fail") }
+        XCTAssertTrue(pairing.host === original)
+        XCTAssertFalse(original.isSuspended)
+        XCTAssertEqual(try SavedMainNode(service: rig.service).load(), first)
+        XCTAssertEqual(shown.count, 1)
+    }
+
     /// As a person does who reads away from home that the cluster can't be reached.
     func testALinkAtTheStartGoesInFrontOfTheAddressesTheSameMainNodeHasNamed() throws {
         let rig = try HostedBoard("pairing-start-tests"), saved = SavedMainNode(service: rig.service)
