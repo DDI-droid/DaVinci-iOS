@@ -11,6 +11,7 @@ final class HubViewController: UIViewController {
     private let content = UIStackView()
     private let footer = UIButton(type: .system)
     private let back = UIButton(type: .system)
+    private let clusterButton = UIButton(type: .system)
     private let message = UILabel()
     private var displayLink: FrameLink?
     private var inCluster = false
@@ -54,8 +55,18 @@ final class HubViewController: UIViewController {
         heading.font = .systemFont(ofSize: 32, weight: .semibold)
         back.setImage(UIImage(systemName: "chevron.left"), for: .normal)
         back.addTarget(self, action: #selector(showHub), for: .touchUpInside)
+        back.backgroundColor = .white
+        back.tintColor = .label
+        back.layer.cornerRadius = 22
+        clusterButton.setTitle("View cluster devices", for: .normal)
+        clusterButton.setImage(UIImage(systemName: "arrow.triangle.2.circlepath"), for: .normal)
+        clusterButton.tintColor = .label
+        clusterButton.backgroundColor = .white
+        clusterButton.layer.cornerRadius = 22
+        clusterButton.titleLabel?.font = .systemFont(ofSize: 14)
+        clusterButton.addTarget(self, action: #selector(showDevices), for: .touchUpInside)
         content.axis = .vertical
-        content.spacing = 22
+        content.spacing = 40
         message.numberOfLines = 0
         message.textColor = .secondaryLabel
         message.font = .systemFont(ofSize: 15)
@@ -69,7 +80,7 @@ final class HubViewController: UIViewController {
         footer.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
         footer.addTarget(self, action: #selector(footerTapped), for: .touchUpInside)
         let scroll = UIScrollView()
-        [heading, back, scroll, footer, message].forEach { $0.translatesAutoresizingMaskIntoConstraints = false; view.addSubview($0) }
+        [heading, back, clusterButton, scroll, footer, message].forEach { $0.translatesAutoresizingMaskIntoConstraints = false; view.addSubview($0) }
         content.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(content)
         let safe = view.safeAreaLayoutGuide
@@ -79,6 +90,9 @@ final class HubViewController: UIViewController {
             back.widthAnchor.constraint(equalToConstant: 44), back.heightAnchor.constraint(equalToConstant: 44),
             heading.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 14),
             heading.centerYAnchor.constraint(equalTo: back.centerYAnchor),
+            clusterButton.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -48),
+            clusterButton.centerYAnchor.constraint(equalTo: back.centerYAnchor),
+            clusterButton.widthAnchor.constraint(equalToConstant: 190), clusterButton.heightAnchor.constraint(equalToConstant: 44),
             scroll.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 46),
             scroll.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 48),
             scroll.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -48),
@@ -149,16 +163,13 @@ final class HubViewController: UIViewController {
     private func refresh() {
         guard isViewLoaded else { return }
         content.arrangedSubviews.forEach { content.removeArrangedSubview($0); $0.removeFromSuperview() }
-        heading.text = inCluster ? "Cluster" : "DaVinci Engine"
+        let clusterName = clusters.first(where: { $0.node?.key == host?.node.key })?.name ?? ""
+        heading.text = inCluster ? (clusterName.isEmpty ? "Cluster" : clusterName) : "DaVinci Engine"
         back.isHidden = !inCluster
+        clusterButton.isHidden = !inCluster
         footer.setTitle(inCluster ? "+  New board" : "Pair a cluster", for: .normal)
         message.text = lastProblem
         if inCluster {
-            let devices = UIButton(type: .system)
-            devices.setTitle("View cluster devices", for: .normal)
-            devices.contentHorizontalAlignment = .leading
-            devices.addTarget(self, action: #selector(showDevices), for: .touchUpInside)
-            content.addArrangedSubview(devices)
             if ids.isEmpty {
                 let label = UILabel()
                 label.text = host?.board.reached() == true ? "No boards yet" : "Connecting to the cluster…"
@@ -171,7 +182,7 @@ final class HubViewController: UIViewController {
                 row.distribution = .fillEqually
                 row.spacing = 24
                 for index in start..<min(start + 2, ids.count) {
-                    let button = tile(title: names[index].isEmpty ? "Untitled" : names[index], subtitle: "Board", action: #selector(openBoard(_:)))
+                    let button = tile(title: names[index].isEmpty ? "Untitled" : names[index], subtitle: "Board", pile: [], dots: [], action: #selector(openBoard(_:)))
                     button.tag = index
                     row.addArrangedSubview(button)
                 }
@@ -179,17 +190,24 @@ final class HubViewController: UIViewController {
                 content.addArrangedSubview(row)
             }
         } else if !clusters.isEmpty {
-            for (index, cluster) in clusters.enumerated() {
-                guard let node = cluster.node else { continue }
-                let active = node.key == host?.node.key
-                let dots = devices.map { $0.reachable ? "🟢" : "🔴" }.joined(separator: " ")
-                let status = active ? (dots.isEmpty ? (host?.board.reached() == true ? "Reachable" : "Connecting") : dots) : "Not connected"
-                let subtitle = ([status] + cluster.boardNames).joined(separator: " · ")
-                let title = cluster.name.isEmpty ? (clusters.count == 1 ? "Cluster" : "Cluster \(index + 1)") : cluster.name
-                let button = tile(title: title, subtitle: subtitle, action: #selector(chooseCluster(_:)))
-                button.tag = index
-                content.addArrangedSubview(button)
-                button.widthAnchor.constraint(lessThanOrEqualToConstant: 360).isActive = true
+            for start in stride(from: 0, to: clusters.count, by: 3) {
+                let row = UIStackView()
+                row.axis = .horizontal
+                row.distribution = .fillEqually
+                row.spacing = 36
+                for index in start..<min(start + 3, clusters.count) {
+                    let cluster = clusters[index]
+                    guard let node = cluster.node else { row.addArrangedSubview(UIView()); continue }
+                    let active = node.key == host?.node.key
+                    let status = active ? (host?.board.reached() == true ? "Reachable" : "Connecting") : "Not connected"
+                    let title = cluster.name.isEmpty ? (clusters.count == 1 ? "Cluster" : "Cluster \(index + 1)") : cluster.name
+                    let button = tile(title: title, subtitle: status, pile: cluster.boardNames,
+                                      dots: active ? devices.map(\.reachable) : [], action: #selector(chooseCluster(_:)))
+                    button.tag = index
+                    row.addArrangedSubview(button)
+                }
+                while row.arrangedSubviews.count < 3 { row.addArrangedSubview(UIView()) }
+                content.addArrangedSubview(row)
             }
         } else {
             let label = UILabel()
@@ -200,24 +218,66 @@ final class HubViewController: UIViewController {
         }
     }
 
-    private func tile(title: String, subtitle: String, action: Selector) -> UIButton {
-        var config = UIButton.Configuration.filled()
-        config.title = title
-        config.subtitle = subtitle
-        config.image = UIImage(systemName: "rectangle.stack")
-        config.imagePlacement = .top
-        config.imagePadding = 50
-        config.contentInsets = NSDirectionalEdgeInsets(top: 34, leading: 18, bottom: 22, trailing: 18)
-        config.baseBackgroundColor = .white
-        config.baseForegroundColor = .label
-        config.cornerStyle = .medium
-        let button = UIButton(configuration: config)
-        button.heightAnchor.constraint(equalToConstant: 250).isActive = true
-        button.layer.shadowColor = UIColor.black.cgColor
-        button.layer.shadowOpacity = 0.1
-        button.layer.shadowRadius = 6
-        button.layer.shadowOffset = CGSize(width: 0, height: 3)
+    private func tile(title: String, subtitle: String, pile: [String], dots: [Bool], action: Selector) -> UIButton {
+        let button = UIButton(type: .custom)
+        button.accessibilityLabel = ([title, subtitle] + pile).joined(separator: ", ")
         button.addTarget(self, action: action, for: .touchUpInside)
+        let preview = UIView()
+        preview.backgroundColor = .white
+        preview.layer.cornerRadius = 4
+        preview.layer.borderWidth = 1
+        preview.layer.borderColor = UIColor(white: 0.82, alpha: 1).cgColor
+        preview.layer.shadowColor = UIColor.black.cgColor
+        preview.layer.shadowOpacity = 0.12
+        preview.layer.shadowRadius = 5
+        preview.layer.shadowOffset = CGSize(width: 0, height: 3)
+        let name = UILabel()
+        name.text = title
+        name.font = .systemFont(ofSize: 20, weight: .semibold)
+        let detail = UILabel()
+        detail.text = ([subtitle] + pile).joined(separator: " · ")
+        detail.font = .systemFont(ofSize: 12)
+        detail.textColor = .secondaryLabel
+        detail.numberOfLines = 2
+        let lights = UIStackView()
+        lights.axis = .horizontal
+        lights.spacing = 5
+        for reachable in dots {
+            let dot = UIView()
+            dot.backgroundColor = reachable ? .systemGreen : .systemRed
+            dot.layer.cornerRadius = 3
+            dot.widthAnchor.constraint(equalToConstant: 6).isActive = true
+            dot.heightAnchor.constraint(equalToConstant: 6).isActive = true
+            lights.addArrangedSubview(dot)
+        }
+        [preview, name, detail, lights].forEach { $0.translatesAutoresizingMaskIntoConstraints = false; $0.isUserInteractionEnabled = false; button.addSubview($0) }
+        for index in 0..<max(0, min(pile.count, 3) - 1) {
+            let depth = index + 1
+            let sheet = UIView()
+            sheet.backgroundColor = .white
+            sheet.layer.borderWidth = 1
+            sheet.layer.borderColor = UIColor(white: 0.82, alpha: 1).cgColor
+            sheet.layer.cornerRadius = 4
+            sheet.translatesAutoresizingMaskIntoConstraints = false
+            sheet.isUserInteractionEnabled = false
+            button.insertSubview(sheet, belowSubview: preview)
+            NSLayoutConstraint.activate([
+                sheet.leadingAnchor.constraint(equalTo: preview.leadingAnchor, constant: CGFloat(depth * 4)),
+                sheet.trailingAnchor.constraint(equalTo: preview.trailingAnchor, constant: CGFloat(depth * 4)),
+                sheet.topAnchor.constraint(equalTo: preview.topAnchor, constant: CGFloat(-depth * 4)),
+                sheet.bottomAnchor.constraint(equalTo: preview.bottomAnchor, constant: CGFloat(-depth * 4)),
+            ])
+        }
+        NSLayoutConstraint.activate([
+            preview.leadingAnchor.constraint(equalTo: button.leadingAnchor), preview.trailingAnchor.constraint(equalTo: button.trailingAnchor),
+            preview.topAnchor.constraint(equalTo: button.topAnchor), preview.heightAnchor.constraint(equalTo: preview.widthAnchor, multiplier: 0.75),
+            name.topAnchor.constraint(equalTo: preview.bottomAnchor, constant: 18), name.leadingAnchor.constraint(equalTo: button.leadingAnchor),
+            name.trailingAnchor.constraint(equalTo: button.trailingAnchor),
+            detail.topAnchor.constraint(equalTo: name.bottomAnchor, constant: 4), detail.leadingAnchor.constraint(equalTo: button.leadingAnchor),
+            detail.trailingAnchor.constraint(equalTo: button.trailingAnchor),
+            lights.topAnchor.constraint(equalTo: detail.bottomAnchor, constant: 6), lights.leadingAnchor.constraint(equalTo: button.leadingAnchor),
+            lights.bottomAnchor.constraint(equalTo: button.bottomAnchor),
+        ])
         return button
     }
 
