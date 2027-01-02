@@ -2,6 +2,79 @@ import AVFoundation
 import Foundation
 import Speech
 
+final class VoiceSynthesis {
+    enum Failure: Error { case noAudio, conversion }
+
+    private let synthesizer = AVSpeechSynthesizer()
+
+    func render(_ text: String, format: AVAudioFormat) async throws -> AVAudioPCMBuffer {
+        try await withCheckedThrowingContinuation { continuation in
+            let utterance = AVSpeechUtterance(string: text)
+            let lock = NSLock()
+            var chunks: [AVAudioPCMBuffer] = []
+            var completed = false
+            synthesizer.write(utterance, toBufferCallback: { buffer in
+                guard let pcm = buffer as? AVAudioPCMBuffer else { return }
+                lock.lock()
+                defer { lock.unlock() }
+                guard !completed else { return }
+                if pcm.frameLength == 0 {
+                    completed = true
+                    do { continuation.resume(returning: try Self.join(chunks, format: format)) }
+                    catch { continuation.resume(throwing: error) }
+                    return
+                }
+                guard let copy = AVAudioPCMBuffer(pcmFormat: pcm.format, frameCapacity: pcm.frameLength) else {
+                    completed = true
+                    continuation.resume(throwing: Failure.noAudio)
+                    return
+                }
+                copy.frameLength = pcm.frameLength
+                let source = UnsafeMutableAudioBufferListPointer(pcm.mutableAudioBufferList)
+                let destination = UnsafeMutableAudioBufferListPointer(copy.mutableAudioBufferList)
+                for index in 0..<source.count {
+                    if let from = source[index].mData, let to = destination[index].mData {
+                        memcpy(to, from, Int(source[index].mDataByteSize))
+                    }
+                }
+                chunks.append(copy)
+            }, toMarkerCallback: { _ in })
+        }
+    }
+
+    private static func join(_ chunks: [AVAudioPCMBuffer], format: AVAudioFormat) throws -> AVAudioPCMBuffer {
+        guard let first = chunks.first else { throw Failure.noAudio }
+        let frames = chunks.reduce(AVAudioFrameCount(0)) { $0 + $1.frameLength }
+        guard let input = AVAudioPCMBuffer(pcmFormat: first.format, frameCapacity: frames) else { throw Failure.noAudio }
+        input.frameLength = frames
+        let target = UnsafeMutableAudioBufferListPointer(input.mutableAudioBufferList)
+        let bytesPerFrame = Int(first.format.streamDescription.pointee.mBytesPerFrame)
+        var offset = 0
+        for chunk in chunks {
+            let source = UnsafeMutableAudioBufferListPointer(chunk.mutableAudioBufferList)
+            for index in 0..<source.count {
+                if let from = source[index].mData, let to = target[index].mData {
+                    memcpy(to.advanced(by: offset * bytesPerFrame), from, Int(source[index].mDataByteSize))
+                }
+            }
+            offset += Int(chunk.frameLength)
+        }
+        guard let converter = AVAudioConverter(from: first.format, to: format) else { throw Failure.conversion }
+        let capacity = AVAudioFrameCount(ceil(Double(frames) * format.sampleRate / first.format.sampleRate)) + 128
+        guard let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { throw Failure.conversion }
+        var supplied = false
+        var error: NSError?
+        converter.convert(to: output, error: &error) { _, status in
+            if supplied { status.pointee = .noDataNow; return nil }
+            supplied = true
+            status.pointee = .haveData
+            return input
+        }
+        if error != nil || output.frameLength == 0 { throw Failure.conversion }
+        return output
+    }
+}
+
 final class VoicePlayback {
     struct Mark {
         let frame: Int64
