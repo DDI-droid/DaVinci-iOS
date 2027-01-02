@@ -6,6 +6,21 @@ import XCTest
 final class VoiceStreamTests: XCTestCase {
     private let text = "Two blue boxes, one above the other."
 
+    func testDeferredCutReportsBeforeLaterSentencesAndDoesNotSurviveStop() {
+        var heard: [UInt64] = []
+        let reports = VoiceReports { number, _ in heard.append(number) }
+        let first = reports.reserve(1)
+        reports.report(2, text: "later")
+        XCTAssertEqual(heard, [])
+        reports.finish(first, text: "earlier")
+        XCTAssertEqual(heard, [1, 2])
+        let stale = reports.reserve(3)
+        reports.clear()
+        reports.report(4, text: "new session")
+        reports.finish(stale, text: "old session")
+        XCTAssertEqual(heard, [1, 2, 4])
+    }
+
     func testAppleBuffersPassThroughPlayerAndNextSentenceIsPreparedDuringPlayback() async throws {
         let engine = AVAudioEngine()
         let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!

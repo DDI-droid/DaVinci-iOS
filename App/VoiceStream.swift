@@ -99,6 +99,39 @@ private final class SentenceRender {
     }
 }
 
+// A cut can finish rendering after a later sentence has played, including across an audio restart.
+// Reserve its place so the core receives heard sentences in their original order.
+final class VoiceReports {
+    final class Entry {
+        let number: UInt64
+        var text: String?
+        init(_ number: UInt64, _ text: String? = nil) { self.number = number; self.text = text }
+    }
+    private let send: (UInt64, String) -> Void
+    private var entries: [Entry] = []
+    init(_ send: @escaping (UInt64, String) -> Void) { self.send = send }
+    func reserve(_ number: UInt64) -> Entry {
+        let entry = Entry(number)
+        entries.append(entry)
+        return entry
+    }
+    func finish(_ entry: Entry, text: String) {
+        entry.text = text
+        flush()
+    }
+    func report(_ number: UInt64, text: String) {
+        entries.append(Entry(number, text))
+        flush()
+    }
+    func clear() { entries.removeAll() }
+    private func flush() {
+        while let first = entries.first, let text = first.text {
+            entries.removeFirst()
+            send(first.number, text)
+        }
+    }
+}
+
 // All sentence bookkeeping is on the main queue; only sound(at:) is called from the input tap.
 final class StreamPlayback {
     private final class Sentence {
@@ -109,6 +142,7 @@ final class StreamPlayback {
         var complete = false
         var live = true
         var cut: Int64?
+        var reportEntry: VoiceReports.Entry?
         var marks: [VoicePlayback.Mark] = []
         var render: SentenceRender?
         init(_ number: UInt64, _ text: String) { self.number = number; self.text = text }
@@ -116,7 +150,7 @@ final class StreamPlayback {
     let player = AVAudioPlayerNode()
     private let engine: AVAudioEngine
     private let format: AVAudioFormat
-    private let report: (UInt64, String) -> Void
+    private let reports: VoiceReports
     private let problem: () -> Void
     private let didSchedule: ((UInt64, AVAudioPCMBuffer) -> Void)?
     private let didRender: ((UInt64, Int64, [VoicePlayback.Mark]) -> Void)?
@@ -130,10 +164,10 @@ final class StreamPlayback {
 
     init(engine: AVAudioEngine, format: AVAudioFormat, report: @escaping (UInt64, String) -> Void,
          problem: @escaping () -> Void, didSchedule: ((UInt64, AVAudioPCMBuffer) -> Void)? = nil,
-         didRender: ((UInt64, Int64, [VoicePlayback.Mark]) -> Void)? = nil) {
+         didRender: ((UInt64, Int64, [VoicePlayback.Mark]) -> Void)? = nil, reports: VoiceReports? = nil) {
         self.engine = engine
         self.format = format
-        self.report = report
+        self.reports = reports ?? VoiceReports(report)
         self.problem = problem
         self.didSchedule = didSchedule
         self.didRender = didRender
@@ -168,15 +202,15 @@ final class StreamPlayback {
             sentence.marks = marks
             sentence.render = nil
             self.didRender?(sentence.number, sentence.frames, marks)
-            if let cut = sentence.cut {
-                self.report(sentence.number, ok ? VoicePlayback.playedText(sentence.text, played: cut, total: sentence.frames, marks: marks) : "")
+            if let cut = sentence.cut, let entry = sentence.reportEntry {
+                self.reports.finish(entry, text: ok ? VoicePlayback.playedText(sentence.text, played: cut, total: sentence.frames, marks: marks) : "")
                 sentence.cut = nil
+                sentence.reportEntry = nil
             }
             guard sentence.live else { return }
             if !ok {
                 self.problem()
                 self.hush()
-                if sentence.cut != nil { self.report(sentence.number, ""); sentence.cut = nil }
                 return
             }
             self.rendering = nil
@@ -211,7 +245,7 @@ final class StreamPlayback {
         while let first = active.first, first.complete, frame >= first.start + first.frames {
             active.removeFirst()
             first.live = false
-            report(first.number, first.text)
+            reports.report(first.number, text: first.text)
         }
         if active.isEmpty && rendering == nil && pending.isEmpty && startedAt != nil {
             player.stop()
@@ -226,8 +260,9 @@ final class StreamPlayback {
         if let sentence = active.first, startedAt != nil, sentence.frames > 0, frame > sentence.start {
             let cut = max(0, min(sentence.frames, frame - sentence.start))
             if sentence.complete {
-                report(sentence.number, VoicePlayback.playedText(sentence.text, played: cut, total: sentence.frames, marks: sentence.marks))
+                reports.report(sentence.number, text: VoicePlayback.playedText(sentence.text, played: cut, total: sentence.frames, marks: sentence.marks))
             } else {
+                sentence.reportEntry = reports.reserve(sentence.number)
                 sentence.cut = cut
             }
         }

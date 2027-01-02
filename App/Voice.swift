@@ -311,6 +311,7 @@ final class Voice {
     private var lifetime: UInt64 = 0
     private var timer: Timer?
     private var notifications: [NSObjectProtocol] = []
+    private lazy var reports = VoiceReports { [weak self] number, text in self?.spoken(number, text) }
     private lazy var input = VoiceInput(words: { [weak self] text, final, talking in
         self?.words(text, final, talking)
     }, cut: { [weak self] in
@@ -365,6 +366,7 @@ final class Voice {
         lifetime &+= 1
         enabled = false
         pauseAudio()
+        reports.clear()
         for notification in notifications { NotificationCenter.default.removeObserver(notification) }
         notifications.removeAll()
     }
@@ -393,7 +395,7 @@ final class Voice {
                 self?.spoken(number, text)
             }, problem: { [weak self] in
                 self?.problem("Apple voice could not render this sentence.")
-            })
+            }, reports: reports)
             let feeder = feeder
             let meter = meter
             inputNode.installTap(onBus: 0, bufferSize: 1024, format: inputNode.outputFormat(forBus: 0)) { buffer, _ in
