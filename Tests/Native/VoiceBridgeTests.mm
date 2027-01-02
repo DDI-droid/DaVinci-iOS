@@ -60,6 +60,8 @@
     XCTAssertTrue(hushed);
     XCTAssertEqual(sentence.number, 1u);
     XCTAssertTrue(sentence.text == "answer.");
+    world.emit(agent, dv::voice::Speak{2, body});
+    dvt::run_for(&node, *ipad, std::chrono::milliseconds(200));
     ipad->suspend();
     ipad->resume();
     XCTAssertTrue(dvt::settle(checks, node, *ipad));

@@ -121,6 +121,7 @@ void BoardSession::open_board(uint64_t board) {
 // Once a connection is lost the board may listen elsewhere, or not at all.
 void BoardSession::follow_connection() {
     const bool was = std::exchange(was_joined_, joined());
+    if (was && !was_joined_) voice_output_.clear();
     if (answered_ && !was_joined_ && (was || !cluster_->connected())) ask_cluster();
 }
 
@@ -239,6 +240,7 @@ void BoardSession::open_link() {
 // iOS may take a suspended app's sockets, so the stack gives them up first and opens new ones on return.
 void BoardSession::suspend() {
     if (suspended_) return;
+    voice_output_.clear();
     if (surfaces_) surfaces_->rest();
     cluster_->pause();
     stack_->pause();

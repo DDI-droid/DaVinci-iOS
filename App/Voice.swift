@@ -543,6 +543,8 @@ final class Voice {
                 throw Failure.format
             }
             try await analyzer.prepareToAnalyze(in: target)
+            try Task.checkCancellation()
+            guard recognitionID == id else { await analyzer.cancelAndFinishNow(); return }
             let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
             let stop: () -> Void = {
                 continuation.finish()
