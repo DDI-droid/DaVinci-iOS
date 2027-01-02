@@ -1,0 +1,12 @@
+name: voice-stream
+on: [push]
+jobs:
+  voice:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Typecheck streaming voice
+        run: |
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          xcrun --sdk iphonesimulator swiftc -typecheck -sdk "$SDK" -target arm64-apple-ios18.0-simulator App/Voice.swift App/VoiceStream.swift
