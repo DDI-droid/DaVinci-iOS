@@ -4,7 +4,7 @@ import Foundation
 // Callbacks from Apple's synthesizer are copied and converted immediately, never retained as borrowed buffers.
 private final class SentenceRender {
     struct Word {
-        let byteOffset: UInt
+        let byteOffset: Int
         let end: Int
     }
     private let synthesizer = AVSpeechSynthesizer()
@@ -29,7 +29,23 @@ private final class SentenceRender {
             lock.lock()
             defer { lock.unlock() }
             guard !done else { return }
-            if pcm.frameLength == 0 { finishLocked(ok: true); return }
+            if pcm.frameLength == 0 {
+                if let converter {
+                    while true {
+                        guard let output = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: 2048) else { finishLocked(ok: false); return }
+                        var error: NSError?
+                        let result = converter.convert(to: output, error: &error) { _, status in
+                            status.pointee = .endOfStream
+                            return nil
+                        }
+                        guard error == nil else { finishLocked(ok: false); return }
+                        if output.frameLength > 0 { DispatchQueue.main.async { self.buffer(output) } }
+                        if result == .endOfStream || output.frameLength == 0 { break }
+                    }
+                }
+                finishLocked(ok: true)
+                return
+            }
             if converter == nil {
                 sourceFormat = pcm.format
                 converter = AVAudioConverter(from: pcm.format, to: target)
@@ -147,6 +163,7 @@ final class StreamPlayback {
             if !self.player.isPlaying { self.player.play() }
             self.didSchedule?(sentence.number, buffer)
         }, finish: { [self, sentence] ok, marks in
+            let ok = ok && sentence.frames > 0
             sentence.complete = ok
             sentence.marks = marks
             sentence.render = nil
@@ -206,7 +223,7 @@ final class StreamPlayback {
     func hush() {
         tick()
         let frame = played()
-        if let sentence = active.first, startedAt != nil {
+        if let sentence = active.first, startedAt != nil, sentence.frames > 0, frame > sentence.start {
             let cut = max(0, min(sentence.frames, frame - sentence.start))
             if sentence.complete {
                 report(sentence.number, VoicePlayback.playedText(sentence.text, played: cut, total: sentence.frames, marks: sentence.marks))

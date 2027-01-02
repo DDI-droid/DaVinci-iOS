@@ -305,6 +305,7 @@ final class Voice {
     private var stopAnalyzer: (() -> Void)?
     private var recognitionUnavailable = false
     private var recognitionID: UInt64 = 0
+    private var waitingSentences: [(UInt64, String)] = []
     private var warmTask: Task<Void, Never>?
     private var enabled = false
     private var lifetime: UInt64 = 0
@@ -369,10 +370,14 @@ final class Voice {
     }
 
     func speak(number: UInt64, text: String) {
-        playback?.speak(number: number, text: text)
+        if let playback { playback.speak(number: number, text: text) }
+        else if waitingSentences.count < 100 { waitingSentences.append((number, text)) }
     }
 
-    func hush() { playback?.hush() }
+    func hush() {
+        waitingSentences.removeAll()
+        playback?.hush()
+    }
 
     private func openAudio() {
         guard enabled, engine == nil else { return }
@@ -413,6 +418,8 @@ final class Voice {
             problem("")
             startRecognition()
             try engine.start()
+            for (number, text) in waitingSentences { playback.speak(number: number, text: text) }
+            waitingSentences.removeAll()
             let format = format
             warmTask = Task { _ = try? await VoiceSynthesis().render("a", format: format) }
             timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
