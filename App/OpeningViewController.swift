@@ -35,6 +35,7 @@ final class OpeningViewController: UIViewController {
         super.viewDidAppear(animated)
         guard renderer == nil, !finished else { return }
         let goals = OpeningRaster.goals()
+        NSLog("Opening particle count: %d", goals.reduce(0) { $0 + $1.count })
         let title = OpeningRaster.title()
         Task.detached(priority: .userInitiated) { [weak self] in
             let fluid = OpeningFluid(goals: goals)
@@ -42,6 +43,9 @@ final class OpeningViewController: UIViewController {
                 guard let self, !self.finished else { return }
                 guard let device = MTLCreateSystemDefaultDevice() else { return self.fail() }
                 let metal = MTKView(frame: self.view.bounds, device: device)
+                metal.isAccessibilityElement = true
+                metal.accessibilityLabel = "Opening animation"
+                metal.accessibilityIdentifier = "opening-fluid"
                 metal.autoresizingMask = [.flexibleWidth, .flexibleHeight]
                 metal.isOpaque = false
                 metal.backgroundColor = .clear
