@@ -30,7 +30,12 @@ final class ClusterView: UIView {
         info.text = devices.isEmpty ? "The cluster's device list is not available yet." : "Tap a device for details."
         info.textColor = .secondaryLabel
         info.numberOfLines = 0
-        [title, back, graph, info].forEach { $0.translatesAutoresizingMaskIntoConstraints = false; addSubview($0) }
+        let add = UIButton(type: .system)
+        add.setTitle("Add a node", for: .normal)
+        add.addAction(UIAction { _ in
+            info.text = "On the main node, run davinci-node pair. On the new machine, run davinci-node --join '<pairing link>'."
+        }, for: .touchUpInside)
+        [title, back, graph, info, add].forEach { $0.translatesAutoresizingMaskIntoConstraints = false; addSubview($0) }
         let safe = safeAreaLayoutGuide
         NSLayoutConstraint.activate([
             back.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 36),
@@ -40,7 +45,9 @@ final class ClusterView: UIView {
             graph.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 48), graph.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -48),
             graph.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 30), graph.bottomAnchor.constraint(equalTo: info.topAnchor, constant: -16),
             info.leadingAnchor.constraint(equalTo: graph.leadingAnchor), info.trailingAnchor.constraint(equalTo: graph.trailingAnchor),
-            info.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -48),
+            info.bottomAnchor.constraint(equalTo: add.topAnchor, constant: -16),
+            add.centerXAnchor.constraint(equalTo: safe.centerXAnchor), add.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -36),
+            add.heightAnchor.constraint(equalToConstant: 44),
         ])
         graph.selected = { device in
             info.text = "\(device.name) · \(device.architecture) · \(device.isMain ? "Main node" : "Node") · \(device.reachable ? "Reachable" : "Unreachable")"
@@ -96,6 +103,9 @@ private final class ClusterGraph: UIView {
             let disk = UIBezierPath(ovalIn: CGRect(x: point.x - 32, y: point.y - 32, width: 64, height: 64))
             (devices[i].reachable ? UIColor.label : UIColor.systemGray3).setFill()
             disk.fill()
+            let dot = UIBezierPath(ovalIn: CGRect(x: point.x + 21, y: point.y + 21, width: 12, height: 12))
+            (devices[i].reachable ? UIColor.systemGreen : UIColor.systemRed).setFill()
+            dot.fill()
             let name = devices[i].name as NSString
             let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 14, weight: .medium), .foregroundColor: UIColor.label]
             let size = name.size(withAttributes: attributes)

@@ -47,8 +47,7 @@ final class PaletteUITests: XCTestCase {
         let red = [0.99, 0.19, 0.26], blue = [0, 0.38, 0.99]
         let node = LiveMainNode()
         defer { node.stop() }
-        let app = try openPalette()
-        try pair(app, with: node)
+        let app = try openPalette(node: node)
 
         let deadline = Date().addingTimeInterval(30)
         try choose("Red", in: app, by: deadline)
@@ -63,6 +62,7 @@ final class PaletteUITests: XCTestCase {
 
         app.terminate()
         app.launch()
+        try openClusterBoard(app)
         try wait(for: status("joined", in: app), "exists == true", "the board after another start")
         try touch(app.buttons["Monoline"].firstMatch, "the monoline")
         try wait(for: node, "the monoline's own colour") { $0.count == 3 && !isClose($0, to: blue) }
@@ -75,8 +75,7 @@ final class PaletteUITests: XCTestCase {
     func testALineDrawnWithAFingerStaysOnTheMainNodeInTheChosenColour() throws {
         let node = LiveMainNode()
         defer { node.stop() }
-        let app = try openPalette()
-        try pair(app, with: node)
+        let app = try openPalette(node: node)
         try choose("Red", in: app)
 
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3))
@@ -91,8 +90,7 @@ final class PaletteUITests: XCTestCase {
     func testALineCircledWithTheLassoFollowsTheFingerAlsoOnTheMainNode() throws {
         let node = LiveMainNode()
         defer { node.stop() }
-        let app = try openPalette()
-        try pair(app, with: node)
+        let app = try openPalette(node: node)
         let board = app.frame.size
         let at = { (x: Double, y: Double) in app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
         at(0.35, 0.3).press(forDuration: 0.05, thenDragTo: at(0.65, 0.3))
@@ -126,8 +124,7 @@ final class PaletteUITests: XCTestCase {
     func testTheAppDrawsTheBoardOnceItHasJoined() throws {
         let node = LiveMainNode()
         defer { node.stop() }
-        let app = try openPalette()
-        try pair(app, with: node)
+        let app = try openPalette(node: node)
         node.makeBoardsGreen()
 
         let deadline = Date().addingTimeInterval(30)
@@ -157,12 +154,24 @@ final class PaletteUITests: XCTestCase {
 
     private func pair(_ app: XCUIApplication, with node: LiveMainNode) throws {
         UIPasteboard.general.string = node.link
-        try touch(status("no board yet", in: app), "the status")
-        try touch(app.buttons["Pair with link…"].firstMatch, "the menu's link item")
+        try touch(app.buttons["Pair a cluster"], "pair a cluster")
         let paste = any("paste-link", in: app)
         try wait(for: paste, "exists == true AND isEnabled == true", "the paste button")
         paste.tap()
+        try wait(for: paste, "exists == false", "the end of pairing")
+        try openClusterBoard(app)
         try wait(for: status("joined", in: app), "exists == true", "the main node's board")
+    }
+
+    private func openClusterBoard(_ app: XCUIApplication) throws {
+        let skip = app.buttons["Skip"]
+        if skip.waitForExistence(timeout: 2) { skip.tap() }
+        let cluster = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Cluster'")).firstMatch
+        try touch(cluster, "the cluster")
+        let newBoard = app.buttons["+  New board"]
+        try wait(for: newBoard, "exists == true AND isHittable == true", "the boards")
+        let existing = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Untitled'")).firstMatch
+        if existing.waitForExistence(timeout: 5) { existing.tap() } else { newBoard.tap() }
     }
 
     private func showPalette(_ app: XCUIApplication) throws {
@@ -242,11 +251,16 @@ final class PaletteUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
-    private func openPalette(leftAlone seconds: Int = 600) throws -> XCUIApplication {
+    private func openPalette(leftAlone seconds: Int = 600, node supplied: LiveMainNode? = nil) throws -> XCUIApplication {
         continueAfterFailure = false
+        let node = supplied ?? LiveMainNode()
+        if supplied == nil { addTeardownBlock { node.stop() } }
         let app = XCUIApplication()
         app.launchEnvironment["DAVINCI_PALETTE_SECONDS"] = "\(seconds)"
         app.launch()
+        let skip = app.buttons["Skip"]
+        if skip.waitForExistence(timeout: 2) { skip.tap() }
+        try pair(app, with: node)
         try wait(for: app.buttons["Object Eraser"].firstMatch, "exists == true", "the palette")
         return app
     }

@@ -179,7 +179,7 @@ private:
     // The cluster's answer to the last thing asked has come; if it wasn't done, why, and when to ask again.
     bool answered_ = false;
     std::string refused_;
-    uint64_t ask_again_ns_ = 0;
+    uint64_t ask_again_ns_ = 0, opening_since_ns_ = 0;
     bool was_joined_ = false;
     std::unique_ptr<dv::World> world_;
     std::unique_ptr<dv::net::QuicStack> stack_;

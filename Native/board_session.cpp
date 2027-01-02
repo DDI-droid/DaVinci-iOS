@@ -115,6 +115,7 @@ void BoardSession::open_board(uint64_t board) {
     if (!board) return;
     pending_at_.clear();
     opens_ = board;
+    opening_since_ns_ = uptime_ns();
     ask_cluster();
 }
 
@@ -261,6 +262,9 @@ std::string BoardSession::problem() const {
     if (!identity_error_.empty()) return identity_error_;
     if (!network_->error().empty()) return network_->error();
     if (!refused_.empty() && board_id() != opens_) return refused_;
+    if (opens_ && board_id() != opens_ && cluster_->connected() && !answered_ && opening_since_ns_ &&
+        uptime_ns() - opening_since_ns_ >= kAskAgainNs)
+        return "The main node has not supplied a port for this board after 5 seconds.";
     if (joined()) return {};
     if (not_paired()) return kNotPaired;
     if (!cluster_->connected()) return unreached();

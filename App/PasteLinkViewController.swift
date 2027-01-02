@@ -25,11 +25,11 @@ final class PasteLinkViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
         let title = UILabel()
-        title.text = "Pair with link"
+        title.text = "Pair a cluster"
         title.font = .preferredFont(forTextStyle: .headline)
         title.textAlignment = .center
         let how = UILabel()
-        how.text = "Copy the link your main node prints, then paste it here."
+        how.text = "On the main node, run davinci-node pair. Scan its QR code with the iPad Camera, or copy its link and paste it here."
         how.font = .preferredFont(forTextStyle: .subheadline)
         how.textColor = .secondaryLabel
         how.textAlignment = .center
