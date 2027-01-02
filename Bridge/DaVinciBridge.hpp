@@ -76,6 +76,7 @@ public:
     bool readyToSuspend() const;
     // The link is up and this iPad's tree holds the main node's copy.
     bool joined() const;
+    bool selecting() const;
     // The main node answers, though the board may still load.
     bool reached() const;
     // This iPad has got the board; it keeps it when the link drops.

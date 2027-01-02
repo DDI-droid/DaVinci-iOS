@@ -284,10 +284,12 @@ std::string BoardSession::unreached() const {
 
 // Said once until the iPad joins again, however often the stack retries, and in the network's own words if it has any.
 void BoardSession::report_problem() {
-    if (joined()) problem_reported_ = false;
-    if (problem_reported_) return;
     const std::string said = problem();
-    if (said.empty()) return;
+    if (said.empty()) {
+        if (joined()) problem_reported_ = false;
+        return;
+    }
+    if (problem_reported_) return;
     const std::string why = cannot_reach(address_, cluster_->problem());
     settings_.report("network: " + (why.empty() ? said : why));
     problem_reported_ = true;

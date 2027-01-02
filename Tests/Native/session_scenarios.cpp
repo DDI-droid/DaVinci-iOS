@@ -646,13 +646,14 @@ void choosing_another_board_keeps_the_old_one_while_it_loads(Checks& c) {
     const auto machine = ipad->machine();
     node.loads = true;
     ipad->open_board(kSecondBoard);
+    DVT_EXPECT(c, ipad->selecting());
     DVT_EXPECT(c, ipad->board_id() == old && ipad->machine() == machine);
     run_for(&node, *ipad, 6s);
     DVT_EXPECT(c, ipad->board_id() == old && ipad->machine() == machine);
     DVT_EXPECT(c, ipad->problem() == "The main node has not supplied a port for this board after 5 seconds.");
     node.loads = false;
     DVT_EXPECT(c, run_until(&node, *ipad, [&] { return ipad->joined() && ipad->board_id() == kSecondBoard; }));
-    DVT_EXPECT(c, ipad->problem().empty());
+    DVT_EXPECT(c, !ipad->selecting() && ipad->problem().empty());
 }
 
 void makes_a_board_only_when_asked(Checks& c) {

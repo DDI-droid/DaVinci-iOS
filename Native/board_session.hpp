@@ -82,6 +82,7 @@ public:
     void list_boards();
     void make_board();
     const std::vector<dv::net::BoardInfo>& boards() const { return boards_; }
+    bool selecting() const { return make_number_ || (opens_ && opens_ != board_id()); }
 
     // The link is up, and this iPad's tree holds the main node's copy and is live.
     bool joined() const { return !suspended_ && connected() && sync_->joined(); }
