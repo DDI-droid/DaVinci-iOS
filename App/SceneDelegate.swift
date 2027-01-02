@@ -32,10 +32,20 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     /// What is still open over the screen, such as the paste button, closes first.
     func join(_ link: PairingLink) {
-        guard var presenter = window?.rootViewController, let presented = presenter.presentedViewController else { return pairing.join(link) }
-        if presented is BoardViewController, presented.presentedViewController == nil { return pairing.join(link) }
+        guard var presenter = window?.rootViewController, let presented = presenter.presentedViewController else { return tryJoin(link) }
+        if presented is BoardViewController, presented.presentedViewController == nil { return tryJoin(link) }
         while let next = presenter.presentedViewController, next.presentedViewController != nil { presenter = next }
-        presenter.dismiss(animated: false) { [weak self] in self?.pairing.join(link) }
+        presenter.dismiss(animated: false) { [weak self] in self?.tryJoin(link) }
+    }
+
+    private func tryJoin(_ link: PairingLink) {
+        guard !pairing.join(link) else { return }
+        let alert = UIAlertController(title: "Changes are still sending", message: "Keep this board open until its changes reach the main node, then try again.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Keep board", style: .cancel) { [weak self] _ in self?.enterClusterOnShow = false })
+        alert.addAction(UIAlertAction(title: "Retry", style: .default) { [weak self] _ in self?.tryJoin(link) })
+        var presenter = window?.rootViewController
+        while let next = presenter?.presentedViewController { presenter = next }
+        presenter?.present(alert, animated: true)
     }
 
     func show(_ opened: Pairing.Opened?) {

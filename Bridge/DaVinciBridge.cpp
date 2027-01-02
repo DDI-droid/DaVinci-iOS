@@ -84,6 +84,8 @@ bool Board::suspended() const { return session_->suspended(); }
 
 bool Board::readyToSuspend() const { return session_->ready_to_suspend(); }
 
+bool Board::readyToSwitchCluster() const { return session_->ready_to_switch_cluster(); }
+
 bool Board::joined() const { return session_->joined(); }
 bool Board::selecting() const { return session_->selecting(); }
 

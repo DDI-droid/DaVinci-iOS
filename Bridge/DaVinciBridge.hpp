@@ -74,6 +74,8 @@ public:
     bool suspended() const;
     // The main node has saved every change this iPad made before the app was left, or is not reached.
     bool readyToSuspend() const;
+    // Unlike suspension, switching clusters must not discard unsent changes while offline.
+    bool readyToSwitchCluster() const;
     // The link is up and this iPad's tree holds the main node's copy.
     bool joined() const;
     bool selecting() const;

@@ -550,8 +550,12 @@ void two_boards_of_one_main_node_stay_apart(Checks& c) {
     make_at(ipad->world(), ipad->machine(), kUnsent);
     run_for(nullptr, *ipad, 50ms);
     DVT_EXPECT(c, !ipad->drained() && ipad->board_id() == kFirstBoard);
+    ipad->leave();
+    ipad->step();
+    DVT_EXPECT(c, !ipad->ready_to_switch_cluster());
     node.start(address, kSecondBoard);
     if (!settle(c, node, *ipad)) return;
+    DVT_EXPECT(c, ipad->ready_to_switch_cluster());
     DVT_EXPECT(c, ipad->board_id() == kFirstBoard && count_at(node.world(), kUnsent) == 1);
 
     switch_board(node, *ipad, kSecondBoard);
@@ -617,6 +621,7 @@ void launch_lists_boards_without_opening_or_making_one(Checks& c) {
         run_for(&node, *ipad, 2s);
         DVT_EXPECT(c, node.make_requests == 0 && node.open_requests == 0);
         DVT_EXPECT(c, node.boards().size() == (initial ? 1u : 0u));
+        DVT_EXPECT(c, ipad->boards().size() == (initial ? 1u : 0u));
         DVT_EXPECT(c, ipad->machines() == node.machines);
         DVT_EXPECT(c, !ipad->board_id());
     }

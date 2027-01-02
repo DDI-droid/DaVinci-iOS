@@ -94,6 +94,7 @@ public:
     bool drained() const { return sync_->outbox() == 0; }
     // Stepping on would save nothing more that was changed before the app was left: the main node has it, or is not reached.
     bool ready_to_suspend() const { return !joined() || (left_at_ ? sync_->saved_through(*left_at_) : drained()); }
+    bool ready_to_switch_cluster() const { return left_at_ && sync_->saved_through(*left_at_); }
     // The main node turned this iPad away: it isn't paired, or no longer is.
     bool not_paired() const { return cluster_->not_paired() || network_->not_paired(); }
     // Why the main node is not reached or can't open the board; empty while joined or before the first attempt ends.

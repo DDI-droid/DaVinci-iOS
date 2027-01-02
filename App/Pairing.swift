@@ -23,7 +23,7 @@ final class Pairing {
 
     /// At launch: the link that started the app, or the main node it was paired with, or the one its build names.
     func start(link: PairingLink?, bundled: MainNode? = SavedMainNode.fromBundle()) {
-        if let link { return join(link) }
+        if let link { join(link); return }
         do {
             guard let node = try saved.load() ?? bundled else { return show(nil) }
             present(open(PairingLink(node: node)))
@@ -32,7 +32,13 @@ final class Pairing {
         }
     }
 
-    func join(_ link: PairingLink) {
+    @discardableResult
+    func join(_ link: PairingLink) -> Bool {
+        if let host, host.node.key != link.node.key {
+            host.board.leave()
+            host.displayTick()
+            guard host.board.readyToSwitchCluster() else { return false }
+        }
         if let host, host.node.key == link.node.key {
             host.move(to: link.node.address)
             if let code = link.code { host.board.pair(code) }
@@ -47,6 +53,7 @@ final class Pairing {
                 present(.failure(error))
             }
         }
+        return true
     }
 
     private func present(_ opened: Opened) {
