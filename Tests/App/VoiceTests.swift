@@ -64,16 +64,17 @@ final class VoiceTests: XCTestCase {
     func testAppleVoiceRendersOfflineAndCanBeInterrupted() async throws {
         let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
         let audio = try await VoiceSynthesis().render("The sun is blue.", format: format)
-        XCTAssertGreaterThan(audio.frameLength, 4_096)
-        let samples = audio.floatChannelData![0]
-        XCTAssertTrue((0..<Int(audio.frameLength)).contains { abs(samples[$0]) > 0.001 })
+        XCTAssertGreaterThan(audio.buffer.frameLength, 4_096)
+        XCTAssertEqual(audio.marks.map(\.end), [3, 7, 10, 16])
+        let samples = audio.buffer.floatChannelData![0]
+        XCTAssertTrue((0..<Int(audio.buffer.frameLength)).contains { abs(samples[$0]) > 0.001 })
         let engine = AVAudioEngine()
         var heard: [(UInt64, String)] = []
         let voice = VoicePlayback(engine: engine, format: format) { heard.append(($0, $1)) }
         try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 512)
         try engine.start()
         defer { engine.stop() }
-        voice.enqueue(number: 1, text: "The sun is blue.", buffer: audio, marks: [])
+        voice.enqueue(number: 1, text: "The sun is blue.", buffer: audio.buffer, marks: audio.marks)
         let output = buffer(format, frames: 512)
         for _ in 0..<4 { XCTAssertEqual(try engine.renderOffline(512, to: output), .success) }
         voice.hush()
@@ -81,6 +82,16 @@ final class VoiceTests: XCTestCase {
         XCTAssertEqual(heard[0].1, "")
         XCTAssertEqual(try engine.renderOffline(512, to: output), .success)
         XCTAssertEqual(output.floatChannelData![0][511], 0, accuracy: 0.001)
+        let start = engine.manualRenderingSampleTime
+        voice.enqueue(number: 2, text: "The sun is blue.", buffer: audio.buffer, marks: audio.marks)
+        while engine.manualRenderingSampleTime - start < audio.marks[0].frame {
+            XCTAssertEqual(try engine.renderOffline(512, to: output), .success)
+        }
+        XCTAssertLessThan(engine.manualRenderingSampleTime - start, audio.marks[1].frame)
+        voice.hush()
+        XCTAssertEqual(heard.count, 2)
+        XCTAssertEqual(heard[1].0, 2)
+        XCTAssertEqual(heard[1].1, "The")
     }
 
     func testHushDoesNotReportQueuedSentencesAsHeard() throws {

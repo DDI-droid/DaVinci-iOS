@@ -33,16 +33,68 @@ final class VoiceInput {
 }
 
 final class VoiceSynthesis {
-    enum Failure: Error { case noAudio, conversion }
+    enum Failure: Error { case noAudio, conversion, timedOut }
+
+    struct Rendered {
+        let buffer: AVAudioPCMBuffer
+        let marks: [VoicePlayback.Mark]
+    }
 
     private let synthesizer = AVSpeechSynthesizer()
 
-    func render(_ text: String, format: AVAudioFormat) async throws -> AVAudioPCMBuffer {
+    func render(_ text: String, format: AVAudioFormat) async throws -> Rendered {
+        // Some Apple voices provide no timing markers, so word-sized audio pieces give conservative played boundaries.
+        let source = text as NSString
+        var ends: [Int] = []
+        text.enumerateSubstrings(in: text.startIndex..<text.endIndex, options: [.byWords, .substringNotRequired]) { _, range, _, _ in
+            ends.append(NSRange(range, in: text).upperBound)
+        }
+        if ends.isEmpty { ends = [source.length] }
+        else { ends[ends.count - 1] = source.length }
+        var start = 0
+        var chunks: [AVAudioPCMBuffer] = []
+        var marks: [VoicePlayback.Mark] = []
+        var frames: Int64 = 0
+        for end in ends where end > start {
+            try Task.checkCancellation()
+            let part = source.substring(with: NSRange(location: start, length: end - start))
+            let chunk = try await renderPiece(part, format: format)
+            chunks.append(chunk)
+            frames += Int64(chunk.frameLength)
+            marks.append(.init(frame: frames, end: end))
+            start = end
+        }
+        guard frames > 0, frames <= Int64(AVAudioFrameCount.max),
+              let result = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)) else { throw Failure.noAudio }
+        result.frameLength = AVAudioFrameCount(frames)
+        let target = UnsafeMutableAudioBufferListPointer(result.mutableAudioBufferList)
+        let bytesPerFrame = Int(format.streamDescription.pointee.mBytesPerFrame)
+        var offset = 0
+        for chunk in chunks {
+            let source = UnsafeMutableAudioBufferListPointer(chunk.mutableAudioBufferList)
+            for index in 0..<source.count {
+                if let from = source[index].mData, let to = target[index].mData {
+                    memcpy(to.advanced(by: offset * bytesPerFrame), from, Int(source[index].mDataByteSize))
+                }
+            }
+            offset += Int(chunk.frameLength)
+        }
+        return Rendered(buffer: result, marks: marks)
+    }
+
+    private func renderPiece(_ text: String, format: AVAudioFormat) async throws -> AVAudioPCMBuffer {
         try await withCheckedThrowingContinuation { continuation in
             let utterance = AVSpeechUtterance(string: text)
             let lock = NSLock()
             var chunks: [AVAudioPCMBuffer] = []
             var completed = false
+            DispatchQueue.global().asyncAfter(deadline: .now() + 15) {
+                lock.lock()
+                defer { lock.unlock() }
+                guard !completed else { return }
+                completed = true
+                continuation.resume(throwing: Failure.timedOut)
+            }
             synthesizer.write(utterance, toBufferCallback: { buffer in
                 guard let pcm = buffer as? AVAudioPCMBuffer else { return }
                 lock.lock()
@@ -233,6 +285,7 @@ final class Voice {
     private var epoch: UInt64 = 0
     private var sentences: [(UInt64, String)] = []
     private var rendering = false
+    private var renderTask: Task<Void, Never>?
     private var enabled = false
     private var lifetime: UInt64 = 0
     private var timer: Timer?
@@ -304,6 +357,8 @@ final class Voice {
     func hush() {
         epoch &+= 1
         sentences.removeAll()
+        renderTask?.cancel()
+        renderTask = nil
         rendering = false
         playback?.hush()
     }
@@ -313,16 +368,17 @@ final class Voice {
         let sentence = sentences.removeFirst()
         let version = epoch
         rendering = true
-        Task { [weak self] in
+        renderTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let buffer = try await VoiceSynthesis().render(sentence.1, format: self.format)
+                let audio = try await VoiceSynthesis().render(sentence.1, format: self.format)
                 guard self.epoch == version, self.enabled else { return }
-                self.playback?.enqueue(number: sentence.0, text: sentence.1, buffer: buffer, marks: [])
+                self.playback?.enqueue(number: sentence.0, text: sentence.1, buffer: audio.buffer, marks: audio.marks)
             } catch {
                 if self.epoch == version { self.problem("Apple voice could not render this sentence.") }
             }
             guard self.epoch == version else { return }
+            self.renderTask = nil
             self.rendering = false
             self.renderNext()
         }
@@ -356,17 +412,24 @@ final class Voice {
             try engine.start()
             renderNext()
             timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
-                Task { @MainActor in self?.playback?.advance(to: ProcessInfo.processInfo.systemUptime) }
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.playback?.advance(to: ProcessInfo.processInfo.systemUptime)
+                    if self.recognition == nil { self.startRecognition() }
+                }
             }
             problem("")
         } catch {
             pauseAudio()
             problem("Voice audio could not start: \(error.localizedDescription)")
+            timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in
+                Task { @MainActor in self?.openAudio() }
+            }
         }
     }
 
     private func startRecognition() {
-        guard enabled, engine != nil, let recognizer, recognizer.isAvailable else { return }
+        guard enabled, engine != nil, recognition == nil, let recognizer, recognizer.isAvailable else { return }
         recognitionID &+= 1
         let id = recognitionID
         let request = SFSpeechAudioBufferRecognitionRequest()
@@ -382,6 +445,7 @@ final class Voice {
                 if let transcript { self.input.recognized(transcript, final: final) }
                 if final || failed {
                     if failed { self.input.reset() }
+                    self.recognition = nil
                     self.feeder.set(nil)
                     self.recognitionID &+= 1
                     try? await Task.sleep(for: .milliseconds(300))
