@@ -2,6 +2,7 @@ import UIKit
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
+    private var enterClusterOnShow = false
     lazy var pairing = Pairing(show: { [weak self] opened in self?.show(opened) })
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
@@ -31,12 +32,24 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     /// What is still open over the screen, such as the paste button, closes first.
     func join(_ link: PairingLink) {
-        guard let screen = window?.rootViewController, screen.presentedViewController != nil else { return pairing.join(link) }
-        screen.dismiss(animated: false) { [weak self] in self?.pairing.join(link) }
+        guard var presenter = window?.rootViewController, let presented = presenter.presentedViewController else { return pairing.join(link) }
+        if presented is BoardViewController, presented.presentedViewController == nil { return pairing.join(link) }
+        while let next = presenter.presentedViewController, next.presentedViewController != nil { presenter = next }
+        presenter.dismiss(animated: false) { [weak self] in self?.pairing.join(link) }
     }
 
     func show(_ opened: Pairing.Opened?) {
-        window?.rootViewController = HubViewController(opened: opened) { [weak self] link in self?.join(link) }
+        let enterCluster = enterClusterOnShow
+        enterClusterOnShow = false
+        window?.rootViewController = HubViewController(opened: opened, clusters: pairing.knownClusters, enterCluster: enterCluster,
+            remember: { [weak self] cluster in
+                guard let self else { return }
+                try self.pairing.remember(cluster)
+            },
+            select: { [weak self] node in
+                self?.enterClusterOnShow = true
+                self?.join(PairingLink(node: node))
+            }, pair: { [weak self] link in self?.join(link) })
     }
 
     private static func link(in contexts: Set<UIOpenURLContext>) -> PairingLink? {

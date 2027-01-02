@@ -609,12 +609,15 @@ void what_was_drawn_meanwhile_outlives_another_board_at_the_old_port(Checks& c) 
 void launch_lists_boards_without_opening_or_making_one(Checks& c) {
     for (const uint64_t initial : {uint64_t{0}, kFirstBoard}) {
         MainNode node({}, "127.0.0.1:0", initial);
+        node.machines = {{.key = "main-key", .name = "Studio", .kind = dv::MachineKind::Node, .main = true, .connected = true},
+                         {.key = "ipad-key", .name = "iPad", .kind = dv::MachineKind::IPad, .connected = false, .since_ms = 123, .boards = {kFirstBoard}}};
         Folder folder;
         auto ipad = open_ipad(folder, node.endpoint(), ipad_key(), {}, Timers::Quick, {}, {}, false);
         if (!DVT_EXPECT(c, run_until(&node, *ipad, [&] { return node.list_requests > 0; }))) return;
         run_for(&node, *ipad, 2s);
         DVT_EXPECT(c, node.make_requests == 0 && node.open_requests == 0);
         DVT_EXPECT(c, node.boards().size() == (initial ? 1u : 0u));
+        DVT_EXPECT(c, ipad->machines() == node.machines);
         DVT_EXPECT(c, !ipad->board_id());
     }
 }

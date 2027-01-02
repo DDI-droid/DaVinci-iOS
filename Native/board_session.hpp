@@ -82,6 +82,8 @@ public:
     void list_boards();
     void make_board();
     const std::vector<dv::net::BoardInfo>& boards() const { return boards_; }
+    const std::vector<dv::net::ClusterMachine>& machines() const { return machines_; }
+    bool cluster_connected() const { return !suspended_ && cluster_->connected(); }
     bool selecting() const { return make_number_ || (opens_ && opens_ != board_id()); }
 
     // The link is up, and this iPad's tree holds the main node's copy and is live.
@@ -176,6 +178,7 @@ private:
     uint64_t opens_ = 0;
     uint32_t list_number_ = 0, make_number_ = 0, open_number_ = 0;
     std::vector<dv::net::BoardInfo> boards_;
+    std::vector<dv::net::ClusterMachine> machines_;
     std::string board_at_, pending_at_;
     // The cluster's answer to the last thing asked has come; if it wasn't done, why, and when to ask again.
     bool answered_ = false;

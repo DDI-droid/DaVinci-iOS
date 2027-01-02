@@ -75,8 +75,9 @@ void BoardSession::hear_cluster() {
         named_ = cluster_->cluster();
         address_ = first_address(named_);
         been_there_ = true;
+        boards_ = answer->boards;
+        machines_ = answer->machines;
         if (answer->number == list_number_ && answer->number) {
-            boards_ = answer->boards;
             continue;
         }
         if (answer->number == make_number_ && answer->number) {

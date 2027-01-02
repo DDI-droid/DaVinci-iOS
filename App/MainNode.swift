@@ -78,8 +78,16 @@ private extension String {
 }
 
 /// The main node this iPad is paired with, at every address it has named, kept beside its key: a reinstall keeps both.
+struct SavedCluster: Codable, Equatable {
+    var endpoint: String
+    var name: String
+    var boardNames: [String]
+    var node: MainNode? { MainNode(endpoint) }
+}
+
 struct SavedMainNode {
     static let account = "main-node"
+    private static let listAccount = "main-node-list"
 
     let keychain: Keychain
 
@@ -91,7 +99,36 @@ struct SavedMainNode {
         try keychain.read(SavedMainNode.account).flatMap { MainNode(String(decoding: $0, as: UTF8.self)) }
     }
 
+    func clusters() throws -> [SavedCluster] {
+        let keys = try keychain.read(SavedMainNode.listAccount).map { try JSONDecoder().decode([String].self, from: $0) } ?? []
+        var records = try keys.compactMap { key in
+            try keychain.read("cluster-" + key).map { try JSONDecoder().decode(SavedCluster.self, from: $0) }
+        }
+        if let current = try load() {
+            if let index = records.firstIndex(where: { $0.node?.key == current.key }) { records[index].endpoint = current.endpoint }
+            else { records.append(SavedCluster(endpoint: current.endpoint, name: "", boardNames: [])) }
+        }
+        return records
+    }
+
+    func all() throws -> [MainNode] { try clusters().compactMap(\.node) }
+
+    func remember(_ record: SavedCluster) throws {
+        guard let node = record.node else { return }
+        var keys = try keychain.read(SavedMainNode.listAccount).map { try JSONDecoder().decode([String].self, from: $0) } ?? []
+        try keychain.write(try JSONEncoder().encode(record), "cluster-" + node.key)
+        if !keys.contains(node.key) {
+            keys.append(node.key)
+            try keychain.write(try JSONEncoder().encode(keys), SavedMainNode.listAccount)
+        }
+    }
+
     func save(_ node: MainNode) throws {
+        let existing = try clusters()
+        for record in existing { try remember(record) }
+        var record = existing.first(where: { $0.node?.key == node.key }) ?? SavedCluster(endpoint: node.endpoint, name: "", boardNames: [])
+        record.endpoint = node.endpoint
+        try remember(record)
         try keychain.write(Data(node.endpoint.utf8), SavedMainNode.account)
     }
 

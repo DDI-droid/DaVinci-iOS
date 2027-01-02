@@ -145,6 +145,7 @@ void MainNode::look_where() {
 dv::net::Answer MainNode::with_list(dv::net::Answer answer) const {
     answer.cluster.assign(named_.begin(), named_.end() - 1);
     answer.cluster_outside = outside;
+    answer.machines = machines;
     for (const dv::node_process::Board& board : list_.boards()) answer.boards.push_back(board);
     return answer;
 }

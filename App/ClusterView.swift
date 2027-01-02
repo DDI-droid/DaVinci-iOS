@@ -1,18 +1,22 @@
 import UIKit
 
-/// The small app-side shape used until the core exposes its cluster device list.
-struct ClusterDevice {
+/// A device from the main node's current cluster snapshot.
+struct ClusterDevice: Equatable {
+    let key: String
     let name: String
-    let architecture: String
+    let kind: String
     let isMain: Bool
     let reachable: Bool
+    let since: Int64
+    let boards: [UInt64]
 }
 
 /// A cluster's devices and the straight links between them. An empty list means the core has not supplied one.
 final class ClusterView: UIView {
-    let devices: [ClusterDevice]
+    private(set) var devices: [ClusterDevice]
     var close: (() -> Void)?
     private let graph: ClusterGraph
+    private let info = UILabel()
 
     init(devices: [ClusterDevice]) {
         self.devices = devices
@@ -26,7 +30,7 @@ final class ClusterView: UIView {
         back.setImage(UIImage(systemName: "chevron.left"), for: .normal)
         back.accessibilityLabel = "Back to boards"
         back.addTarget(self, action: #selector(goBack), for: .touchUpInside)
-        let info = UILabel()
+        let info = self.info
         info.text = devices.isEmpty ? "The cluster's device list is not available yet." : "Tap a device for details."
         info.textColor = .secondaryLabel
         info.numberOfLines = 0
@@ -50,8 +54,15 @@ final class ClusterView: UIView {
             add.heightAnchor.constraint(equalToConstant: 44),
         ])
         graph.selected = { device in
-            info.text = "\(device.name) · \(device.architecture) · \(device.isMain ? "Main node" : "Node") · \(device.reachable ? "Reachable" : "Unreachable")"
+            let since = device.since > 0 ? " · since \(Date(timeIntervalSince1970: TimeInterval(device.since) / 1000).formatted())" : ""
+            info.text = "\(device.name) · \(device.kind)\(device.isMain ? " · Main node" : "") · \(device.reachable ? "Reachable" : "Unreachable")\(since) · \(device.boards.count) boards"
         }
+    }
+
+    func update(devices: [ClusterDevice]) {
+        self.devices = devices
+        graph.devices = devices
+        info.text = devices.isEmpty ? "The cluster's device list is not available yet." : "Tap a device for details."
     }
 
     @available(*, unavailable)
@@ -60,7 +71,7 @@ final class ClusterView: UIView {
 }
 
 private final class ClusterGraph: UIView {
-    private let devices: [ClusterDevice]
+    var devices: [ClusterDevice] { didSet { setNeedsLayout() } }
     var selected: ((ClusterDevice) -> Void)?
     private var centers: [CGPoint] = []
 

@@ -3,6 +3,9 @@ import UIKit
 /// The paired cluster and its boards are ordinary app screens, outside the board's world.
 final class HubViewController: UIViewController {
     private let opened: Pairing.Opened?
+    private var clusters: [SavedCluster]
+    private let remember: @MainActor (SavedCluster) throws -> Void
+    private let select: @MainActor (MainNode) -> Void
     private let pair: @MainActor (PairingLink) -> Void
     private let heading = UILabel()
     private let content = UIStackView()
@@ -13,13 +16,25 @@ final class HubViewController: UIViewController {
     private var inCluster = false
     private var names: [String] = []
     private var ids: [UInt64] = []
+    private var devices: [ClusterDevice] = []
+    private weak var devicesView: ClusterView?
     private var lastProblem = ""
     private var wasReached = false
 
     private var host: BoardHost? { try? opened?.get() }
 
-    init(opened: Pairing.Opened?, pair: @escaping @MainActor (PairingLink) -> Void) {
+    init(opened: Pairing.Opened?, clusters: [SavedCluster], enterCluster: Bool = false,
+         remember: @escaping @MainActor (SavedCluster) throws -> Void,
+         select: @escaping @MainActor (MainNode) -> Void, pair: @escaping @MainActor (PairingLink) -> Void) {
         self.opened = opened
+        var known = clusters
+        if let node = (try? opened?.get())?.node, !known.contains(where: { $0.node?.key == node.key }) {
+            known.append(SavedCluster(endpoint: node.endpoint, name: "", boardNames: []))
+        }
+        self.clusters = known
+        self.inCluster = enterCluster
+        self.remember = remember
+        self.select = select
         self.pair = pair
         super.init(nibName: nil, bundle: nil)
         overrideUserInterfaceStyle = .light
@@ -81,6 +96,7 @@ final class HubViewController: UIViewController {
             message.trailingAnchor.constraint(lessThanOrEqualTo: footer.leadingAnchor, constant: -12),
         ])
         refresh()
+        if inCluster { host?.board.listBoards() }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -101,11 +117,29 @@ final class HubViewController: UIViewController {
         let count = host.board.boardCount()
         let nextIDs = (0..<count).map { host.board.boardId($0) }
         let nextNames = (0..<count).map { String(host.board.boardName($0)) }
+        let connected = host.board.clusterConnected()
+        let nextDevices = (0..<host.board.machineCount()).map { index in
+            let kind = host.board.machineKind(index)
+            return ClusterDevice(key: String(host.board.machineKey(index)), name: String(host.board.machineName(index)),
+                kind: kind == 1 ? "iPad" : kind == 2 ? "Node" : "Device", isMain: host.board.machineMain(index),
+                reachable: connected && host.board.machineConnected(index), since: host.board.machineSince(index),
+                boards: (0..<host.board.machineBoardCount(index)).map { host.board.machineBoard(index, $0) })
+        }
+        if connected, let main = nextDevices.first(where: \.isMain),
+           let index = clusters.firstIndex(where: { $0.node?.key == host.node.key }) {
+            let updated = SavedCluster(endpoint: host.node.endpoint, name: main.name, boardNames: nextNames)
+            if clusters[index] != updated {
+                do { try remember(updated); clusters[index] = updated }
+                catch { message.text = "Could not save cluster details: \(error.localizedDescription)" }
+            }
+        }
         let problem = host.problem
         let reached = host.board.reached()
-        if ids != nextIDs || names != nextNames || lastProblem != problem || wasReached != reached {
+        if ids != nextIDs || names != nextNames || devices != nextDevices || lastProblem != problem || wasReached != reached {
             ids = nextIDs
             names = nextNames
+            devices = nextDevices
+            devicesView?.update(devices: nextDevices)
             lastProblem = problem
             wasReached = reached
             refresh()
@@ -144,10 +178,19 @@ final class HubViewController: UIViewController {
                 if row.arrangedSubviews.count == 1 { row.addArrangedSubview(UIView()) }
                 content.addArrangedSubview(row)
             }
-        } else if let host {
-            let button = tile(title: "Cluster", subtitle: host.board.reached() ? "Reachable" : "Connecting", action: #selector(showCluster))
-            content.addArrangedSubview(button)
-            button.widthAnchor.constraint(lessThanOrEqualToConstant: 360).isActive = true
+        } else if !clusters.isEmpty {
+            for (index, cluster) in clusters.enumerated() {
+                guard let node = cluster.node else { continue }
+                let active = node.key == host?.node.key
+                let dots = devices.map { $0.reachable ? "🟢" : "🔴" }.joined(separator: " ")
+                let status = active ? (dots.isEmpty ? (host?.board.reached() == true ? "Reachable" : "Connecting") : dots) : "Not connected"
+                let subtitle = ([status] + cluster.boardNames).joined(separator: " · ")
+                let title = cluster.name.isEmpty ? (clusters.count == 1 ? "Cluster" : "Cluster \(index + 1)") : cluster.name
+                let button = tile(title: title, subtitle: subtitle, action: #selector(chooseCluster(_:)))
+                button.tag = index
+                content.addArrangedSubview(button)
+                button.widthAnchor.constraint(lessThanOrEqualToConstant: 360).isActive = true
+            }
         } else {
             let label = UILabel()
             label.text = "Pair your first cluster to see its boards here."
@@ -179,7 +222,8 @@ final class HubViewController: UIViewController {
     }
 
     @objc private func showDevices() {
-        let devices = ClusterView(devices: [])
+        let devices = ClusterView(devices: self.devices)
+        devicesView = devices
         devices.translatesAutoresizingMaskIntoConstraints = false
         devices.close = { [weak devices] in devices?.removeFromSuperview() }
         view.addSubview(devices)
@@ -190,6 +234,10 @@ final class HubViewController: UIViewController {
     }
 
     @objc private func showHub() { inCluster = false; refresh() }
+    @objc private func chooseCluster(_ sender: UIButton) {
+        guard clusters.indices.contains(sender.tag), let node = clusters[sender.tag].node else { return }
+        if node.key == host?.node.key { showCluster() } else { select(node) }
+    }
     @objc private func showCluster() { inCluster = true; host?.board.listBoards(); refresh() }
 
     @objc private func openBoard(_ sender: UIButton) {

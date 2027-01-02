@@ -102,6 +102,18 @@ uint64_t Board::boardCount() const { return session_->boards().size(); }
 uint64_t Board::boardId(uint64_t index) const { return index < session_->boards().size() ? session_->boards()[index].id : 0; }
 
 std::string Board::boardName(uint64_t index) const { return index < session_->boards().size() ? session_->boards()[index].name : std::string(); }
+bool Board::clusterConnected() const { return session_->cluster_connected(); }
+uint64_t Board::machineCount() const { return session_->machines().size(); }
+std::string Board::machineKey(uint64_t i) const { return i < machineCount() ? session_->machines()[i].key : std::string(); }
+std::string Board::machineName(uint64_t i) const { return i < machineCount() ? session_->machines()[i].name : std::string(); }
+uint8_t Board::machineKind(uint64_t i) const { return i < machineCount() ? uint8_t(session_->machines()[i].kind) : 0; }
+bool Board::machineMain(uint64_t i) const { return i < machineCount() && session_->machines()[i].main; }
+bool Board::machineConnected(uint64_t i) const { return i < machineCount() && session_->machines()[i].connected; }
+int64_t Board::machineSince(uint64_t i) const { return i < machineCount() ? session_->machines()[i].since_ms : 0; }
+uint64_t Board::machineBoardCount(uint64_t i) const { return i < machineCount() ? session_->machines()[i].boards.size() : 0; }
+uint64_t Board::machineBoard(uint64_t i, uint64_t board) const {
+    return i < machineCount() && board < session_->machines()[i].boards.size() ? session_->machines()[i].boards[board] : 0;
+}
 
 std::string Board::problem() const { return session_->problem(); }
 

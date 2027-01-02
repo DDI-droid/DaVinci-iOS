@@ -8,6 +8,8 @@ final class Pairing {
 
     private(set) var host: BoardHost?
     private let saved: SavedMainNode
+    var knownClusters: [SavedCluster] { (try? saved.clusters()) ?? [] }
+    func remember(_ cluster: SavedCluster) throws { try saved.remember(cluster) }
     private let open: @MainActor (PairingLink) -> Opened
     private let show: @MainActor (Opened?) -> Void
 

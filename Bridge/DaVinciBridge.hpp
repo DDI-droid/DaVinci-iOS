@@ -87,6 +87,16 @@ public:
     uint64_t boardCount() const;
     uint64_t boardId(uint64_t index) const;
     std::string boardName(uint64_t index) const;
+    bool clusterConnected() const;
+    uint64_t machineCount() const;
+    std::string machineKey(uint64_t index) const;
+    std::string machineName(uint64_t index) const;
+    uint8_t machineKind(uint64_t index) const;
+    bool machineMain(uint64_t index) const;
+    bool machineConnected(uint64_t index) const;
+    int64_t machineSince(uint64_t index) const;
+    uint64_t machineBoardCount(uint64_t index) const;
+    uint64_t machineBoard(uint64_t index, uint64_t board) const;
     // Why the main node is not reached or can't open the board; empty while joined or before the first attempt ends.
     std::string problem() const;
     // The main node turned this iPad away: it isn't paired, or no longer is.

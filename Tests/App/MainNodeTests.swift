@@ -37,6 +37,25 @@ final class MainNodeTests: XCTestCase {
         }
     }
 
+    func testSeveralMainNodesAreRememberedAndAddressesAreUpdated() throws {
+        let saved = SavedMainNode(service: "com.ddidroid.davinci.device.node-list-tests")
+        try saved.keychain.removeAll()
+        defer { try? saved.keychain.removeAll() }
+        let first = try XCTUnwrap(MainNode(address: "one.local:7700", key: key))
+        let second = try XCTUnwrap(MainNode(address: "two.local:7700", key: String(repeating: "0b", count: 32)))
+        let moved = try XCTUnwrap(MainNode(address: "elsewhere.local:7700", key: key))
+        try saved.keychain.write(Data(first.endpoint.utf8), SavedMainNode.account)
+        try saved.save(second)
+        try saved.remember(SavedCluster(endpoint: second.endpoint, name: "Studio", boardNames: ["Ideas"]))
+        try saved.save(moved)
+        XCTAssertEqual(try saved.all(), [moved, second])
+        XCTAssertEqual(try saved.load(), moved)
+        XCTAssertEqual(try saved.clusters()[1].name, "Studio")
+        XCTAssertEqual(try saved.clusters()[1].boardNames, ["Ideas"])
+        XCTAssertNotNil(try saved.keychain.read("cluster-" + first.key))
+        XCTAssertNotNil(try saved.keychain.read("cluster-" + second.key))
+    }
+
     func testTheSavedMainNodeIsReadBack() throws {
         let saved = SavedMainNode(service: "com.ddidroid.davinci.device.node-tests")
         defer { try? saved.keychain.removeAll() }

@@ -83,6 +83,7 @@ public:
     bool loads = false;
     std::string cannot_open;
     unsigned list_requests = 0, make_requests = 0, open_requests = 0;
+    std::vector<dv::net::ClusterMachine> machines;
     // An iPad waits for a board that loads.
     bool is_waited_for() const { return waits_.has_value(); }
     // Where a board listens that starts from now on.
