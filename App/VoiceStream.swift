@@ -102,6 +102,8 @@ final class StreamPlayback {
     private let format: AVAudioFormat
     private let report: (UInt64, String) -> Void
     private let problem: () -> Void
+    private let didSchedule: ((UInt64, AVAudioPCMBuffer) -> Void)?
+    private let didRender: ((UInt64, Int64, [VoicePlayback.Mark]) -> Void)?
     private var active: [Sentence] = []
     private var pending: [Sentence] = []
     private var rendering: Sentence?
@@ -111,11 +113,14 @@ final class StreamPlayback {
     private var lastSound: TimeInterval?
 
     init(engine: AVAudioEngine, format: AVAudioFormat, report: @escaping (UInt64, String) -> Void,
-         problem: @escaping () -> Void) {
+         problem: @escaping () -> Void, didSchedule: ((UInt64, AVAudioPCMBuffer) -> Void)? = nil,
+         didRender: ((UInt64, Int64, [VoicePlayback.Mark]) -> Void)? = nil) {
         self.engine = engine
         self.format = format
         self.report = report
         self.problem = problem
+        self.didSchedule = didSchedule
+        self.didRender = didRender
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: format)
     }
@@ -140,10 +145,12 @@ final class StreamPlayback {
             if self.startedAt == nil { self.startedAt = self.engine.isInManualRenderingMode ? self.engine.manualRenderingSampleTime : 0 }
             self.player.scheduleBuffer(buffer)
             if !self.player.isPlaying { self.player.play() }
+            self.didSchedule?(sentence.number, buffer)
         }, finish: { [self, sentence] ok, marks in
             sentence.complete = ok
             sentence.marks = marks
             sentence.render = nil
+            self.didRender?(sentence.number, sentence.frames, marks)
             if let cut = sentence.cut {
                 self.report(sentence.number, ok ? VoicePlayback.playedText(sentence.text, played: cut, total: sentence.frames, marks: marks) : "")
                 sentence.cut = nil
