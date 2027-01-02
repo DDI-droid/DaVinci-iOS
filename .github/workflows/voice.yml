@@ -1,0 +1,13 @@
+name: voice-offline
+on: [push]
+jobs:
+  voice:
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and run actual synthesis and offline playback
+        run: |
+          python3 -c 'from pathlib import Path; s=Path("App/Voice.swift").read_text().split("private final class VoiceFeed")[0].replace("import Speech\n", ""); Path("voice-under-test.swift").write_text(s)'
+          swiftc -parse-as-library voice-under-test.swift voice-offline-probe.swift -o "$RUNNER_TEMP/voice-probe"
+          "$RUNNER_TEMP/voice-probe"
